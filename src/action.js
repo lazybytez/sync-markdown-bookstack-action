@@ -1,6 +1,7 @@
 import * as core from "@actions/core";
 import { createBookStackClient } from "./bookstack/client.js";
 import { loadTargets } from "./config/targets.js";
+import { reportRun } from "./sync/report.js";
 import { syncRepository } from "./sync/repository.js";
 
 /**
@@ -45,32 +46,6 @@ async function runSync(actions, { fetch, cwd, repository, ...flags }) {
 }
 
 /**
- * Keeps a log message on one line. The runner reads log lines that start with
- * `::` as workflow commands, so a file name with a line break could otherwise
- * issue one. `core.info` writes its message unchanged.
- * @param {string} text
- */
-function singleLine(text) {
-    return text.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
-}
-
-function logTargets(actions, targets, dryRun) {
-    const prefix = dryRun ? "Dry run: " : "";
-    for (const { warnings, operations } of targets) {
-        for (const warning of warnings) {
-            actions.warning(warning);
-        }
-        for (const { status, kind, source } of operations) {
-            if (status !== "failed") {
-                actions.info(
-                    singleLine(`${prefix}${status} ${kind} ${source}`),
-                );
-            }
-        }
-    }
-}
-
-/**
  * Builds the message that fails the action run, listing every failed item.
  * @param {{operations: object[]}[]} targets
  * @returns {string|undefined} Nothing when no item failed.
@@ -88,8 +63,9 @@ function failureMessage(targets) {
 }
 
 /**
- * Runs the action. It reads the inputs, syncs all targets, logs the result
- * and fails the run when the sync or any item failed.
+ * Runs the action. It reads the inputs, syncs all targets, reports the result
+ * and fails the run when the sync or any item failed. The job summary is
+ * written only when GitHub provides one.
  * @param {{actions?: typeof core, fetch?: typeof globalThis.fetch, cwd?: string, repository?: string}} [options]
  * @returns {Promise<{targets: object[], dryRun: boolean, error?: Error}>}
  */
@@ -112,7 +88,11 @@ export async function runAction({
     } catch (error) {
         result.error = error;
     }
-    logTargets(actions, result.targets, result.dryRun);
+    await reportRun(
+        actions,
+        result,
+        process.env.GITHUB_STEP_SUMMARY ? actions.summary : undefined,
+    );
     const failure = result.error?.message ?? failureMessage(result.targets);
     if (failure) {
         actions.setFailed(failure);

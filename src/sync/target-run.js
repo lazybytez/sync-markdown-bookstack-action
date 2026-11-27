@@ -47,13 +47,19 @@ export function createTargetRun(target, workspace) {
     }
 
     /**
-     * Records a failed item.
+     * Records a failed item. A message that already starts with the source,
+     * as parse errors do, loses that prefix, because the report shows the
+     * source next to it.
      * @param {"target"|"chapter"|"page"} kind
      * @param {string} source
      * @param {Error} error
      */
     function fail(kind, source, error) {
-        record({ status: "failed", kind, source, reason: error.message });
+        const prefix = `${source}: `;
+        const reason = error.message.startsWith(prefix)
+            ? error.message.slice(prefix.length)
+            : error.message;
+        record({ status: "failed", kind, source, reason });
     }
 
     /**

@@ -25025,6 +25025,153 @@ async function loadTargets({ config = getInput("config", { trimWhitespace: false
 	}
 	return parseConfig(yaml, `config file "${path}"`, cwd);
 }
+// src/sync/report.js
+const SUMMARY_TITLE = "BookStack Sync";
+const STATUSES = Object.freeze([
+	"created",
+	"updated",
+	"adopted",
+	"deleted",
+	"skipped",
+	"failed"
+]);
+const COLUMNS = Object.freeze([...STATUSES, "total"]);
+const HTML_ESCAPES = Object.freeze({
+	"&": "&amp;",
+	"<": "&lt;",
+	">": "&gt;",
+	"\"": "&quot;",
+	"'": "&#39;"
+});
+/**
+* Escapes text for the job summary, a Markdown file of HTML blocks. Line
+* breaks become `<br>`, because a blank line would end the HTML block and
+* let the rest of the text render as Markdown.
+* @param {unknown} value
+*/
+function escapeHtml(value) {
+	return String(value).replace(/[&<>"']/g, (match) => HTML_ESCAPES[match]).replace(/\r\n|\r|\n/g, "<br>");
+}
+function capitalize(text) {
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+/**
+* Names a target with its destination, such as `docs (book 12)`.
+*/
+function targetLabel({ path, bookId, chapterId }) {
+	return `${path} (${chapterId === void 0 ? `book ${bookId}` : `chapter ${chapterId}`})`;
+}
+/**
+* Describes an operation in one line, such as `created page docs/guide.md`.
+*/
+function describe({ status, kind, source }) {
+	return `${status} ${kind} ${source}`;
+}
+/**
+* Keeps a log message on one line. The runner reads log lines that start with
+* `::` as workflow commands, so a file name with a line break could otherwise
+* issue one. `core.info` writes its message unchanged.
+* @param {string} text
+*/
+function singleLine(text) {
+	return text.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
+}
+function allOperations(targets) {
+	return targets.flatMap(({ operations }) => operations);
+}
+/**
+* Counts operations per status plus their total, for the outputs and the
+* summary table.
+* @param {{status: string}[]} operations
+* @returns {Record<string, number>}
+*/
+function countOperations(operations) {
+	const counts = Object.fromEntries(COLUMNS.map((column) => [column, 0]));
+	for (const { status } of operations) {
+		counts[status]++;
+		counts.total++;
+	}
+	return counts;
+}
+/**
+* Logs the warnings and operations of one target in a collapsible group.
+* Failures become errors annotated with the source file, and every other
+* operation is logged as info.
+*/
+async function logTarget(actions, target, dryRun) {
+	const prefix = dryRun ? "Dry run: " : "";
+	await actions.group(targetLabel(target), async () => {
+		for (const warning of target.warnings) actions.warning(warning, { file: target.path });
+		for (const operation of target.operations) if (operation.status === "failed") actions.error(operation.reason, { file: operation.source });
+		else actions.info(singleLine(`${prefix}${describe(operation)}`));
+	});
+}
+/**
+* Builds one table row with the escaped label and one count per column.
+*/
+function tableRow(label, counts) {
+	return [escapeHtml(label), ...COLUMNS.map((column) => String(counts[column]))];
+}
+/**
+* Builds the count table with a header, one row per target and a totals row.
+*/
+function countsTable(targets, totals) {
+	return [
+		["Target", ...COLUMNS].map((column) => ({
+			header: true,
+			data: capitalize(column)
+		})),
+		...targets.map((target) => tableRow(targetLabel(target), countOperations(target.operations))),
+		tableRow("Totals", totals)
+	];
+}
+/**
+* Lists every failure as escaped text, starting with an error that stopped
+* the whole sync.
+*/
+function failureItems({ targets, error }) {
+	const failures = allOperations(targets).filter(({ status }) => status === "failed").map(({ source, reason }) => `${source}: ${reason}`);
+	return (error ? [error.message, ...failures] : failures).map(escapeHtml);
+}
+/**
+* Builds the HTML list of changes a dry run would make.
+*/
+function plannedChanges(targets) {
+	const items = allOperations(targets).filter(({ status }) => status !== "failed" && status !== "skipped").map((operation) => `<li>${escapeHtml(describe(operation))}</li>`);
+	return items.length ? `<ul>${items.join("")}</ul>` : "<p>No changes planned.</p>";
+}
+/**
+* Writes the job summary with a count table per target, the failures and,
+* for a dry run, the planned changes.
+*/
+async function writeSummary(summary, result, totals) {
+	summary.addHeading(SUMMARY_TITLE, 2);
+	if (result.dryRun) summary.addRaw("<p><strong>Dry run:</strong> no changes were written to BookStack.</p>", true);
+	summary.addTable(countsTable(result.targets, totals));
+	const failures = failureItems(result);
+	if (failures.length) summary.addHeading("Failures", 3).addList(failures);
+	if (result.dryRun) summary.addDetails("Planned changes", plannedChanges(result.targets));
+	await summary.write();
+}
+/**
+* Reports a sync run. It logs every target, sets one output per status and
+* the total, and writes the job summary when one is given. A summary that
+* cannot be written only causes a warning, because the sync itself is done.
+* @param {typeof import("@actions/core")} actions
+* @param {{targets: object[], dryRun?: boolean, error?: Error}} result
+* @param {typeof import("@actions/core").summary} [summary]
+*/
+async function reportRun(actions, result, summary) {
+	for (const target of result.targets) await logTarget(actions, target, result.dryRun);
+	const totals = countOperations(allOperations(result.targets));
+	for (const [status, count] of Object.entries(totals)) actions.setOutput(status, count);
+	if (!summary) return;
+	try {
+		await writeSummary(summary, result, totals);
+	} catch (error) {
+		actions.warning(`Could not write the BookStack job summary: ${error.message}`);
+	}
+}
 // node_modules/balanced-match/dist/esm/index.js
 const range = (a, b, str) => {
 	let begs, beg, left, right = void 0, result;
@@ -43608,17 +43755,20 @@ function createTargetRun(target, workspace) {
 		report.operations.push(operation);
 	}
 	/**
-	* Records a failed item.
+	* Records a failed item. A message that already starts with the source,
+	* as parse errors do, loses that prefix, because the report shows the
+	* source next to it.
 	* @param {"target"|"chapter"|"page"} kind
 	* @param {string} source
 	* @param {Error} error
 	*/
 	function fail(kind, source, error) {
+		const prefix = `${source}: `;
 		record({
 			status: "failed",
 			kind,
 			source,
-			reason: error.message
+			reason: error.message.startsWith(prefix) ? error.message.slice(prefix.length) : error.message
 		});
 	}
 	/**
@@ -44001,22 +44151,6 @@ async function runSync(actions, { fetch, cwd, repository, ...flags }) {
 	});
 }
 /**
-* Keeps a log message on one line. The runner reads log lines that start with
-* `::` as workflow commands, so a file name with a line break could otherwise
-* issue one. `core.info` writes its message unchanged.
-* @param {string} text
-*/
-function singleLine(text) {
-	return text.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
-}
-function logTargets(actions, targets, dryRun) {
-	const prefix = dryRun ? "Dry run: " : "";
-	for (const { warnings, operations } of targets) {
-		for (const warning of warnings) actions.warning(warning);
-		for (const { status, kind, source } of operations) if (status !== "failed") actions.info(singleLine(`${prefix}${status} ${kind} ${source}`));
-	}
-}
-/**
 * Builds the message that fails the action run, listing every failed item.
 * @param {{operations: object[]}[]} targets
 * @returns {string|undefined} Nothing when no item failed.
@@ -44027,8 +44161,9 @@ function failureMessage(targets) {
 	return `BookStack sync failed for ${failures.length === 1 ? "1 item" : `${failures.length} items`}:\n${failures.join("\n")}`;
 }
 /**
-* Runs the action. It reads the inputs, syncs all targets, logs the result
-* and fails the run when the sync or any item failed.
+* Runs the action. It reads the inputs, syncs all targets, reports the result
+* and fails the run when the sync or any item failed. The job summary is
+* written only when GitHub provides one.
 * @param {{actions?: typeof core, fetch?: typeof globalThis.fetch, cwd?: string, repository?: string}} [options]
 * @returns {Promise<{targets: object[], dryRun: boolean, error?: Error}>}
 */
@@ -44049,7 +44184,7 @@ async function runAction({ actions = core_exports, fetch, cwd = process.cwd(), r
 	} catch (error) {
 		result.error = error;
 	}
-	logTargets(actions, result.targets, result.dryRun);
+	await reportRun(actions, result, process.env.GITHUB_STEP_SUMMARY ? actions.summary : void 0);
 	const failure = result.error?.message ?? failureMessage(result.targets);
 	if (failure) actions.setFailed(failure);
 	return result;

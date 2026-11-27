@@ -100,7 +100,17 @@ test("continues after a failing page update and reports it at the end", async ()
     );
     expect(actions.warning).toHaveBeenCalledWith(
         expect.stringContaining("Skipping orphan cleanup"),
+        { file: "docs" },
     );
+    expect(actions.error).toHaveBeenCalledWith(
+        expect.stringContaining("Editing denied"),
+        { file: "docs/one.md" },
+    );
+    expect(Object.fromEntries(actions.setOutput.mock.calls)).toMatchObject({
+        created: 1,
+        failed: 1,
+        total: 2,
+    });
     expect(actions.setSecret).toHaveBeenCalledWith("token-secret");
 });
 
@@ -355,6 +365,7 @@ test("warns about a page of another repository and creates its own page", async 
     expect(writeRoutes(fetch)).toEqual(["POST /api/pages"]);
     expect(actions.warning).toHaveBeenCalledWith(
         'Leaving BookStack page 4 alone: "docs/guide.md" is tracked there by other/repo',
+        { file: "docs" },
     );
     expect(actions.setFailed).not.toHaveBeenCalled();
 });
