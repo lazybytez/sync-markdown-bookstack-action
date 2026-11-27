@@ -9,6 +9,8 @@ import {
     priorityOrDefault,
 } from "./metadata.js";
 
+const CHAPTER_KEYS = ["name", "description", "priority", "tags"];
+
 /**
  * Groups selected files into the direct pages and first-level chapters of a target.
  * @param {{path: string, files: string[], chapterId?: number}} target
@@ -84,12 +86,7 @@ export async function readChapterMetadata(directory) {
     const file = join(directory, "chapter.yaml");
     try {
         const yaml = await readChapterYaml(await realpath(directory), file);
-        const metadata = parseMetadata(yaml, [
-            "name",
-            "description",
-            "priority",
-            "tags",
-        ]);
+        const metadata = parseMetadata(yaml, CHAPTER_KEYS);
         const defaults = nameAndPriority(basename(directory));
         if (
             metadata.description !== undefined &&

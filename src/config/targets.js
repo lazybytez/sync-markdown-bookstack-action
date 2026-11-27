@@ -4,6 +4,7 @@ import { getInput } from "@actions/core";
 import { parseDocument } from "yaml";
 import { isWithin } from "./workspace.js";
 
+const CONFIG_KEYS = ["targets", "repo-tag"];
 const TARGET_KEYS = ["path", "book-id", "chapter-id", "include", "exclude"];
 
 function isMapping(value) {
@@ -90,7 +91,13 @@ function parseConfig(yaml, source, cwd) {
     if (!isMapping(config)) {
         throw new Error(`${source}: config must be a mapping`);
     }
-    rejectUnknownKeys(config, ["targets"], source);
+    rejectUnknownKeys(config, CONFIG_KEYS, source);
+    const repoTag = config["repo-tag"];
+    if (repoTag !== undefined && repoTag !== false && !isNonBlank(repoTag)) {
+        throw new Error(
+            `${source}: repo-tag must be false or a non-empty string`,
+        );
+    }
     if (!Array.isArray(config.targets) || config.targets.length === 0) {
         throw new Error(`${source}: targets must be a non-empty list`);
     }
@@ -106,7 +113,12 @@ function parseConfig(yaml, source, cwd) {
         }
         targets.push(target);
     }
-    return { targets, source, cwd };
+    return {
+        targets,
+        source,
+        cwd,
+        repoTag: typeof repoTag === "string" ? repoTag.trim() : repoTag,
+    };
 }
 
 /**

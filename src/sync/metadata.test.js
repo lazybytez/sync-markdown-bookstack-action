@@ -67,9 +67,9 @@ test("uses the fallback only when no priority is set", () => {
     }
 });
 
-test("trims tag names and keeps the order of the tags", () => {
+test("trims tag names and values and keeps the order of the tags", () => {
     expect(
-        normalizeTags([" reviewed ", { name: " team ", value: "docs" }]),
+        normalizeTags([" reviewed ", { name: " team ", value: " docs " }]),
     ).toEqual([
         { name: "reviewed", value: "" },
         { name: "team", value: "docs" },
