@@ -62,6 +62,20 @@ test("creates a tracked page in the book", async () => {
     ]);
 });
 
+test("sends a placeholder for an empty page and skips it on the next run", async () => {
+    const book = mockBook();
+    const page = { ...guide, markdown: "" };
+    await syncPage({ ...book, page, repoTag });
+
+    expect(book.request.mock.calls[0][2].body.markdown).toBe(
+        "<!-- Empty page -->",
+    );
+    await expect(syncPage({ ...book, page, repoTag })).resolves.toEqual({
+        status: "skipped",
+        id: 8,
+    });
+});
+
 test("sends no write request when nothing changed", async () => {
     const book = mockBook();
     await syncPage({ ...book, page: guide, repoTag });

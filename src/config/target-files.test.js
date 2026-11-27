@@ -245,3 +245,61 @@ test("names the config file when its target path is missing", async () => {
         /config file ".*bookstack.yaml".*target 1.*Could not access target path/,
     );
 });
+
+async function selectEach(config) {
+    const configuration = await loadTargets({ cwd, config });
+    return selectTargetFiles(configuration, { continueOnError: true });
+}
+
+test("returns the error of a broken target and still selects the others", async () => {
+    await writeFiles("docs/guide.md");
+    const [missing, docs] = await selectEach(`targets:
+    - path: missing
+      book-id: 12
+    - path: docs
+      book-id: 34
+`);
+
+    expect(missing.error.message).toContain(
+        `Could not access target path "${join(cwd, "missing")}"`,
+    );
+    expect(missing.files).toBeUndefined();
+    expect(docs).toMatchObject({
+        resolvedPath: join(cwd, "docs"),
+        files: [join(cwd, "docs", "guide.md")],
+    });
+});
+
+test("marks both targets that resolve to the same directory as failed", async () => {
+    await writeFiles("docs/guide.md", "other/page.md");
+    await symlink(join(cwd, "docs"), join(cwd, "manual"));
+    const [docs, manual, other] = await selectEach(`targets:
+    - path: docs
+      book-id: 12
+    - path: manual
+      book-id: 34
+    - path: other
+      book-id: 56
+`);
+
+    expect(docs.error).toBe(manual.error);
+    expect(docs.error.message).toContain(
+        "resolves to the same path as target 1",
+    );
+    expect(other.files).toEqual([join(cwd, "other", "page.md")]);
+});
+
+test("does not hand files of a failed duplicate target to its parent", async () => {
+    await writeFiles("docs/guide.md", "docs/nested/page.md");
+    await symlink(join(cwd, "docs", "nested"), join(cwd, "alias"));
+    const [docs] = await selectEach(`targets:
+    - path: docs
+      book-id: 12
+    - path: docs/nested
+      book-id: 34
+    - path: alias
+      book-id: 56
+`);
+
+    expect(docs.files).toEqual([join(cwd, "docs", "guide.md")]);
+});

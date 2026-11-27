@@ -2,6 +2,9 @@ import { createChapter } from "./chapters.js";
 import { findExisting } from "./matching.js";
 import { trackedTags } from "./tracking.js";
 
+// BookStack rejects a page without content.
+const EMPTY_PAGE = "<!-- Empty page -->";
+
 function tagsMatch(actual, expected) {
     const key = ({ name, value }) => JSON.stringify([name, value ?? ""]);
     return (
@@ -125,7 +128,7 @@ export async function syncPage({ inventory, page, chapterId, ...options }) {
         kind: "page",
         endpoint: "/pages",
         item: page,
-        content: { name, markdown, priority, tags },
+        content: { name, markdown: markdown || EMPTY_PAGE, priority, tags },
         placement:
             chapterId == null
                 ? { book_id: inventory.bookId }

@@ -8,25 +8,35 @@ import { expect, test } from "vitest";
 
 const execFileAsync = promisify(execFile);
 
-test("the committed action bundle creates and updates a page in a book", async () => {
+test("the committed bundle creates, skips and updates a tracked page", async () => {
     const workspace = await mkdtemp(join(tmpdir(), "bookstack-action-"));
-    const requests = [];
-    let contents = [];
+    const writes = [];
+    const authorizations = [];
+    let page;
     const server = createServer(async (request, response) => {
         const chunks = [];
         for await (const chunk of request) {
             chunks.push(chunk);
         }
-        const body = Buffer.concat(chunks).toString("utf8");
-        requests.push({
-            method: request.method,
-            url: request.url,
-            authorization: request.headers.authorization,
-            body: body ? JSON.parse(body) : null,
-        });
-
+        authorizations.push(request.headers.authorization);
+        const path = new URL(request.url, "http://localhost").pathname;
+        let result;
+        if (path === "/api/search") {
+            result = { data: page ? [page] : [], total: page ? 1 : 0 };
+        } else if (path === "/api/books/42") {
+            result = {
+                contents: page
+                    ? [{ id: page.id, name: page.name, type: "page" }]
+                    : [],
+            };
+        } else {
+            const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            writes.push({ method: request.method, path, body });
+            page = { ...body, id: 7, book_id: 42, type: "page" };
+            result = page;
+        }
         response.setHeader("Content-Type", "application/json");
-        response.end(JSON.stringify({ contents }));
+        response.end(JSON.stringify(result));
     });
 
     try {
@@ -40,6 +50,10 @@ test("the committed action bundle creates and updates a page in a book", async (
             join(workspace, "package.json"),
         );
         await writeFile(
+            join(workspace, "bookstack.yaml"),
+            "targets:\n  - path: guide.md\n    book-id: 42\n",
+        );
+        await writeFile(
             join(workspace, "guide.md"),
             "# Guide\n\nOriginal content.\n",
         );
@@ -48,57 +62,49 @@ test("the committed action bundle creates and updates a page in a book", async (
             execFileAsync(process.execPath, ["index.js"], {
                 cwd: workspace,
                 env: {
+                    GITHUB_REPOSITORY: "org/repo",
                     INPUT_URL: `http://127.0.0.1:${server.address().port}/`,
                     "INPUT_TOKEN-ID": "test-id",
                     "INPUT_TOKEN-SECRET": "test-secret",
-                    "INPUT_BOOK-ID": "42",
-                    INPUT_PATH: "*.md",
                 },
                 timeout: 5000,
             });
 
         await runAction();
-        contents = [{ type: "page", name: "Guide", id: 7 }];
+        await runAction();
         await writeFile(
             join(workspace, "guide.md"),
-            "# Guide\n\nUpdated content.\n",
+            "# Renamed guide\n\nUpdated content.\n",
         );
         await runAction();
 
-        expect(requests).toEqual([
-            {
-                method: "GET",
-                url: "/api/books/42",
-                authorization: "Token test-id:test-secret",
-                body: null,
-            },
+        expect(writes).toMatchObject([
             {
                 method: "POST",
-                url: "/api/pages",
-                authorization: "Token test-id:test-secret",
+                path: "/api/pages",
                 body: {
+                    book_id: 42,
                     name: "Guide",
                     markdown: "Original content.",
-                    book_id: "42",
                 },
-            },
-            {
-                method: "GET",
-                url: "/api/books/42",
-                authorization: "Token test-id:test-secret",
-                body: null,
             },
             {
                 method: "PUT",
-                url: "/api/pages/7",
-                authorization: "Token test-id:test-secret",
+                path: "/api/pages/7",
                 body: {
-                    name: "Guide",
+                    book_id: 42,
+                    name: "Renamed guide",
                     markdown: "Updated content.",
-                    book_id: "42",
                 },
             },
         ]);
+        expect(new Set(authorizations)).toEqual(
+            new Set(["Token test-id:test-secret"]),
+        );
+        expect(page.tags).toContainEqual({
+            name: "sync-source",
+            value: "guide.md",
+        });
     } finally {
         await new Promise((resolve) => server.close(resolve));
         await rm(workspace, { recursive: true, force: true });

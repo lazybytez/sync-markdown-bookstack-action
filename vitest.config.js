@@ -6,13 +6,7 @@ export default defineConfig({
         coverage: {
             provider: "v8",
             include: ["src/**/*.js"],
-            exclude: [
-                "src/**/*.test.js",
-                "src/bookstack.js",
-                "src/configuration.js",
-                "src/index.js",
-                "src/parser.js",
-            ],
+            exclude: ["src/**/*.test.js"],
             thresholds: { lines: 90 },
         },
     },

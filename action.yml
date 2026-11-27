@@ -25,17 +25,6 @@ inputs:
         description: "Report planned changes without writing to BookStack"
         required: false
         default: "false"
-    # One of these two must be passed - checked in JS code
-    book-id:
-        description: "The ID of the book to sync to"
-        required: false
-    chapter-id:
-        description: "The ID of the chapter to sync to"
-        required: false
-    path:
-        description: "The path to the markdown file(s) to sync, you can use glob patterns for multiple files"
-        required: true
-
 runs:
     using: "node24"
     main: "dist/index.js"

@@ -36,13 +36,18 @@ async function resolveTarget(target, label, workspace) {
     return { target, path, directory: info.isDirectory() };
 }
 
-function rejectSharedPaths(entries, source) {
+function markSharedPaths(entries, source) {
     for (const [index, entry] of entries.entries()) {
+        if (entry.path === undefined) {
+            continue;
+        }
         const first = entries.findIndex(({ path }) => path === entry.path);
         if (first !== index) {
-            throw new Error(
+            const error = new Error(
                 `${source}: target ${index + 1} (path "${entry.target.path}") resolves to the same path as target ${first + 1}`,
             );
+            entry.error ??= error;
+            entries[first].error ??= error;
         }
     }
 }
@@ -70,30 +75,56 @@ async function candidateFiles({ target, path, directory }) {
         .map((match) => match.fullpath());
 }
 
+async function selectFiles(entry, mostSpecificFirst) {
+    const result = { ...entry.target, resolvedPath: entry.path };
+    if (entry.error) {
+        return { ...result, error: entry.error };
+    }
+    try {
+        const files = (await candidateFiles(entry)).filter(
+            (file) => ownerOf(file, mostSpecificFirst) === entry,
+        );
+        return { ...result, files: files.sort() };
+    } catch (error) {
+        return { ...result, error };
+    }
+}
+
 /**
  * Selects absolute file paths for each configured target in configuration order.
  * The most specific path owns a file even when its filters omit that file.
+ * With `continueOnError`, a broken target is returned with its `error` instead
+ * of failing the whole selection.
  *
  * @param {Awaited<ReturnType<import("./targets.js").loadTargets>>} configuration
+ * @param {{continueOnError?: boolean}} [options]
  */
-export async function selectTargetFiles({ targets, source, cwd }) {
+export async function selectTargetFiles(
+    { targets, source, cwd },
+    { continueOnError = false } = {},
+) {
     const workspace = await realpath(cwd);
     const entries = await Promise.all(
-        targets.map((target, index) =>
-            resolveTarget(target, `${source}: target ${index + 1}`, workspace),
-        ),
-    );
-    rejectSharedPaths(entries, source);
-
-    const mostSpecificFirst = entries.toSorted(
-        (left, right) => right.path.length - left.path.length,
-    );
-    return Promise.all(
-        entries.map(async (entry) => {
-            const files = (await candidateFiles(entry)).filter(
-                (file) => ownerOf(file, mostSpecificFirst) === entry,
-            );
-            return { ...entry.target, files: files.sort() };
+        targets.map(async (target, index) => {
+            const label = `${source}: target ${index + 1}`;
+            try {
+                return await resolveTarget(target, label, workspace);
+            } catch (error) {
+                return { target, error };
+            }
         }),
     );
+    markSharedPaths(entries, source);
+
+    const mostSpecificFirst = entries
+        .filter(({ path }) => path !== undefined)
+        .sort((left, right) => right.path.length - left.path.length);
+    const results = await Promise.all(
+        entries.map((entry) => selectFiles(entry, mostSpecificFirst)),
+    );
+    const failed = results.find(({ error }) => error);
+    if (failed && !continueOnError) {
+        throw failed.error;
+    }
+    return results;
 }
