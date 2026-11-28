@@ -17,6 +17,14 @@ inputs:
     config-file:
         description: "Path to the YAML target configuration. Defaults to bookstack.yaml when neither config input is set"
         required: false
+    delete-orphans:
+        description: "Delete tracked pages whose source file was removed, and tracked chapters that are empty afterwards. BookStack keeps them in its recycle bin"
+        required: false
+        default: "false"
+    dry-run:
+        description: "Report planned changes without writing to BookStack"
+        required: false
+        default: "false"
     # One of these two must be passed - checked in JS code
     book-id:
         description: "The ID of the book to sync to"
