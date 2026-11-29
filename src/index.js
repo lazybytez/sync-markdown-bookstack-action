@@ -1,17 +1,3 @@
-import * as core from "@actions/core";
-import { upsertPages } from "./bookstack.js";
-import { parseActionsConfiguration } from "./configuration.js";
-import { parsePagesAtPath } from "./parser.js";
+import { runAction } from "./action.js";
 
-async function runAction() {
-    try {
-        const config = parseActionsConfiguration();
-        const pages = await parsePagesAtPath(config.syncConfiguration.path);
-
-        await upsertPages(config, pages);
-    } catch (error) {
-        core.setFailed(error.message);
-    }
-}
-
-runAction();
+await runAction();

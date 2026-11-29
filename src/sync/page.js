@@ -113,18 +113,32 @@ export function parsePage(file, content) {
 /**
  * Rejects reuse of a stable page ID, naming both files.
  * @param {{file: string, id?: string}[]} pages
+ * @param {(error: Error, entries: object[]) => void} [onDuplicate]
  */
-export function validatePageIds(pages) {
+export function validatePageIds(
+    pages,
+    onDuplicate = (error) => {
+        throw error;
+    },
+) {
     const seen = new Map();
-    for (const { file, id } of pages) {
-        if (id === undefined) {
+    for (const page of pages) {
+        if (page.id === undefined) {
             continue;
         }
-        if (seen.has(id)) {
-            throw new Error(
-                `Duplicate page id "${id}" in "${seen.get(id)}" and "${file}"`,
+        const group = seen.get(page.id) ?? [];
+        group.push(page);
+        seen.set(page.id, group);
+    }
+    for (const [id, entries] of seen) {
+        if (entries.length > 1) {
+            const files = entries
+                .map(({ file }) => JSON.stringify(file))
+                .join(", ");
+            onDuplicate(
+                new Error(`Duplicate page id "${id}" in ${files}`),
+                entries,
             );
         }
-        seen.set(id, file);
     }
 }

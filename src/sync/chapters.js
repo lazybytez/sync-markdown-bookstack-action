@@ -22,7 +22,7 @@ export async function planTargetLayout(target, targets) {
         return flat;
     }
 
-    const root = await realpath(target.path);
+    const root = target.resolvedPath ?? (await realpath(target.path));
     if (!(await stat(root)).isDirectory()) {
         return flat;
     }
@@ -30,7 +30,7 @@ export async function planTargetLayout(target, targets) {
     const otherRoots = await Promise.all(
         targets
             .filter((entry) => entry.path !== target.path)
-            .map(({ path }) => realpath(path)),
+            .map(({ path, resolvedPath }) => resolvedPath ?? realpath(path)),
     );
     const children = await readdir(root, { withFileTypes: true });
     const chapters = new Map();
