@@ -116,16 +116,3 @@ export async function createChapter(client, bookId, metadata) {
         body: { ...metadata, book_id: bookId },
     });
 }
-
-/**
- * Resolves the chapter before handing its pages to the sync operation.
- * @param {string[]} files
- * @param {() => Promise<number|string>} ensureChapter
- * @param {(file: string, chapterId: number|string) => Promise<void>} visit
- */
-export async function syncChapterPages(files, ensureChapter, visit) {
-    const chapterId = await ensureChapter();
-    for (const file of files) {
-        await visit(file, chapterId);
-    }
-}

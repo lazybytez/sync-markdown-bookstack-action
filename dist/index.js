@@ -31482,16 +31482,6 @@ async function createChapter(client, bookId, metadata) {
 		book_id: bookId
 	} });
 }
-/**
-* Resolves the chapter before handing its pages to the sync operation.
-* @param {string[]} files
-* @param {() => Promise<number|string>} ensureChapter
-* @param {(file: string, chapterId: number|string) => Promise<void>} visit
-*/
-async function syncChapterPages(files, ensureChapter, visit) {
-	const chapterId = await ensureChapter();
-	for (const file of files) await visit(file, chapterId);
-}
 // src/sync/tracking.js
 /**
 * BookStack tag names that link a page or chapter to its repository source.
@@ -31551,8 +31541,8 @@ function checkTrackingInputs(item) {
 	if (item.tags.some(({ name }) => RESERVED_TAGS.includes(name.toLowerCase()))) throw new Error(`Tags named ${tagList.format(RESERVED_TAGS)} are reserved`);
 }
 /**
-* Builds the complete tag list for a page or chapter: the user's tags plus
-* the source, a hash of the content, the repository and the stable ID. The
+* Builds the complete tag list for a page or chapter. It holds the user's tags
+* plus the source, a hash of the content, the repository and the stable ID. The
 * hash changes with the content, so comparing tags detects every change.
 * @param {{source: string, id?: string, tags: {name: string, value: string}[]}} item
 * @param {object} content The fields sent to BookStack.
@@ -31815,8 +31805,9 @@ async function findAdoptable(options) {
 	return singleMatch(sameName.filter((entry) => Object.keys(readTracking(entry)).length === 0), kind, item.name);
 }
 /**
-* Finds the page or chapter an item syncs to: the entry this repository
-* tracks for it, or else a single untracked entry with the same name.
+* Finds the page or chapter an item syncs to. That is the entry this
+* repository tracks for it, or else a single untracked entry with the same
+* name.
 * Fails when either lookup is ambiguous.
 * @param {object} options
 * @param {{request: Function}} options.client
@@ -43574,6 +43565,125 @@ function validatePageIds(pages, onDuplicate = (error) => {
 		onDuplicate(/* @__PURE__ */ new Error(`Duplicate page id "${id}" in ${files}`), entries);
 	}
 }
+// src/sync/target-run.js
+/**
+* Converts an absolute path to the repository-relative form used in tags
+* and reports.
+* @param {string} workspace Real path of the workspace.
+* @param {string} path
+*/
+function repoPath(workspace, path) {
+	return relative(workspace, path).split(sep$1).join("/") || ".";
+}
+/**
+* @typedef {object} TargetReport
+* @property {string} path Repository-relative target path.
+* @property {number} [bookId]
+* @property {number} [chapterId]
+* @property {object[]} operations Writes, skips and failures in run order.
+* @property {string[]} warnings
+*/
+/**
+* @typedef {ReturnType<typeof createTargetRun>} TargetRun
+*/
+/**
+* Creates the state of one target during a sync with its parsed pages, the
+* BookStack content it syncs into and the report of what happened.
+* `layout`, `inventory` and `perform` are set as the sync goes on.
+* @param {object} target A target from selectTargetFiles.
+* @param {string} workspace Real path of the workspace.
+*/
+function createTargetRun(target, workspace) {
+	/** @type {TargetReport} */
+	const report = {
+		path: repoPath(workspace, target.path),
+		bookId: target.bookId,
+		chapterId: target.chapterId,
+		operations: [],
+		warnings: []
+	};
+	/** Parsed pages by absolute file path. */
+	const pages = /* @__PURE__ */ new Map();
+	function record(operation) {
+		report.operations.push(operation);
+	}
+	/**
+	* Records a failed item.
+	* @param {"target"|"chapter"|"page"} kind
+	* @param {string} source
+	* @param {Error} error
+	*/
+	function fail(kind, source, error) {
+		record({
+			status: "failed",
+			kind,
+			source,
+			reason: error.message
+		});
+	}
+	/**
+	* Returns the pages of the given files that can be synced, which are the
+	* parsed ones without a duplicate stable ID.
+	* @param {string[]} files Absolute paths.
+	*/
+	function syncablePages(files) {
+		return files.map((file) => pages.get(file)).filter((page) => page && !page.duplicate);
+	}
+	const run = {
+		target,
+		pages,
+		report,
+		/** @type {{files: string[], chapters: {directory: string, files: string[]}[]}|undefined} */
+		layout: void 0,
+		/** @type {{bookId: number, pages: object[], chapters: object[]}|undefined} */
+		inventory: void 0,
+		/** @type {Function|undefined} */
+		perform: void 0,
+		/** Whether the files are parsed and the layout is planned. */
+		get ready() {
+			return run.layout !== void 0;
+		},
+		/** Whether the book is loaded, so the target can be written. */
+		get connected() {
+			return run.inventory !== void 0;
+		},
+		/** Whether anything in the target failed. */
+		get failed() {
+			return report.operations.some(({ status }) => status === "failed");
+		},
+		record,
+		fail,
+		syncablePages,
+		/** @param {string} message */
+		warn(message) {
+			report.warnings.push(message);
+		},
+		/**
+		* Records a page or chapter that was already up to date. Writes are
+		* recorded by the write hook instead.
+		*/
+		recordSkip(kind, item, result) {
+			if (result.status === "skipped") record({
+				status: "skipped",
+				kind,
+				source: item.source,
+				name: item.name,
+				id: result.id
+			});
+		},
+		/**
+		* Fails every syncable page, or the target itself when it has none,
+		* so each affected file appears in the report.
+		* @param {Error} error
+		*/
+		failAll(error) {
+			const syncable = syncablePages([...pages.keys()]);
+			for (const page of syncable) fail("page", page.source, error);
+			if (syncable.length === 0) fail("target", report.path, error);
+		}
+	};
+	return run;
+}
 // src/sync/writes.js
 /**
 * Creates the `perform` hook that every BookStack write goes through. Each
@@ -43591,248 +43701,358 @@ function createWriteController({ dryRun = false, onOperation = () => {} } = {}) 
 	};
 }
 // src/sync/repository.js
-function repoPath(workspace, path) {
-	return relative(workspace, path).split(sep$1).join("/") || ".";
+/**
+* @typedef {import("./target-run.js").TargetRun} TargetRun
+*/
+/**
+* @typedef {object} SyncContext Settings shared by all targets of one sync.
+* @property {{request: Function}} client
+* @property {string|false} repoTag
+* @property {string} workspace Real path of the workspace.
+* @property {boolean} dryRun
+* @property {boolean} deleteOrphans
+* @property {string[]} targetPaths Real paths of all targets, for cleanup.
+*/
+/**
+* Selects, plans and parses the files of every configured target.
+*
+* Targets and files that cannot be read are marked as failed without
+* stopping the others.
+* @param {SyncContext} context
+* @param {object} configuration
+* @returns {Promise<TargetRun[]>}
+*/
+async function prepareTargets(context, configuration) {
+	const targets = await selectTargetFiles(configuration, { continueOnError: true });
+	context.targetPaths = targets.map(({ resolvedPath, path }) => resolvedPath ?? resolve(context.workspace, relative(configuration.cwd, path)));
+	const resolved = targets.filter(({ resolvedPath }) => resolvedPath);
+	return Promise.all(targets.map(async (target) => {
+		const run = createTargetRun(target, context.workspace);
+		await prepareTarget(context, run, resolved);
+		return run;
+	}));
 }
-function fail(report, kind, source, error) {
-	report.operations.push({
-		status: "failed",
-		kind,
-		source,
-		reason: error.message
-	});
-}
-async function prepareTarget(target, targets, workspace) {
-	const report = {
-		path: repoPath(workspace, target.path),
-		bookId: target.bookId,
-		chapterId: target.chapterId,
-		operations: [],
-		warnings: []
-	};
-	const pages = /* @__PURE__ */ new Map();
-	const state = {
-		target,
-		report,
-		pages
-	};
+/**
+* Plans the layout of one target and parses its pages.
+*
+* A layout error fails the whole target, a parse error only its file.
+* @param {SyncContext} context
+* @param {TargetRun} run
+* @param {object[]} targets All targets that resolved to a path.
+*/
+async function prepareTarget(context, run, targets) {
 	try {
-		if (target.error) throw target.error;
-		state.layout = await planTargetLayout(target, targets);
+		if (run.target.error) throw run.target.error;
+		run.layout = await planTargetLayout(run.target, targets);
 	} catch (error) {
-		fail(report, "target", report.path, error);
-		return state;
+		run.fail("target", run.report.path, error);
+		return;
 	}
-	for (const file of target.files) {
-		const source = repoPath(workspace, file);
+	for (const file of run.target.files) {
+		const source = repoPath(context.workspace, file);
 		try {
 			const page = parsePage(source, await readFile(file, "utf8"));
-			pages.set(file, {
+			run.pages.set(file, {
 				...page,
 				file: source,
 				source
 			});
 		} catch (error) {
-			fail(report, "page", source, error);
-		}
-	}
-	return state;
-}
-function protectDuplicateIds(states) {
-	const byPage = /* @__PURE__ */ new Map();
-	for (const state of states) for (const [file, page] of state.pages) byPage.set(page, {
-		state,
-		file
-	});
-	validatePageIds([...byPage.keys()], (error, pages) => {
-		for (const page of pages) {
-			const { state, file } = byPage.get(page);
-			page.duplicate = true;
-			fail(state.report, "page", state.pages.get(file).source, error);
-		}
-	});
-}
-function failTarget(state, error) {
-	const { report, pages } = state;
-	let count = 0;
-	for (const page of pages.values()) if (!page.duplicate) {
-		fail(report, "page", page.source, error);
-		count++;
-	}
-	if (!count) fail(report, "target", report.path, error);
-}
-async function inventoryFor(client, target, tracked, inventories) {
-	let bookId = target.bookId;
-	if (target.chapterId !== void 0) {
-		bookId = (await client.request("GET", `/chapters/${target.chapterId}`))?.book_id;
-		if (!Number.isSafeInteger(bookId)) throw new Error(`BookStack did not return a book for chapter ${target.chapterId}`);
-	}
-	if (!inventories.has(bookId)) inventories.set(bookId, await loadBookInventory(client, bookId, tracked));
-	return inventories.get(bookId);
-}
-function recordSkip(report, kind, item, result) {
-	if (result.status === "skipped") report.operations.push({
-		status: "skipped",
-		kind,
-		source: item.source,
-		name: item.name,
-		id: result.id
-	});
-}
-async function applyTarget(state, client, repoTag, workspace) {
-	const { report, pages, target, layout, inventory, perform } = state;
-	const warn = (warning) => report.warnings.push(warning);
-	async function visit(file, chapterId) {
-		const page = pages.get(file);
-		if (!page || page.duplicate) return;
-		try {
-			const result = await syncPage({
-				client,
-				inventory,
-				page,
-				chapterId,
-				repoTag,
-				perform,
-				warn
-			});
-			recordSkip(report, "page", page, result);
-		} catch (error) {
-			fail(report, "page", page.source, error);
-		}
-	}
-	for (const file of layout.files) await visit(file, target.chapterId);
-	for (const { directory, files } of layout.chapters) {
-		const source = repoPath(workspace, directory);
-		try {
-			await syncChapterPages(files, async () => {
-				const chapter = {
-					...await readChapterMetadata(directory),
-					source
-				};
-				const result = await syncChapter({
-					client,
-					inventory,
-					chapter,
-					repoTag,
-					perform,
-					warn
-				});
-				recordSkip(report, "chapter", chapter, result);
-				return result.id;
-			}, visit);
-		} catch (error) {
-			fail(report, "chapter", source, error);
-			for (const file of files) {
-				const page = pages.get(file);
-				if (page && !page.duplicate) fail(report, "page", page.source, /* @__PURE__ */ new Error(`Chapter "${source}" failed: ${error.message}`));
-			}
+			run.fail("page", source, error);
 		}
 	}
 }
 /**
-* Syncs repository targets and returns individual operations and warnings.
-* @param {object} options
+* Fails all files that share a stable ID, since they would write to the
+* same page.
+* @param {TargetRun[]} runs
 */
-async function syncRepository({ client, configuration, repoTag, deleteOrphans, dryRun }) {
-	const workspace = await realpath(configuration.cwd);
-	const targets = await selectTargetFiles(configuration, { continueOnError: true });
-	const resolvedTargets = targets.filter(({ resolvedPath }) => resolvedPath);
-	const targetPaths = targets.map(({ resolvedPath, path }) => resolvedPath ?? resolve(workspace, relative(configuration.cwd, path)));
-	const states = await Promise.all(targets.map((target) => prepareTarget(target, resolvedTargets, workspace)));
-	protectDuplicateIds(states);
-	const ready = states.filter(({ layout }) => layout);
-	let tracked = [];
-	if (ready.length) try {
+function rejectDuplicateIds(runs) {
+	const runOf = /* @__PURE__ */ new Map();
+	for (const run of runs) for (const page of run.pages.values()) runOf.set(page, run);
+	validatePageIds([...runOf.keys()], (error, pages) => {
+		for (const page of pages) {
+			page.duplicate = true;
+			runOf.get(page).fail("page", page.source, error);
+		}
+	});
+}
+/**
+* Returns the ID of the book a target writes into.
+* @param {{request: Function}} client
+* @param {object} target
+* @returns {Promise<number>}
+*/
+async function bookIdOf(client, target) {
+	if (target.chapterId === void 0) return target.bookId;
+	const chapter = await client.request("GET", `/chapters/${target.chapterId}`);
+	if (!Number.isSafeInteger(chapter?.book_id)) throw new Error(`BookStack did not return a book for chapter ${target.chapterId}`);
+	return chapter.book_id;
+}
+/**
+* Loads the book inventory and write hook of each target.
+*
+* Targets in the same book share one inventory, so pages created by one
+* target are known to the next. If the tracking search fails, all targets
+* fail.
+* @param {SyncContext} context
+* @param {TargetRun[]} runs Prepared targets.
+*/
+async function connectTargets({ client, dryRun }, runs) {
+	let tracked;
+	try {
 		tracked = await findTrackedContent(client);
 	} catch (error) {
-		for (const state of ready) failTarget(state, error);
-		return states.map(({ report }) => report);
+		for (const run of runs) run.failAll(error);
+		return;
 	}
 	const inventories = /* @__PURE__ */ new Map();
-	const activeIds = /* @__PURE__ */ new Map();
-	for (const state of ready) try {
-		state.inventory = await inventoryFor(client, state.target, tracked, inventories);
-		const { bookId } = state.inventory;
-		const ids = activeIds.get(bookId) ?? /* @__PURE__ */ new Set();
-		for (const page of state.pages.values()) if (page.id !== void 0) ids.add(page.id);
-		activeIds.set(bookId, ids);
-		state.perform = createWriteController({
+	for (const run of runs) try {
+		const bookId = await bookIdOf(client, run.target);
+		if (!inventories.has(bookId)) inventories.set(bookId, await loadBookInventory(client, bookId, tracked));
+		run.inventory = inventories.get(bookId);
+		run.perform = createWriteController({
 			dryRun,
-			onOperation: (operation) => state.report.operations.push(operation)
+			onOperation: (operation) => run.record(operation)
 		});
 	} catch (error) {
-		failTarget(state, error);
+		run.failAll(error);
 	}
-	const writable = ready.filter(({ inventory }) => inventory);
-	for (const state of writable) await applyTarget(state, client, repoTag, workspace);
-	for (const { target, report, inventory, perform } of writable) try {
+}
+/**
+* Returns the options shared by all sync and cleanup calls of a target.
+* @param {SyncContext} context
+* @param {TargetRun} run
+*/
+function syncOptions(context, run) {
+	return {
+		client: context.client,
+		repoTag: context.repoTag,
+		inventory: run.inventory,
+		perform: run.perform,
+		warn: run.warn
+	};
+}
+/**
+* Syncs files as pages at the book level, or inside `chapterId` when given.
+* @param {SyncContext} context
+* @param {TargetRun} run
+* @param {string[]} files Absolute paths.
+* @param {number|string} [chapterId]
+*/
+async function syncPages(context, run, files, chapterId) {
+	for (const page of run.syncablePages(files)) try {
+		const result = await syncPage({
+			...syncOptions(context, run),
+			page,
+			chapterId
+		});
+		run.recordSkip("page", page, result);
+	} catch (error) {
+		run.fail("page", page.source, error);
+	}
+}
+/**
+* Syncs the chapter of a first-level directory, then its pages.
+*
+* If the chapter fails, its pages are skipped and fail with the same reason.
+* @param {SyncContext} context
+* @param {TargetRun} run
+* @param {{directory: string, files: string[]}} planned
+*/
+async function syncChapterDirectory(context, run, { directory, files }) {
+	const source = repoPath(context.workspace, directory);
+	let chapterId;
+	try {
+		const chapter = {
+			...await readChapterMetadata(directory),
+			source
+		};
+		const result = await syncChapter({
+			...syncOptions(context, run),
+			chapter
+		});
+		run.recordSkip("chapter", chapter, result);
+		chapterId = result.id;
+	} catch (error) {
+		run.fail("chapter", source, error);
+		const reason = /* @__PURE__ */ new Error(`Chapter "${source}" failed: ${error.message}`);
+		for (const page of run.syncablePages(files)) run.fail("page", page.source, reason);
+		return;
+	}
+	await syncPages(context, run, files, chapterId);
+}
+/**
+* Syncs the pages of one target, then its chapters.
+* @param {SyncContext} context
+* @param {TargetRun} run
+*/
+async function syncTarget(context, run) {
+	await syncPages(context, run, run.layout.files, run.target.chapterId);
+	for (const chapter of run.layout.chapters) await syncChapterDirectory(context, run, chapter);
+}
+/**
+* Returns the stable IDs still in use per book, so cleanup keeps pages whose
+* files moved to another target.
+* @param {TargetRun[]} runs
+* @returns {Map<number, Set<string>>}
+*/
+function activeIdsByBook(runs) {
+	const ids = /* @__PURE__ */ new Map();
+	for (const { inventory, pages } of runs) {
+		const bookIds = ids.get(inventory.bookId) ?? /* @__PURE__ */ new Set();
+		for (const { id } of pages.values()) if (id !== void 0) bookIds.add(id);
+		ids.set(inventory.bookId, bookIds);
+	}
+	return ids;
+}
+/**
+* Deletes the orphans of every synced target.
+* @param {SyncContext} context
+* @param {TargetRun[]} runs
+*/
+async function cleanupTargets(context, runs) {
+	const activeIds = activeIdsByBook(runs);
+	for (const run of runs) try {
 		await cleanupTarget({
-			client,
-			inventory,
-			workspace,
-			repoTag,
-			deleteOrphans,
-			perform,
-			activeIds: activeIds.get(inventory.bookId),
-			root: target.resolvedPath,
-			targetPaths,
-			chapterId: target.chapterId,
-			hasFailures: report.operations.some(({ status }) => status === "failed"),
-			warn: (warning) => report.warnings.push(warning)
+			...syncOptions(context, run),
+			workspace: context.workspace,
+			root: run.target.resolvedPath,
+			targetPaths: context.targetPaths,
+			chapterId: run.target.chapterId,
+			deleteOrphans: context.deleteOrphans,
+			hasFailures: run.failed,
+			activeIds: activeIds.get(run.inventory.bookId)
 		});
 	} catch (error) {
-		fail(report, "target", report.path, error);
+		run.fail("target", run.report.path, error);
 	}
-	return states.map(({ report }) => report);
+}
+/**
+* Syncs all configured targets to BookStack.
+*
+* Prepares the files, loads the BookStack content, syncs each target and
+* deletes orphans. Failures are recorded per page, chapter or target without
+* stopping the sync.
+* @param {object} options
+* @param {{request: Function}} options.client
+* @param {Awaited<ReturnType<import("../config/targets.js").loadTargets>>} options.configuration
+* @param {string|false} options.repoTag
+* @param {boolean} options.deleteOrphans
+* @param {boolean} options.dryRun
+* @returns {Promise<import("./target-run.js").TargetReport[]>} One report per
+*   target, in configuration order.
+*/
+async function syncRepository({ configuration, ...settings }) {
+	const context = {
+		...settings,
+		workspace: await realpath(configuration.cwd)
+	};
+	const runs = await prepareTargets(context, configuration);
+	rejectDuplicateIds(runs);
+	const ready = runs.filter((run) => run.ready);
+	if (ready.length > 0) {
+		await connectTargets(context, ready);
+		const connected = ready.filter((run) => run.connected);
+		for (const run of connected) await syncTarget(context, run);
+		await cleanupTargets(context, connected);
+	}
+	return runs.map((run) => run.report);
 }
 // src/action.js
 /**
-* Loads action inputs, runs the v2 sync, and fails the run after reporting errors.
-* @param {{actions?: typeof core, fetch?: typeof globalThis.fetch, cwd?: string, repository?: string}} [options]
+* Reads an optional boolean input. An empty input counts as `false`, so the
+* input does not need a default in action.yml.
+* @param {typeof core} actions
+* @param {string} name
 */
-async function runAction({ actions = core_exports, fetch, cwd = process.cwd(), repository = process.env.GITHUB_REPOSITORY } = {}) {
-	try {
-		const tokenSecret = actions.getInput("token-secret", { required: true });
-		actions.setSecret(tokenSecret);
-		const configuration = await loadTargets({
-			config: actions.getInput("config", { trimWhitespace: false }),
-			configFile: actions.getInput("config-file"),
-			cwd
-		});
-		const repoTag = configuration.repoTag ?? repository;
-		if (repoTag !== false && !repoTag) throw new Error("Set GITHUB_REPOSITORY or configure repo-tag");
-		const client = createBookStackClient({
+function readFlag(actions, name) {
+	return actions.getInput(name) !== "" && actions.getBooleanInput(name);
+}
+function resolveRepoTag(configuration, repository) {
+	const repoTag = configuration.repoTag ?? repository;
+	if (repoTag !== false && !repoTag) throw new Error("Set GITHUB_REPOSITORY or configure repo-tag");
+	return repoTag;
+}
+/**
+* Loads the configuration, connects to BookStack and syncs all targets.
+* @param {typeof core} actions
+* @param {{fetch?: typeof globalThis.fetch, cwd: string, repository?: string, dryRun: boolean, deleteOrphans: boolean}} options
+*/
+async function runSync(actions, { fetch, cwd, repository, ...flags }) {
+	const tokenSecret = actions.getInput("token-secret", { required: true });
+	actions.setSecret(tokenSecret);
+	const configuration = await loadTargets({
+		config: actions.getInput("config", { trimWhitespace: false }),
+		configFile: actions.getInput("config-file"),
+		cwd
+	});
+	const repoTag = resolveRepoTag(configuration, repository);
+	return syncRepository({
+		client: createBookStackClient({
 			baseUrl: actions.getInput("url", { required: true }),
 			tokenId: actions.getInput("token-id", { required: true }),
 			tokenSecret,
 			fetch
-		});
-		const dryRun = Boolean(actions.getInput("dry-run")) && actions.getBooleanInput("dry-run");
-		const targets = await syncRepository({
-			client,
-			configuration,
-			repoTag,
-			dryRun,
-			deleteOrphans: Boolean(actions.getInput("delete-orphans")) && actions.getBooleanInput("delete-orphans")
-		});
-		const failures = [];
-		for (const target of targets) {
-			for (const warning of target.warnings) actions.warning(warning);
-			for (const operation of target.operations) if (operation.status === "failed") failures.push(`${operation.source}: ${operation.reason}`);
-			else actions.info(`${dryRun ? "Dry run: " : ""}${operation.status} ${operation.kind} ${operation.source}`);
-		}
-		if (failures.length) actions.setFailed(`BookStack sync failed for ${failures.length} items:\n${failures.join("\n")}`);
-		return {
-			targets,
-			dryRun
-		};
-	} catch (error) {
-		actions.setFailed(error.message);
-		return {
-			targets: [],
-			error
-		};
+		}),
+		configuration,
+		repoTag,
+		...flags
+	});
+}
+/**
+* Keeps a log message on one line. The runner reads log lines that start with
+* `::` as workflow commands, so a file name with a line break could otherwise
+* issue one. `core.info` writes its message unchanged.
+* @param {string} text
+*/
+function singleLine(text) {
+	return text.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
+}
+function logTargets(actions, targets, dryRun) {
+	const prefix = dryRun ? "Dry run: " : "";
+	for (const { warnings, operations } of targets) {
+		for (const warning of warnings) actions.warning(warning);
+		for (const { status, kind, source } of operations) if (status !== "failed") actions.info(singleLine(`${prefix}${status} ${kind} ${source}`));
 	}
+}
+/**
+* Builds the message that fails the action run, listing every failed item.
+* @param {{operations: object[]}[]} targets
+* @returns {string|undefined} Nothing when no item failed.
+*/
+function failureMessage(targets) {
+	const failures = targets.flatMap(({ operations }) => operations).filter(({ status }) => status === "failed").map(({ source, reason }) => `${source}: ${reason}`);
+	if (failures.length === 0) return;
+	return `BookStack sync failed for ${failures.length === 1 ? "1 item" : `${failures.length} items`}:\n${failures.join("\n")}`;
+}
+/**
+* Runs the action. It reads the inputs, syncs all targets, logs the result
+* and fails the run when the sync or any item failed.
+* @param {{actions?: typeof core, fetch?: typeof globalThis.fetch, cwd?: string, repository?: string}} [options]
+* @returns {Promise<{targets: object[], dryRun: boolean, error?: Error}>}
+*/
+async function runAction({ actions = core_exports, fetch, cwd = process.cwd(), repository = process.env.GITHUB_REPOSITORY } = {}) {
+	const result = {
+		targets: [],
+		dryRun: false
+	};
+	try {
+		result.dryRun = readFlag(actions, "dry-run");
+		result.targets = await runSync(actions, {
+			fetch,
+			cwd,
+			repository,
+			dryRun: result.dryRun,
+			deleteOrphans: readFlag(actions, "delete-orphans")
+		});
+	} catch (error) {
+		result.error = error;
+	}
+	logTargets(actions, result.targets, result.dryRun);
+	const failure = result.error?.message ?? failureMessage(result.targets);
+	if (failure) actions.setFailed(failure);
+	return result;
 }
 // src/index.js
 await runAction();
