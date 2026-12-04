@@ -1,0 +1,402 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { syncRepository } from "./repository.js";
+
+let cwd;
+beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "bookstack-repository-"));
+});
+afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+});
+
+async function file(path, contents) {
+    const location = join(cwd, path);
+    await mkdir(dirname(location), { recursive: true });
+    await writeFile(location, contents);
+}
+
+/**
+ * Simulates the BookStack API calls of the sync with the behaviour of the
+ * real API.
+ *
+ * Book contents carry no tags, an update only changes the fields it sends,
+ * the search pages through its results and unknown IDs fail with HTTP 404.
+ * Routes in `failures` throw their message, and routes in `responses` return
+ * the given body instead.
+ * @param {{books?: number[], failures?: object, responses?: object}} [options]
+ */
+function fakeBookStack({ books = [12], failures = {}, responses = {} } = {}) {
+    const items = [];
+    let nextId = 100;
+    const notFound = (route) =>
+        new Error(`${route} failed (HTTP 404): Not found`);
+    const find = (type, id) =>
+        items.find((item) => item.type === type && item.id === id);
+    const pagesIn = (bookId, chapterId) =>
+        items
+            .filter(
+                (item) =>
+                    item.type === "page" &&
+                    item.book_id === bookId &&
+                    item.chapter_id === chapterId,
+            )
+            .map(({ id, name, book_id, chapter_id }) => ({
+                id,
+                name,
+                book_id,
+                chapter_id,
+            }));
+
+    function search({ query, count, page }) {
+        expect(query).toBe("[sync-source]");
+        const matches = items
+            .filter(({ tags }) =>
+                tags.some(({ name }) => name === "sync-source"),
+            )
+            .map(({ id, type, name, book_id, tags }) => ({
+                id,
+                type,
+                name,
+                book_id,
+                tags,
+            }));
+        const start = (page - 1) * count;
+        return {
+            data: matches.slice(start, start + count),
+            total: matches.length,
+        };
+    }
+
+    function bookContents(bookId) {
+        const chapters = items
+            .filter(
+                ({ type, book_id }) => type === "chapter" && book_id === bookId,
+            )
+            .map(({ id, name, book_id }) => ({
+                id,
+                name,
+                book_id,
+                type: "chapter",
+                pages: pagesIn(bookId, id),
+            }));
+        const pages = pagesIn(bookId, null).map((page) => ({
+            ...page,
+            type: "page",
+        }));
+        return { id: bookId, contents: [...pages, ...chapters] };
+    }
+
+    function create(type, body, route) {
+        const chapter = body.chapter_id && find("chapter", body.chapter_id);
+        const bookId = chapter ? chapter.book_id : body.book_id;
+        if (!books.includes(bookId)) {
+            throw notFound(route);
+        }
+        const item = {
+            id: nextId++,
+            type,
+            name: body.name,
+            book_id: bookId,
+            tags: body.tags ?? [],
+            ...(type === "page" && {
+                chapter_id: chapter ? chapter.id : null,
+                markdown: body.markdown,
+            }),
+        };
+        items.push(item);
+        return structuredClone(item);
+    }
+
+    function update(item, body) {
+        for (const field of ["name", "tags", "markdown", "priority"]) {
+            if (Object.hasOwn(body, field)) {
+                item[field] = body[field];
+            }
+        }
+        if (item.type === "page" && body.chapter_id !== undefined) {
+            item.chapter_id = body.chapter_id;
+            item.book_id = find("chapter", body.chapter_id).book_id;
+        } else if (item.type === "page" && body.book_id !== undefined) {
+            item.chapter_id = null;
+            item.book_id = body.book_id;
+        }
+        return structuredClone(item);
+    }
+
+    const request = vi.fn(async (method, path, { body, query } = {}) => {
+        const route = `${method} ${path}`;
+        if (failures[route]) {
+            throw new Error(failures[route]);
+        }
+        if (Object.hasOwn(responses, route)) {
+            return responses[route];
+        }
+        if (route === "GET /search") {
+            return search(query);
+        }
+        const [, collection, rawId] = /^\/([a-z]+)(?:\/(\d+))?$/.exec(path);
+        const id = Number(rawId);
+        if (collection === "books") {
+            if (!books.includes(id)) {
+                throw notFound(route);
+            }
+            return bookContents(id);
+        }
+        const type = collection === "pages" ? "page" : "chapter";
+        if (method === "POST") {
+            return create(type, body, route);
+        }
+        const item = find(type, id);
+        if (!item) {
+            throw notFound(route);
+        }
+        if (method === "GET") {
+            return type === "chapter"
+                ? { ...structuredClone(item), pages: pagesIn(item.book_id, id) }
+                : structuredClone(item);
+        }
+        if (method === "PUT") {
+            return update(item, body);
+        }
+        items.splice(items.indexOf(item), 1);
+        return undefined;
+    });
+    return { items, failures, request, client: { request } };
+}
+
+function configuration(targets) {
+    return {
+        targets: targets.map(({ path, ...target }) => ({
+            path: join(cwd, path),
+            ...target,
+        })),
+        source: "config input",
+        cwd,
+        repoTag: "org/repo",
+    };
+}
+
+function sync(bookStack, targets, options = {}) {
+    return syncRepository({
+        client: bookStack.client,
+        configuration: configuration(targets),
+        repoTag: "org/repo",
+        deleteOrphans: false,
+        dryRun: false,
+        ...options,
+    });
+}
+
+function statuses(reports) {
+    return reports.flatMap(({ operations }) =>
+        operations.map(
+            ({ status, kind, source }) => `${status} ${kind} ${source}`,
+        ),
+    );
+}
+
+function requests(bookStack, method) {
+    return bookStack.request.mock.calls
+        .filter(([verb]) => verb === method)
+        .map(([, path]) => path);
+}
+
+test("reports unchanged pages and chapters as skipped on the next run", async () => {
+    await file("docs/intro.md", "# Intro");
+    await file("docs/ops/guide.md", "# Guide");
+    const bookStack = fakeBookStack();
+    const targets = [{ path: "docs", bookId: 12 }];
+
+    await sync(bookStack, targets);
+    const reports = await sync(bookStack, targets);
+
+    expect(statuses(reports)).toEqual([
+        "skipped page docs/intro.md",
+        "skipped chapter docs/ops",
+        "skipped page docs/ops/guide.md",
+    ]);
+});
+
+test("reports a missing target with its selection error and syncs the others", async () => {
+    await file("docs/intro.md", "# Intro");
+    const bookStack = fakeBookStack();
+
+    const [missing, docs] = await sync(bookStack, [
+        { path: "missing", bookId: 12 },
+        { path: "docs", bookId: 12 },
+    ]);
+
+    expect(missing.operations).toEqual([
+        {
+            status: "failed",
+            kind: "target",
+            source: "missing",
+            reason: expect.stringMatching(
+                /^config input: target 1: Could not access target path ".*\/missing" \(ENOENT\)$/,
+            ),
+        },
+    ]);
+    expect(statuses([docs])).toEqual(["created page docs/intro.md"]);
+});
+
+test("sends no request when no target can be synced", async () => {
+    const bookStack = fakeBookStack();
+
+    await sync(bookStack, [{ path: "missing", bookId: 12 }]);
+    expect(bookStack.request).not.toHaveBeenCalled();
+});
+
+test("fails each file once and writes nothing when the tracking search fails", async () => {
+    await file("docs/one.md", "# One");
+    await file("docs/two.md", "# Two");
+    await mkdir(join(cwd, "empty"));
+    const bookStack = fakeBookStack({
+        failures: { "GET /search": "Search is down" },
+    });
+
+    const reports = await sync(bookStack, [
+        { path: "docs", bookId: 12 },
+        { path: "empty", bookId: 12 },
+    ]);
+
+    expect(statuses(reports)).toEqual([
+        "failed page docs/one.md",
+        "failed page docs/two.md",
+        "failed target empty",
+    ]);
+    expect(reports[1].operations[0].reason).toBe("Search is down");
+    expect(bookStack.request).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+    ["does not exist", {}, "GET /chapters/7 failed (HTTP 404): Not found"],
+    [
+        "comes back without a book",
+        { responses: { "GET /chapters/7": { id: 7, name: "Ops" } } },
+        "BookStack did not return a book for chapter 7",
+    ],
+])(
+    "fails a chapter target whose chapter %s",
+    async (_label, options, reason) => {
+        await file("ops/guide.md", "# Guide");
+        const bookStack = fakeBookStack(options);
+
+        const [report] = await sync(bookStack, [{ path: "ops", chapterId: 7 }]);
+
+        expect(report.operations).toEqual([
+            { status: "failed", kind: "page", source: "ops/guide.md", reason },
+        ]);
+    },
+);
+
+test("syncs into a chapter target and finds its pages on the next run", async () => {
+    await file("ops/guide.md", "# Guide");
+    const bookStack = fakeBookStack();
+    const chapter = await bookStack.client.request("POST", "/chapters", {
+        body: { name: "Ops", book_id: 12 },
+    });
+    const targets = [{ path: "ops", chapterId: chapter.id }];
+
+    await sync(bookStack, targets);
+    const reports = await sync(bookStack, targets);
+
+    expect(statuses(reports)).toEqual(["skipped page ops/guide.md"]);
+    expect(bookStack.items.at(-1)).toMatchObject({
+        name: "Guide",
+        book_id: 12,
+        chapter_id: chapter.id,
+    });
+});
+
+test("pages through the tracking search", async () => {
+    for (let index = 0; index < 101; index++) {
+        await file(`docs/page-${index}.md`, `# Page ${index}`);
+    }
+    const bookStack = fakeBookStack();
+    const targets = [{ path: "docs", bookId: 12 }];
+
+    await sync(bookStack, targets);
+    const reports = await sync(bookStack, targets);
+
+    expect(
+        new Set(statuses(reports).map((line) => line.split(" ")[0])),
+    ).toEqual(new Set(["skipped"]));
+    expect(
+        requests(bookStack, "GET").filter((path) => path === "/search"),
+    ).toHaveLength(3);
+});
+
+test("fails a target whose book does not exist", async () => {
+    await file("docs/intro.md", "# Intro");
+    const bookStack = fakeBookStack();
+
+    const [report] = await sync(bookStack, [{ path: "docs", bookId: 99 }]);
+
+    expect(statuses([report])).toEqual(["failed page docs/intro.md"]);
+    expect(report.operations[0].reason).toBe(
+        "GET /books/99 failed (HTTP 404): Not found",
+    );
+});
+
+test("loads a book once for all its targets", async () => {
+    await file("docs/intro.md", "# Intro");
+    await file("guides/setup.md", "# Setup");
+    const bookStack = fakeBookStack();
+
+    await sync(bookStack, [
+        { path: "docs", bookId: 12 },
+        { path: "guides", bookId: 12 },
+    ]);
+
+    expect(
+        requests(bookStack, "GET").filter((path) => path === "/books/12"),
+    ).toHaveLength(1);
+});
+
+test("keeps a page whose stable ID another target of the book still uses", async () => {
+    await file("docs/guide.md", "---\nid: guide\n---\n# Guide");
+    const bookStack = fakeBookStack();
+    const targets = [
+        { path: "docs", bookId: 12 },
+        { path: "guides", bookId: 12 },
+    ];
+    await mkdir(join(cwd, "guides"));
+    await sync(bookStack, targets);
+    await rm(join(cwd, "docs", "guide.md"));
+    await file("guides/guide.md", "---\nid: guide\n---\n# Guide moved");
+    const [page] = bookStack.items;
+    bookStack.failures[`PUT /pages/${page.id}`] = "Denied";
+
+    const reports = await sync(bookStack, targets, { deleteOrphans: true });
+
+    expect(statuses(reports)).toEqual(["failed page guides/guide.md"]);
+    expect(requests(bookStack, "DELETE")).toEqual([]);
+});
+
+test("fails the pages of a failed chapter without writing them elsewhere", async () => {
+    await file("docs/ops/guide.md", "# Guide");
+    const bookStack = fakeBookStack({
+        failures: { "POST /chapters": "Denied" },
+    });
+
+    const [report] = await sync(bookStack, [{ path: "docs", bookId: 12 }]);
+
+    expect(report.operations).toEqual([
+        {
+            status: "failed",
+            kind: "chapter",
+            source: "docs/ops",
+            reason: "Denied",
+        },
+        {
+            status: "failed",
+            kind: "page",
+            source: "docs/ops/guide.md",
+            reason: 'Chapter "docs/ops" failed: Denied',
+        },
+    ]);
+    expect(requests(bookStack, "POST")).toEqual(["/chapters"]);
+});

@@ -83,8 +83,8 @@ export function checkTrackingInputs(item) {
 }
 
 /**
- * Builds the complete tag list for a page or chapter: the user's tags plus
- * the source, a hash of the content, the repository and the stable ID. The
+ * Builds the complete tag list for a page or chapter. It holds the user's tags
+ * plus the source, a hash of the content, the repository and the stable ID. The
  * hash changes with the content, so comparing tags detects every change.
  * @param {{source: string, id?: string, tags: {name: string, value: string}[]}} item
  * @param {object} content The fields sent to BookStack.

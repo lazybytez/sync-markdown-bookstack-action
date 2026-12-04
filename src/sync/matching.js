@@ -111,8 +111,9 @@ async function findAdoptable(options) {
 }
 
 /**
- * Finds the page or chapter an item syncs to: the entry this repository
- * tracks for it, or else a single untracked entry with the same name.
+ * Finds the page or chapter an item syncs to. That is the entry this
+ * repository tracks for it, or else a single untracked entry with the same
+ * name.
  * Fails when either lookup is ambiguous.
  * @param {object} options
  * @param {{request: Function}} options.client

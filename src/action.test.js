@@ -28,7 +28,13 @@ function setup(config, respond, overrides = {}) {
     };
     const actions = {
         getInput: vi.fn((name) => inputs[name] ?? ""),
-        getBooleanInput: vi.fn((name) => inputs[name] === "true"),
+        getBooleanInput: vi.fn((name) => {
+            const value = inputs[name] ?? "";
+            if (!["true", "false"].includes(value)) {
+                throw new TypeError(`Input ${name} is not a boolean`);
+            }
+            return value === "true";
+        }),
         setSecret: vi.fn(),
         setFailed: vi.fn(),
         info: vi.fn(),
@@ -85,11 +91,26 @@ test("continues after a failing page update and reports it at the end", async ()
             .map(([url, { method }]) => `${method} ${url.pathname}`),
     ).toEqual(["PUT /api/pages/1", "POST /api/pages"]);
     expect(actions.setFailed).toHaveBeenCalledExactlyOnceWith(
-        expect.stringMatching(/docs\/one\.md.*Editing denied/),
+        expect.stringMatching(
+            /^BookStack sync failed for 1 item:\ndocs\/one\.md: .*Editing denied/,
+        ),
+    );
+    expect(actions.info).toHaveBeenCalledExactlyOnceWith(
+        "created page docs/two.md",
     );
     expect(actions.warning).toHaveBeenCalledWith(
         expect.stringContaining("Skipping orphan cleanup"),
+        { file: "docs" },
     );
+    expect(actions.error).toHaveBeenCalledWith(
+        expect.stringContaining("Editing denied"),
+        { file: "docs/one.md" },
+    );
+    expect(Object.fromEntries(actions.setOutput.mock.calls)).toMatchObject({
+        created: 1,
+        failed: 1,
+        total: 2,
+    });
     expect(actions.setSecret).toHaveBeenCalledWith("token-secret");
 });
 
@@ -344,6 +365,7 @@ test("warns about a page of another repository and creates its own page", async 
     expect(writeRoutes(fetch)).toEqual(["POST /api/pages"]);
     expect(actions.warning).toHaveBeenCalledWith(
         'Leaving BookStack page 4 alone: "docs/guide.md" is tracked there by other/repo',
+        { file: "docs" },
     );
     expect(actions.setFailed).not.toHaveBeenCalled();
 });
@@ -360,4 +382,37 @@ test("fails without a repository name when repo-tag is not configured", async ()
         "Set GITHUB_REPOSITORY or configure repo-tag",
     );
     expect(fetch).not.toHaveBeenCalled();
+});
+
+test("runs without a repository name when repo-tag is false", async () => {
+    await file("docs/guide.md", "Body");
+    const { actions, fetch } = setup(
+        "repo-tag: false\ntargets: [{path: docs, book-id: 12}]",
+        (route) =>
+            ({
+                "GET /api/books/12": { contents: [] },
+                "POST /api/pages": { id: 2 },
+            })[route],
+    );
+
+    await runAction({ actions, fetch, cwd, repository: "" });
+    expect(actions.setFailed).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.at(-1)[1].body).not.toContain("sync-repo");
+});
+
+test("logs a file name with a line break on one line", async () => {
+    await file("docs/x\n::warning::injected.md", "# Injected");
+    const { actions, run } = setup(
+        "targets: [{path: docs, book-id: 12}]",
+        (route) =>
+            ({
+                "GET /api/books/12": { contents: [] },
+                "POST /api/pages": { id: 2 },
+            })[route],
+    );
+
+    await run();
+    expect(actions.info).toHaveBeenCalledExactlyOnceWith(
+        "created page docs/x\\n::warning::injected.md",
+    );
 });

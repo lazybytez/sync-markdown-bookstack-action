@@ -6,7 +6,6 @@ import {
     createChapter,
     planTargetLayout,
     readChapterMetadata,
-    syncChapterPages,
 } from "./chapters.js";
 
 let cwd;
@@ -129,46 +128,19 @@ test("reads chapter.yaml that links to a file inside the chapter directory", asy
     });
 });
 
-test("creates the chapter before syncing its pages", async () => {
-    const calls = [];
-    const request = vi.fn(async () => {
-        calls.push("create");
-        return { id: 8 };
-    });
-    const visit = vi.fn(async () => {
-        calls.push("page");
-    });
+test("creates a chapter in the given book", async () => {
+    const request = vi.fn(async () => ({ id: 8 }));
     const metadata = {
         name: "Ops",
         description: "Runbooks",
         priority: 3,
         tags: [],
     };
-    await syncChapterPages(
-        ["guide.md"],
-        async () => {
-            const chapter = await createChapter({ request }, 12, metadata);
-            return chapter.id;
-        },
-        visit,
-    );
-    expect(calls).toEqual(["create", "page"]);
+
+    await expect(createChapter({ request }, 12, metadata)).resolves.toEqual({
+        id: 8,
+    });
     expect(request).toHaveBeenCalledWith("POST", "/chapters", {
         body: { ...metadata, book_id: 12 },
     });
-    expect(visit).toHaveBeenCalledWith("guide.md", 8);
-});
-
-test("does not sync chapter pages if creation fails", async () => {
-    const visit = vi.fn();
-    await expect(
-        syncChapterPages(
-            ["guide.md"],
-            async () => {
-                throw new Error("Denied");
-            },
-            visit,
-        ),
-    ).rejects.toThrow("Denied");
-    expect(visit).not.toHaveBeenCalled();
 });

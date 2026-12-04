@@ -25,6 +25,22 @@ inputs:
         description: "Report planned changes without writing to BookStack"
         required: false
         default: "false"
+outputs:
+    created:
+        description: "Number of pages and chapters created"
+    updated:
+        description: "Number of pages and chapters updated"
+    adopted:
+        description: "Number of existing pages and chapters adopted"
+    deleted:
+        description: "Number of orphaned pages and chapters deleted"
+    skipped:
+        description: "Number of unchanged pages and chapters skipped"
+    failed:
+        description: "Number of pages, chapters and targets that failed"
+    total:
+        description: "Sum of the six item counts"
+
 runs:
     using: "node24"
     main: "dist/index.js"
