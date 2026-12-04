@@ -114,7 +114,7 @@ Install the dependencies first.
 
 ## Tracking and migration behavior
 
-The action uses `sync-source` for the repository-relative file or directory path, `sync-hash` to skip unchanged content, and `sync-repo` to identify the repository. Pages with a frontmatter ID also get `sync-id`, and pages with uploaded images get one `sync-asset` tag per image. These names are reserved.
+The action uses `sync-source` for the repository-relative file or directory path, `sync-hash` to skip unchanged content, and `sync-repo` to identify the repository. Pages with a frontmatter ID also get `sync-id`, and pages with uploaded images get one `sync-asset` tag per image, plus a `sync-asset-pending` tag while an upload is in progress. These names are reserved.
 
 On the first v2 run, a unique page with the same name and without tracking tags in the target book is adopted. This preserves the page history and links for content originally created by v1. Multiple eligible matches fail the file and report the page IDs.
 
@@ -126,7 +126,7 @@ A stable `id` preserves a page when its file moves or is renamed within the same
 
 Images linked with a relative path, such as `![Setup](img/setup.png)`, are uploaded to the image gallery of their page, and the link is replaced with the URL of the upload. The action supports JPEG, PNG, GIF, WebP and AVIF files up to 50000 KiB inside the repository, and the file content must match its extension. Images with an absolute URL and other formats stay as written.
 
-An unchanged image is not uploaded again. A changed image is uploaded as a new image, and with `delete-orphans` the previous upload is deleted once the page no longer uses it. Images uploaded by hand are never deleted. BookStack does not report whether another page shows an image, so do not link an uploaded image from other pages.
+An unchanged image is not uploaded again, and a changed image replaces its previous upload under the same gallery ID. Before sending image bytes, the action records the upload on the page, so an interrupted run picks up the same upload instead of leaving a copy. With `delete-orphans`, uploads the page no longer uses are deleted. Images uploaded by hand are never deleted. BookStack does not report whether another page shows an image, so do not link an uploaded image from other pages.
 
 ## Cleanup and dry runs
 

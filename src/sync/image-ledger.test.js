@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { imageName, isRecordedUpload } from "./image-ledger.js";
+import {
+    imageName,
+    imageRecords,
+    isRecordedUpload,
+    pendingImages,
+} from "./image-ledger.js";
 
 const record = {
     id: 39,
@@ -41,4 +46,24 @@ test.each([
     ["no URL", { ...upload, url: undefined }],
 ])("rejects %s", (_label, image) => {
     expect(isRecordedUpload(image, record, 42)).toBe(false);
+});
+
+test("drops a ledger record whose ID appears twice", () => {
+    const tag = (hash) => ({
+        name: "sync-asset",
+        value: `i1:39:${"a".repeat(64)}:${hash}:png`,
+    });
+
+    expect(imageRecords([tag("b".repeat(64)), tag("c".repeat(64))]).size).toBe(
+        0,
+    );
+});
+
+test("ignores a replacement intent without a valid ID", () => {
+    expect(
+        pendingImages([
+            { name: "sync-asset-pending", value: "p2:0" },
+            { name: "sync-asset-pending", value: "p2:12" },
+        ]),
+    ).toEqual([{ replacementId: 12 }]);
 });

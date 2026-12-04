@@ -18,7 +18,7 @@ import * as child from "child_process";
 import { EventEmitter } from "node:events";
 import Stream from "node:stream";
 import { StringDecoder as StringDecoder$1 } from "node:string_decoder";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as actualFS from "node:fs";
 import { constants as constants$1 } from "node:fs";
 // \0rolldown/runtime.js
@@ -31633,59 +31633,155 @@ async function createChapter(client, bookId, metadata) {
 	} });
 }
 // src/sync/image-ledger.js
+/**
+* Tag that records one upload of a page.
+*/
 const ASSET_TAG = "sync-asset";
-const assetPattern = /^i1:(\d+):([a-f0-9]{64}):([a-f0-9]{64}):(jpg|jpeg|png|gif|webp|avif)$/;
+/**
+* Tag that announces an upload or replacement before its bytes are sent, so
+* an interrupted run can finish it.
+*/
+const PENDING_ASSET_TAG = "sync-asset-pending";
+const EXTENSIONS = "jpg|jpeg|png|gif|webp|avif";
+const ASSET_PATTERN = new RegExp(`^(?:i1|i2):(\\d+):([a-f0-9]{64}):([a-f0-9]{64}):(${EXTENSIONS})(?::([a-f0-9]{32}))?$`);
+const UPLOAD_INTENT_PATTERN = new RegExp(`^p1:([a-f0-9]{64}):([a-f0-9]{64}):(${EXTENSIONS}):([a-f0-9]{32})$`);
+const REPLACEMENT_INTENT_PATTERN = /^p2:(\d+)$/;
+function positiveId(text) {
+	const id = Number(text);
+	return Number.isSafeInteger(id) && id > 0 ? id : void 0;
+}
+/**
+* @typedef {object} ImageRecord
+* @property {number} id Gallery image ID.
+* @property {string} key Hash of the image's repository path.
+* @property {string} hash Hash of the image contents.
+* @property {string} extension
+* @property {string} [nonce] Unique part of the gallery name.
+*/
 /**
 * Reads the upload records from the `sync-asset` tags of a page.
 *
-* Malformed tags are ignored.
-* @param {{name: string, value: string}[]} tags
+* Malformed tags are ignored. An ID that appears twice is dropped, because
+* its record is ambiguous.
+* @param {{name: string, value: string}[]} [tags]
+* @returns {Map<number, ImageRecord>}
 */
 function imageRecords(tags = []) {
 	const records = /* @__PURE__ */ new Map();
+	const ambiguous = /* @__PURE__ */ new Set();
 	for (const { name, value } of tags) {
-		const match = name === "sync-asset" ? assetPattern.exec(value) : null;
-		if (match) {
-			const [, idText, key, hash, extension] = match;
-			const id = Number(idText);
-			if (Number.isSafeInteger(id) && id > 0) records.set(id, {
-				id,
-				key,
-				hash,
-				extension
-			});
-		}
+		const match = name === "sync-asset" ? ASSET_PATTERN.exec(value) : null;
+		const id = match ? positiveId(match[1]) : void 0;
+		if (id === void 0) continue;
+		if (records.has(id)) ambiguous.add(id);
+		const [, , key, hash, extension, nonce] = match;
+		records.set(id, {
+			id,
+			key,
+			hash,
+			extension,
+			nonce
+		});
 	}
+	for (const id of ambiguous) records.delete(id);
 	return records;
 }
 /**
-* Builds the `sync-asset` tag that records an upload.
-* @param {{id: number, key: string, hash: string, extension: string}} record
+* @typedef {object} ImageIntent A pending new upload, or a pending
+*   replacement of the gallery image `replacementId`.
+* @property {string} [key] Source key of a new upload.
+* @property {string} [hash] Content hash of a new upload.
+* @property {string} [extension] Extension of a new upload.
+* @property {string} [nonce] Unique gallery name part of a new upload.
+* @property {number} [replacementId] Gallery ID of a replacement.
 */
-function imageTag({ id, key, hash, extension }) {
+/**
+* Reads the pending upload and replacement intents of a page.
+* @param {{name: string, value: string}[]} [tags]
+* @returns {ImageIntent[]}
+*/
+function pendingImages(tags = []) {
+	const pending = /* @__PURE__ */ new Map();
+	for (const { name, value } of tags) {
+		if (name !== "sync-asset-pending") continue;
+		const replacement = REPLACEMENT_INTENT_PATTERN.exec(value);
+		if (replacement) {
+			const replacementId = positiveId(replacement[1]);
+			if (replacementId !== void 0) pending.set(replacementId, { replacementId });
+			continue;
+		}
+		const upload = UPLOAD_INTENT_PATTERN.exec(value);
+		if (upload) {
+			const [, key, hash, extension, nonce] = upload;
+			pending.set(nonce, {
+				key,
+				hash,
+				extension,
+				nonce
+			});
+		}
+	}
+	return [...pending.values()];
+}
+/**
+* Creates the intent of a new upload with a unique gallery name.
+* @param {{key: string, hash: string, extension: string}} image
+* @returns {ImageIntent}
+*/
+function newImageIntent({ key, hash, extension }) {
 	return {
-		name: ASSET_TAG,
-		value: `i1:${id}:${key}:${hash}:${extension}`
+		key,
+		hash,
+		extension,
+		nonce: randomUUID().replaceAll("-", "")
 	};
 }
 /**
-* Returns the gallery name for uploads of an image source.
-* @param {{key: string, extension: string}} record
+* Builds the `sync-asset-pending` tag of an intent.
+* @param {ImageIntent} intent
 */
-function imageName({ key, extension }) {
-	return `sync-${key.slice(0, 32)}.${extension}`;
+function pendingImageTag({ key, hash, extension, nonce, replacementId }) {
+	return {
+		name: PENDING_ASSET_TAG,
+		value: replacementId === void 0 ? `p1:${key}:${hash}:${extension}:${nonce}` : `p2:${replacementId}`
+	};
+}
+/**
+* Builds the `sync-asset` tag that records an upload.
+* @param {ImageRecord} record
+*/
+function imageTag({ id, key, hash, extension, nonce }) {
+	return {
+		name: ASSET_TAG,
+		value: nonce ? `i2:${id}:${key}:${hash}:${extension}:${nonce}` : `i1:${id}:${key}:${hash}:${extension}`
+	};
+}
+/**
+* Returns the gallery name of an upload.
+*
+* The name is unique per intent. Older uploads without a nonce are named
+* after their source.
+* @param {{key: string, extension: string, nonce?: string}} record
+*/
+function imageName({ key, extension, nonce }) {
+	return `sync-${nonce ?? key.slice(0, 32)}.${extension}`;
 }
 /**
 * Checks whether a gallery image is the upload that a record describes.
 *
 * ID, name, page and image type must all match.
-* @param {object} image
-* @param {object} record
+* @param {object} image A gallery image from BookStack.
+* @param {{id: number, key: string, extension: string, nonce?: string}} record
 * @param {number} pageId
 */
 function matchesImage(image, record, pageId) {
 	return image?.id === record.id && image.uploaded_to === pageId && image.type === "gallery" && image.name === imageName(record);
 }
+/**
+* Checks whether a gallery image has an HTTP(S) URL without credentials, which
+* Markdown can link to.
+* @param {object} image
+*/
 function hasLinkableUrl(image) {
 	const url = URL.parse(image?.url ?? "");
 	return url !== null && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
@@ -31693,10 +31789,8 @@ function hasLinkableUrl(image) {
 /**
 * Checks whether a gallery image is a recorded upload that Markdown can link
 * to.
-*
-* The URL must use HTTP(S) and carry no credentials.
-* @param {object} image A gallery image from BookStack.
-* @param {{id: number, key: string, extension: string}} record
+* @param {object} image
+* @param {{id: number, key: string, extension: string, nonce?: string}} record
 * @param {number} pageId
 */
 function isRecordedUpload(image, record, pageId) {
@@ -31712,7 +31806,11 @@ const TRACKING_TAGS = Object.freeze({
 	repo: "sync-repo",
 	id: "sync-id"
 });
-const RESERVED_TAGS = [...Object.values(TRACKING_TAGS), ASSET_TAG];
+const RESERVED_TAGS = [
+	...Object.values(TRACKING_TAGS),
+	ASSET_TAG,
+	PENDING_ASSET_TAG
+];
 const trackingFields = new Map(Object.entries(TRACKING_TAGS).map(([field, name]) => [name, field]));
 const tagList = new Intl.ListFormat("en", { type: "conjunction" });
 /**
@@ -52356,98 +52454,235 @@ async function localImages(markdown, file, workspace) {
 const DRY_RUN_URL = "https://bookstack.invalid/dry-run/";
 /**
 * @typedef {object} Upload
-* @property {{id: number, key: string, hash: string, extension: string}} record
-*   The ledger entry of the upload.
+* @property {import("./image-ledger.js").ImageRecord} record
 * @property {object} image The gallery image from BookStack.
 */
 /**
-* Returns the upload records of a page that this repository tracks.
+* @typedef {object} ImageContext
+* @property {{request: Function, list: Function}} client
+* @property {number} pageId
+* @property {object} existing The inventory entry of the page.
+* @property {{source: string}} page
+* @property {string|false} repoTag
+* @property {Function} perform
+* @property {boolean} dryRun
+* @property {Map<number, import("./image-ledger.js").ImageRecord>} recorded
+*   The ledger of the page when the sync started.
+* @property {import("./image-ledger.js").ImageIntent[]} pending
+* @property {Map<number, Upload>} uploads The uploads the page has, updated
+*   as images are uploaded or replaced.
 */
-function recordedUploads(existing, repoTag) {
-	return existing && ownsTracking(readTracking(existing), repoTag) ? imageRecords(existing.tags) : /* @__PURE__ */ new Map();
+/**
+* Returns the upload records and pending intents of a page that this
+* repository tracks.
+*/
+function ownLedger(existing, repoTag) {
+	const tags = existing && ownsTracking(readTracking(existing), repoTag) ? existing.tags : [];
+	return {
+		recorded: imageRecords(tags),
+		pending: pendingImages(tags)
+	};
+}
+function isPendingReplacement(pending, id) {
+	return pending.some(({ replacementId }) => replacementId === id);
 }
 /**
-* Loads the recorded uploads that still exist unchanged in the page gallery.
-* @returns {Promise<Map<number, Upload>>}
+* Returns the uploads of a page that still exist in its gallery.
+*
+* Besides the recorded uploads, this finds uploads that an interrupted run
+* announced but never recorded. It throws if such an upload is ambiguous.
+* @param {object[]} gallery The gallery images of the page.
+* @returns {Map<number, Upload>}
 */
-async function loadUploads(client, pageId, records) {
-	if (records.size === 0) return /* @__PURE__ */ new Map();
-	const gallery = await client.list(`/image-gallery?filter%5Buploaded_to%5D=${pageId}`);
+function collectUploads(gallery, pageId, recorded, pending) {
 	const images = new Map(gallery.map((image) => [image.id, image]));
 	const uploads = /* @__PURE__ */ new Map();
-	for (const [id, record] of records) if (isRecordedUpload(images.get(id), record, pageId)) uploads.set(id, {
+	for (const [id, record] of recorded) if (isRecordedUpload(images.get(id), record, pageId)) uploads.set(id, {
 		record,
 		image: images.get(id)
 	});
+	for (const intent of pending) {
+		if (intent.replacementId !== void 0) continue;
+		const matches = gallery.filter((image) => Number.isSafeInteger(image.id) && matchesImage(image, {
+			...intent,
+			id: image.id
+		}, pageId));
+		if (matches.length > 1 || matches.length === 1 && !hasLinkableUrl(matches[0])) throw new Error("BookStack returned an ambiguous gallery upload for a pending image");
+		const [image] = matches;
+		if (image && !uploads.has(image.id)) uploads.set(image.id, {
+			record: {
+				...intent,
+				id: image.id
+			},
+			image
+		});
+	}
 	return uploads;
 }
+async function loadUploads(client, pageId, recorded, pending) {
+	if (recorded.size === 0 && pending.length === 0) return /* @__PURE__ */ new Map();
+	return collectUploads(await client.list(`/image-gallery?filter%5Buploaded_to%5D=${pageId}`), pageId, recorded, pending);
+}
 /**
-* Uploads a local image to the page gallery.
+* Saves an intent in the page tags before any image bytes are sent.
 *
-* A dry run uploads nothing and returns a placeholder URL.
-* @returns {Promise<Upload|{image: {url: string}}>}
+* A dry run writes nothing.
+* @param {ImageContext} context
+* @param {import("./image-ledger.js").ImageIntent} intent
 */
-async function uploadImage({ client, pageId, perform, dryRun }, local) {
-	const name = imageName(local);
+async function persistIntent(context, intent) {
+	const { client, existing, page, perform, dryRun } = context;
+	if (dryRun) return;
+	const tags = [...existing.tags, pendingImageTag(intent)];
+	await perform({
+		status: "updated",
+		kind: "page",
+		source: page.source,
+		id: existing.id
+	}, () => client.request("PUT", `/pages/${existing.id}`, { body: { tags } }));
+	existing.tags = tags;
+}
+/**
+* Uploads a local image to the page gallery, or replaces `previous` in place.
+*
+* A dry run sends nothing and returns `previous` or a placeholder.
+* @param {ImageContext} context
+* @param {import("./image-files.js").LocalImage} local
+* @param {{key: string, extension: string, nonce?: string}} record
+* @param {object} [previous] The gallery image to replace.
+*/
+async function sendImage(context, local, record, previous) {
+	const { client, pageId, perform, dryRun } = context;
+	const name = imageName(record);
 	const body = new FormData();
-	body.set("type", "gallery");
 	body.set("name", name);
-	body.set("uploaded_to", String(pageId));
+	if (previous) body.set("_method", "PUT");
+	else {
+		body.set("type", "gallery");
+		body.set("uploaded_to", String(pageId));
+	}
 	body.set("image", new Blob([local.bytes], { type: IMAGE_TYPES[local.extension] }), name);
 	const image = await perform({
-		status: "created",
+		status: previous ? "updated" : "created",
 		kind: "image",
 		source: local.source,
 		name
-	}, () => client.request("POST", "/image-gallery", { body }));
-	if (dryRun) return { image: { url: `${DRY_RUN_URL}${name}` } };
-	const { key, hash, extension } = local;
-	const record = {
-		id: image?.id,
-		key,
-		hash,
-		extension
+	}, () => client.request("POST", previous ? `/image-gallery/${previous.id}` : "/image-gallery", { body }));
+	if (dryRun) return previous ?? { url: `${DRY_RUN_URL}${name}` };
+	const id = previous?.id ?? image?.id;
+	if (!Number.isSafeInteger(image?.id) || !isRecordedUpload(image, {
+		...record,
+		id
+	}, pageId)) throw new Error(`BookStack did not return a valid gallery image for "${local.source}"`);
+	return image;
+}
+/**
+* Replaces a recorded upload with the changed local image.
+*
+* The page and the gallery image are read again first. The replacement is
+* saved as an intent, so an interrupted run finishes it next time.
+* @param {ImageContext} context
+* @param {Upload} upload
+* @param {import("./image-files.js").LocalImage} local
+* @returns {Promise<Upload>}
+*/
+async function replaceUpload(context, { record }, local) {
+	const { client, pageId, repoTag, existing } = context;
+	const current = await client.request("GET", `/pages/${pageId}`);
+	const tracking = current && readTracking(current);
+	const currentRecord = imageRecords(current?.tags).get(record.id);
+	if (current?.id !== pageId || !ownsTracking(tracking, repoTag) || tracking.source !== readTracking(existing).source || !currentRecord || imageTag(currentRecord).value !== imageTag(record).value) throw new Error("Gallery image ownership changed during sync");
+	const previous = await client.request("GET", `/image-gallery/${record.id}`);
+	if (!isRecordedUpload(previous, record, pageId)) throw new Error("Gallery image changed during sync");
+	existing.tags = current.tags;
+	if (!isPendingReplacement(pendingImages(current.tags), record.id)) await persistIntent(context, { replacementId: record.id });
+	const updated = {
+		...record,
+		hash: local.hash
 	};
-	if (!Number.isSafeInteger(record.id) || !isRecordedUpload(image, record, pageId)) throw new Error(`BookStack did not return a valid gallery image for "${local.source}"`);
 	return {
-		record,
+		record: updated,
+		image: await sendImage(context, local, updated, previous)
+	};
+}
+/**
+* Returns the upload for a local image, uploading or replacing as needed.
+*
+* An unchanged upload is reused. A single recorded upload of the same file is
+* replaced in place. Anything else is uploaded as new, resuming a pending
+* intent for the same content.
+* @param {ImageContext} context
+* @param {import("./image-files.js").LocalImage} local
+* @returns {Promise<Upload|{record: object, image: {url: string}}>}
+*/
+async function uploadFor(context, local) {
+	const { uploads, recorded, pending } = context;
+	const sameFile = [...uploads.values()].filter(({ record }) => record.key === local.key);
+	const unchanged = sameFile.find(({ record }) => record.hash === local.hash && !isPendingReplacement(pending, record.id));
+	if (unchanged) return unchanged;
+	if (sameFile.length === 1 && recorded.has(sameFile[0].record.id)) return replaceUpload(context, sameFile[0], local);
+	let intent = pending.find(({ key, hash }) => key === local.key && hash === local.hash);
+	if (!intent) {
+		intent = newImageIntent(local);
+		await persistIntent(context, intent);
+	}
+	const image = await sendImage(context, local, intent);
+	return {
+		record: {
+			...intent,
+			id: image.id
+		},
 		image
 	};
 }
-function findUpload(uploads, local) {
-	return [...uploads.values()].find(({ record }) => record.key === local.key && record.hash === local.hash);
-}
 /**
-* Links every local image to an upload and rewrites the Markdown.
+* Links every local image to its upload and rewrites the Markdown.
 *
-* An unchanged upload of the same file is reused. Otherwise the file is
-* uploaded, at most once per page.
-* @returns {Promise<string>} The Markdown with the rewritten links.
+* Each file is handled once per page.
+* @param {ImageContext} context
+* @returns {Promise<{markdown: string, used: Set<number>}>}
 */
 async function bindImages(context, markdown, references) {
 	const urls = /* @__PURE__ */ new Map();
+	const used = /* @__PURE__ */ new Set();
 	for (const { image: local } of references) {
 		if (urls.has(local.key)) continue;
-		const upload = findUpload(context.uploads, local) ?? await uploadImage(context, local);
-		if (upload.record) context.uploads.set(upload.record.id, upload);
+		const upload = await uploadFor(context, local);
+		if (Number.isSafeInteger(upload.image.id)) {
+			context.uploads.set(upload.image.id, upload);
+			used.add(upload.image.id);
+		}
 		urls.set(local.key, upload.image.url);
 	}
-	return rewriteDestinations(markdown, references.map(({ image, ...link }) => ({
-		...link,
-		url: urls.get(image.key)
-	})));
+	return {
+		markdown: rewriteDestinations(markdown, references.map(({ image, ...link }) => ({
+			...link,
+			url: urls.get(image.key)
+		}))),
+		used
+	};
+}
+/**
+* Builds the `sync-asset` tags of the page.
+*
+* Replacement intents stay as long as their image is not in use again.
+*/
+function ledgerTags({ uploads, pending }, used) {
+	const unfinished = pending.filter(({ replacementId }) => uploads.has(replacementId) && !used.has(replacementId));
+	return [...[...uploads.values()].map(({ record }) => imageTag(record)), ...unfinished.map(pendingImageTag)];
 }
 /**
 * Returns the uploads that the synced Markdown no longer links to.
 */
-function unusedUploads(uploads, markdown) {
-	return [...uploads.values()].filter(({ image }) => !markdown.includes(image.url)).map(({ record }) => record);
+function unusedUploads(uploads, used, markdown) {
+	return [...uploads.values()].filter(({ record, image }) => !used.has(record.id) && !markdown.includes(image.url)).map(({ record }) => record);
 }
 /**
 * Syncs a page and uploads the local images it links to.
 *
-* The page links to the uploads, and `sync-asset` tags record them. A new
-* page is created first, because uploads must belong to a page.
+* The page links to the uploads, and `sync-asset` tags record them. A new or
+* adopted page is written first, because uploads must belong to a tracked
+* page.
 * @param {object} options The options of syncPage, plus the ones below.
 * @param {string} options.file Absolute path of the Markdown file.
 * @param {string} options.workspace Real path of the workspace.
@@ -52460,13 +52695,14 @@ async function syncPageWithImages(options) {
 	const { client, inventory, page, file, workspace, repoTag } = options;
 	const references = await localImages(page.markdown, file, workspace);
 	let match = await findPage(options);
-	const records = recordedUploads(match.existing, repoTag);
-	if (references.length === 0 && records.size === 0) return syncPage({
+	const { recorded, pending } = ownLedger(match.existing, repoTag);
+	if (references.length === 0 && recorded.size === 0 && pending.length === 0) return syncPage({
 		...options,
 		match
 	});
 	const created = match.existing === void 0;
-	if (created) {
+	const { adopted } = match;
+	if (created || adopted && references.length > 0) {
 		const { id } = await syncPage({
 			...options,
 			match
@@ -52480,9 +52716,12 @@ async function syncPageWithImages(options) {
 	const context = {
 		...options,
 		pageId,
-		uploads: await loadUploads(client, pageId, records)
+		existing: match.existing,
+		recorded,
+		pending,
+		uploads: await loadUploads(client, pageId, recorded, pending)
 	};
-	const markdown = await bindImages(context, page.markdown, references);
+	const { markdown, used } = await bindImages(context, page.markdown, references);
 	const result = await syncPage({
 		...options,
 		page: {
@@ -52490,12 +52729,12 @@ async function syncPageWithImages(options) {
 			markdown
 		},
 		match,
-		assetTags: [...context.uploads.values()].map(({ record }) => imageTag(record))
+		assetTags: ledgerTags(context, used)
 	});
 	return {
 		...result,
-		status: created ? "created" : result.status,
-		unusedImages: unusedUploads(context.uploads, markdown),
+		status: created ? "created" : adopted ? "adopted" : result.status,
+		unusedImages: unusedUploads(context.uploads, used, markdown),
 		markdown
 	};
 }

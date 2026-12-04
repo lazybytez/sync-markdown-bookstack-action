@@ -303,23 +303,27 @@ test("repairs a missing hash on a page that keeps its source and repository tags
     });
 });
 
-test.each(["sync-source", "sync-hash", "Sync-Repo", "sync-id", "SYNC-ASSET"])(
-    "rejects a user tag named %s before writing",
-    async (name) => {
-        const book = mockBook();
+test.each([
+    "sync-source",
+    "sync-hash",
+    "Sync-Repo",
+    "sync-id",
+    "SYNC-ASSET",
+    "sync-asset-pending",
+])("rejects a user tag named %s before writing", async (name) => {
+    const book = mockBook();
 
-        await expect(
-            syncPage({
-                ...book,
-                page: { ...guide, tags: [{ name, value: "x" }] },
-                repoTag,
-            }),
-        ).rejects.toThrow(
-            "Tags named sync-source, sync-hash, sync-repo, sync-id, and sync-asset are reserved",
-        );
-        expect(book.request).not.toHaveBeenCalled();
-    },
-);
+    await expect(
+        syncPage({
+            ...book,
+            page: { ...guide, tags: [{ name, value: "x" }] },
+            repoTag,
+        }),
+    ).rejects.toThrow(
+        "Tags named sync-source, sync-hash, sync-repo, sync-id, sync-asset, and sync-asset-pending are reserved",
+    );
+    expect(book.request).not.toHaveBeenCalled();
+});
 
 test("fails when BookStack does not return the ID of a created page", async () => {
     const book = mockBook();

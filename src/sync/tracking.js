@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ASSET_TAG } from "./image-ledger.js";
+import { ASSET_TAG, PENDING_ASSET_TAG } from "./image-ledger.js";
 
 /**
  * BookStack tag names that link a page or chapter to its repository source.
@@ -10,7 +10,11 @@ export const TRACKING_TAGS = Object.freeze({
     repo: "sync-repo",
     id: "sync-id",
 });
-const RESERVED_TAGS = [...Object.values(TRACKING_TAGS), ASSET_TAG];
+const RESERVED_TAGS = [
+    ...Object.values(TRACKING_TAGS),
+    ASSET_TAG,
+    PENDING_ASSET_TAG,
+];
 
 const trackingFields = new Map(
     Object.entries(TRACKING_TAGS).map(([field, name]) => [name, field]),
