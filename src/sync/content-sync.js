@@ -88,9 +88,11 @@ async function syncEntry(options) {
         repoTag,
         perform = writeImmediately,
         warn = () => {},
+        match,
     } = options;
     const tags = trackedTags(item, content, repoTag);
-    const { existing, adopted } = await findExisting({ ...options, warn });
+    const { existing, adopted } =
+        match ?? (await findExisting({ ...options, warn }));
     const chapterId = placement.chapter_id ?? null;
     if (isUnchanged({ existing, kind, chapterId, tags })) {
         return { status: "skipped", id: existing.id };
@@ -118,16 +120,24 @@ async function syncEntry(options) {
  * @param {string|false} options.repoTag
  * @param {(operation: object, write: () => Promise<object>) => Promise<object>} [options.perform] Wraps each write, for example for dry runs.
  * @param {(message: string) => void} [options.warn]
+ * @param {Awaited<ReturnType<typeof import("./matching.js").findPage>>} [options.match] The result of findPage, when it ran before the images were uploaded.
+ * @param {{name: string, value: string}[]} [options.assetTags] The `sync-asset` tags of the uploaded images.
  * @returns {Promise<{status: "created"|"updated"|"adopted"|"skipped", id: number|string}>}
  */
-export async function syncPage({ inventory, page, chapterId, ...options }) {
+export async function syncPage({
+    inventory,
+    page,
+    chapterId,
+    assetTags,
+    ...options
+}) {
     const { name, markdown, priority, tags } = page;
     return syncEntry({
         ...options,
         entries: inventory.pages,
         kind: "page",
         endpoint: "/pages",
-        item: page,
+        item: { ...page, assetTags },
         content: { name, markdown: markdown || EMPTY_PAGE, priority, tags },
         placement:
             chapterId == null

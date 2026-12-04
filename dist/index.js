@@ -10,16 +10,17 @@ import * as https from "https";
 import * as events from "events";
 import { StringDecoder } from "string_decoder";
 import { setTimeout as setTimeout$1 } from "timers";
-import { lstat as lstat$1, readFile, readdir as readdir$2, readlink, realpath, stat as stat$1 } from "node:fs/promises";
-import { basename, extname, isAbsolute, join, posix, relative, resolve, sep as sep$1, win32 } from "node:path";
+import { lstat as lstat$1, open as open$1, readFile, readdir as readdir$2, readlink, realpath, stat as stat$1 } from "node:fs/promises";
+import { basename, dirname, extname, isAbsolute, join as join$1, posix, relative, resolve, sep as sep$1, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { channel, tracingChannel } from "node:diagnostics_channel";
 import * as child from "child_process";
 import { EventEmitter } from "node:events";
 import Stream from "node:stream";
 import { StringDecoder as StringDecoder$1 } from "node:string_decoder";
-import * as actualFS from "node:fs";
 import { createHash } from "node:crypto";
+import * as actualFS from "node:fs";
+import { constants as constants$1 } from "node:fs";
 // \0rolldown/runtime.js
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -16851,7 +16852,7 @@ var OidcClient = class OidcClient {
 					const encodedAudience = encodeURIComponent(audience);
 					id_token_url = `${id_token_url}&audience=${encodedAudience}`;
 				}
-				debug(`ID token url is ${id_token_url}`);
+				debug$1(`ID token url is ${id_token_url}`);
 				const id_token = yield OidcClient.getCall(id_token_url);
 				setSecret(id_token);
 				return id_token;
@@ -17903,7 +17904,7 @@ function getDetails() {
 var core_exports = /* @__PURE__ */ __exportAll({
 	ExitCode: () => ExitCode,
 	addPath: () => addPath,
-	debug: () => debug,
+	debug: () => debug$1,
 	endGroup: () => endGroup,
 	error: () => error,
 	exportVariable: () => exportVariable,
@@ -18115,7 +18116,7 @@ function isDebug() {
 * Writes debug message to user log
 * @param message debug message
 */
-function debug(message) {
+function debug$1(message) {
 	issueCommand("debug", {}, message);
 }
 /**
@@ -18285,7 +18286,8 @@ function createBookStackClient({ baseUrl, tokenId, tokenSecret, fetch: fetchRequ
 			headers: { ...authHeaders },
 			redirect: "manual"
 		};
-		if (body !== void 0) {
+		if (body instanceof FormData) options.body = body;
+		else if (body !== void 0) {
 			options.headers["Content-Type"] = "application/json";
 			try {
 				options.body = JSON.stringify(body);
@@ -25081,13 +25083,14 @@ function allOperations(targets) {
 }
 /**
 * Counts operations per status plus their total, for the outputs and the
-* summary table.
-* @param {{status: string}[]} operations
+* summary table. Image uploads are logged but not counted, because the
+* counts describe pages, chapters and targets.
+* @param {{status: string, kind: string}[]} operations
 * @returns {Record<string, number>}
 */
 function countOperations(operations) {
 	const counts = Object.fromEntries(COLUMNS.map((column) => [column, 0]));
-	for (const { status } of operations) {
+	for (const { status, kind } of operations) if (kind !== "image") {
 		counts[status]++;
 		counts.total++;
 	}
@@ -25730,7 +25733,7 @@ const tokenize = (p, nocase, noext, form, mark) => {
 	}
 	return toks;
 };
-const pair = (toks) => {
+const pair$1 = (toks) => {
 	const pairs = /* @__PURE__ */ new Map();
 	const stack = [];
 	toks.forEach((tok, i) => {
@@ -26142,7 +26145,7 @@ var Matcher = class {
 		this.#form = n === true ? "NFC" : n || void 0;
 		const literal = /^[?*+@]\(\)$/.test(pattern);
 		const toks = tokenize(pattern, nocase, noext || literal, this.#form, options.rangeMark);
-		let [items] = build(toks, pair(toks), 0, toks.length, true);
+		let [items] = build(toks, pair$1(toks), 0, toks.length, true);
 		if (this.#form) items = normalize$1(items, this.#form);
 		const [start, size] = compile(items, nocase);
 		this.#start = start;
@@ -31569,7 +31572,7 @@ async function planTargetLayout(target, targets) {
 	const children = await readdir$2(root, { withFileTypes: true });
 	const chapters = /* @__PURE__ */ new Map();
 	for (const child of children) {
-		const directory = join(root, child.name);
+		const directory = join$1(root, child.name);
 		if (child.isDirectory() && !otherRoots.includes(directory)) chapters.set(child.name, {
 			directory,
 			files: []
@@ -31602,7 +31605,7 @@ async function readChapterYaml(directory, file) {
 * @param {string} directory
 */
 async function readChapterMetadata(directory) {
-	const file = join(directory, "chapter.yaml");
+	const file = join$1(directory, "chapter.yaml");
 	try {
 		const metadata = parseMetadata(await readChapterYaml(await realpath(directory), file), CHAPTER_KEYS);
 		const defaults = nameAndPriority(basename(directory));
@@ -31629,6 +31632,76 @@ async function createChapter(client, bookId, metadata) {
 		book_id: bookId
 	} });
 }
+// src/sync/image-ledger.js
+const ASSET_TAG = "sync-asset";
+const assetPattern = /^i1:(\d+):([a-f0-9]{64}):([a-f0-9]{64}):(jpg|jpeg|png|gif|webp|avif)$/;
+/**
+* Reads the upload records from the `sync-asset` tags of a page.
+*
+* Malformed tags are ignored.
+* @param {{name: string, value: string}[]} tags
+*/
+function imageRecords(tags = []) {
+	const records = /* @__PURE__ */ new Map();
+	for (const { name, value } of tags) {
+		const match = name === "sync-asset" ? assetPattern.exec(value) : null;
+		if (match) {
+			const [, idText, key, hash, extension] = match;
+			const id = Number(idText);
+			if (Number.isSafeInteger(id) && id > 0) records.set(id, {
+				id,
+				key,
+				hash,
+				extension
+			});
+		}
+	}
+	return records;
+}
+/**
+* Builds the `sync-asset` tag that records an upload.
+* @param {{id: number, key: string, hash: string, extension: string}} record
+*/
+function imageTag({ id, key, hash, extension }) {
+	return {
+		name: ASSET_TAG,
+		value: `i1:${id}:${key}:${hash}:${extension}`
+	};
+}
+/**
+* Returns the gallery name for uploads of an image source.
+* @param {{key: string, extension: string}} record
+*/
+function imageName({ key, extension }) {
+	return `sync-${key.slice(0, 32)}.${extension}`;
+}
+/**
+* Checks whether a gallery image is the upload that a record describes.
+*
+* ID, name, page and image type must all match.
+* @param {object} image
+* @param {object} record
+* @param {number} pageId
+*/
+function matchesImage(image, record, pageId) {
+	return image?.id === record.id && image.uploaded_to === pageId && image.type === "gallery" && image.name === imageName(record);
+}
+function hasLinkableUrl(image) {
+	const url = URL.parse(image?.url ?? "");
+	return url !== null && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
+}
+/**
+* Checks whether a gallery image is a recorded upload that Markdown can link
+* to.
+*
+* The URL must use HTTP(S) and carry no credentials.
+* @param {object} image A gallery image from BookStack.
+* @param {{id: number, key: string, extension: string}} record
+* @param {number} pageId
+*/
+function isRecordedUpload(image, record, pageId) {
+	return matchesImage(image, record, pageId) && hasLinkableUrl(image);
+}
 // src/sync/tracking.js
 /**
 * BookStack tag names that link a page or chapter to its repository source.
@@ -31639,7 +31712,7 @@ const TRACKING_TAGS = Object.freeze({
 	repo: "sync-repo",
 	id: "sync-id"
 });
-const RESERVED_TAGS = Object.values(TRACKING_TAGS);
+const RESERVED_TAGS = [...Object.values(TRACKING_TAGS), ASSET_TAG];
 const trackingFields = new Map(Object.entries(TRACKING_TAGS).map(([field, name]) => [name, field]));
 const tagList = new Intl.ListFormat("en", { type: "conjunction" });
 /**
@@ -31691,7 +31764,8 @@ function checkTrackingInputs(item) {
 * Builds the complete tag list for a page or chapter. It holds the user's tags
 * plus the source, a hash of the content, the repository and the stable ID. The
 * hash changes with the content, so comparing tags detects every change.
-* @param {{source: string, id?: string, tags: {name: string, value: string}[]}} item
+* The `sync-asset` tags of uploaded images (`item.assetTags`) come last.
+* @param {{source: string, id?: string, tags: {name: string, value: string}[], assetTags?: {name: string, value: string}[]}} item
 * @param {object} content The fields sent to BookStack.
 * @param {string|false} repoTag
 */
@@ -31717,7 +31791,7 @@ function trackedTags(item, content, repoTag) {
 		name: TRACKING_TAGS.id,
 		value: item.id
 	});
-	return tags;
+	return [...tags, ...item.assetTags ?? []];
 }
 // src/sync/cleanup.js
 const ENDPOINTS = Object.freeze({
@@ -31978,6 +32052,29 @@ async function findExisting(options) {
 		adopted: adoptable !== void 0
 	};
 }
+/**
+* Finds the page of a file before its images are uploaded, so the uploads
+* belong to the page that the sync then updates.
+* @param {object} options
+* @param {{request: Function}} options.client
+* @param {{pages: object[]}} options.inventory From loadBookInventory.
+* @param {{source: string, name: string, id?: string, tags: object[]}} options.page
+* @param {string|false} options.repoTag
+* @param {(message: string) => void} [options.warn]
+* @returns {Promise<{existing?: object, adopted: boolean}>}
+*/
+async function findPage({ client, inventory, page, repoTag, warn = () => {} }) {
+	checkTrackingInputs(page);
+	return findExisting({
+		client,
+		entries: inventory.pages,
+		kind: "page",
+		endpoint: "/pages",
+		item: page,
+		repoTag,
+		warn
+	});
+}
 // src/sync/content-sync.js
 const EMPTY_PAGE = "<!-- Empty page -->";
 function tagsMatch(actual, expected) {
@@ -32020,9 +32117,9 @@ async function writeEntry({ client, entries, kind, endpoint, item, create, perfo
 	return id;
 }
 async function syncEntry(options) {
-	const { kind, item, content, placement, repoTag, perform = writeImmediately, warn = () => {} } = options;
+	const { kind, item, content, placement, repoTag, perform = writeImmediately, warn = () => {}, match } = options;
 	const tags = trackedTags(item, content, repoTag);
-	const { existing, adopted } = await findExisting({
+	const { existing, adopted } = match ?? await findExisting({
 		...options,
 		warn
 	});
@@ -32064,16 +32161,21 @@ async function syncEntry(options) {
 * @param {string|false} options.repoTag
 * @param {(operation: object, write: () => Promise<object>) => Promise<object>} [options.perform] Wraps each write, for example for dry runs.
 * @param {(message: string) => void} [options.warn]
+* @param {Awaited<ReturnType<typeof import("./matching.js").findPage>>} [options.match] The result of findPage, when it ran before the images were uploaded.
+* @param {{name: string, value: string}[]} [options.assetTags] The `sync-asset` tags of the uploaded images.
 * @returns {Promise<{status: "created"|"updated"|"adopted"|"skipped", id: number|string}>}
 */
-async function syncPage({ inventory, page, chapterId, ...options }) {
+async function syncPage({ inventory, page, chapterId, assetTags, ...options }) {
 	const { name, markdown, priority, tags } = page;
 	return syncEntry({
 		...options,
 		entries: inventory.pages,
 		kind: "page",
 		endpoint: "/pages",
-		item: page,
+		item: {
+			...page,
+			assetTags
+		},
 		content: {
 			name,
 			markdown: markdown || EMPTY_PAGE,
@@ -32113,72 +32215,5262 @@ async function syncChapter({ inventory, chapter, ...options }) {
 		create: (body) => createChapter(options.client, inventory.bookId, body)
 	});
 }
-// src/sync/inventory.js
-const SEARCH_PAGE_SIZE = 100;
+// src/sync/image-cleanup.js
 /**
-* Fetches every page and chapter with a source tag across all books, using
-* the page/count pagination of the BookStack search endpoint.
-* @param {{request: Function}} client
-* @returns {Promise<object[]>} Search results with `type`, `book_id` and `tags`.
+* Reads a page again and returns it only if this repository still tracks it
+* for `source`.
 */
-async function findTrackedContent(client) {
-	const items = [];
-	let result;
-	let page = 0;
-	do {
-		page++;
-		result = await client.request("GET", "/search", { query: {
-			query: `[${TRACKING_TAGS.source}]`,
-			count: SEARCH_PAGE_SIZE,
-			page
-		} });
-		if (!Array.isArray(result?.data) || !Number.isSafeInteger(result.total) || result.total < 0) throw new Error("Invalid BookStack tracking search response");
-		items.push(...result.data);
-	} while (result.data.length > 0 && items.length < result.total);
-	return items;
+async function reloadTrackedPage(client, pageId, source, repoTag) {
+	const page = await client.request("GET", `/pages/${pageId}`);
+	const tracking = page && readTracking(page);
+	return page?.id === pageId && ownsTracking(tracking, repoTag) && tracking.source === source ? page : void 0;
+}
+function sameRecord(records, record) {
+	const current = records.get(record.id);
+	return current !== void 0 && imageTag(current).value === imageTag(record).value;
 }
 /**
-* Lists the pages and chapters of one book. Book contents do not include
-* tags, so the tags of tracked items are taken from the search results.
-* Every page gets a `chapter_id`, which is `null` at the book level.
-* @param {{request: Function}} client
-* @param {number} bookId
-* @param {object[]} tracked Results of findTrackedContent.
-* @returns {Promise<{bookId: number, pages: object[], chapters: object[]}>}
+* Checks whether any of the texts links to the image or one of its
+* thumbnails.
 */
-async function loadBookInventory(client, bookId, tracked) {
-	const book = await client.request("GET", `/books/${bookId}`);
-	if (!Array.isArray(book?.contents)) throw new Error(`Invalid BookStack contents for book ${bookId}`);
-	const tagsByKey = new Map(tracked.filter((item) => item.book_id === bookId).map((item) => [`${item.type}:${item.id}`, item.tags]));
-	function withTags(entity, type) {
-		const tags = tagsByKey.get(`${type}:${entity.id}`);
-		return tags === void 0 ? entity : {
-			...entity,
-			tags
-		};
+function isReferenced(image, texts) {
+	const urls = [image?.url, ...Object.values(image?.thumbs ?? {})].filter((url) => typeof url === "string" && url !== "");
+	return texts.some((text) => typeof text === "string" && urls.some((url) => text.includes(url)));
+}
+/**
+* Deletes gallery uploads that a page no longer uses.
+*
+* An upload is only deleted while this repository still tracks the page, its
+* ledger still records the upload and no Markdown or HTML of the page links
+* to it. A dry run checks the planned Markdown instead.
+* @param {object} options
+* @param {{request: Function}} options.client
+* @param {number} options.pageId
+* @param {string} options.source
+* @param {object[]} options.unusedImages Records from syncPageWithImages.
+* @param {string|false} options.repoTag
+* @param {Function} options.perform
+* @param {boolean} options.dryRun
+* @param {string} options.markdown The synced Markdown of the page.
+*/
+async function deleteUnusedImages({ client, pageId, source, unusedImages, repoTag, perform, dryRun, markdown }) {
+	if (!repoTag || unusedImages.length === 0) return;
+	const page = await reloadTrackedPage(client, pageId, source, repoTag);
+	const content = dryRun ? markdown : page?.markdown;
+	if (!page || typeof content !== "string") return;
+	const texts = dryRun ? [content] : [
+		content,
+		page.html,
+		page.raw_html
+	];
+	const records = imageRecords(page.tags);
+	for (const record of unusedImages) {
+		if (!sameRecord(records, record)) continue;
+		const image = await client.request("GET", `/image-gallery/${record.id}`);
+		if (isRecordedUpload(image, record, pageId) && !isReferenced(image, texts)) await perform({
+			status: "deleted",
+			kind: "image",
+			source,
+			name: image.name,
+			id: image.id
+		}, () => client.request("DELETE", `/image-gallery/${image.id}`));
 	}
-	const pages = [];
-	const chapters = [];
-	for (const item of book.contents) {
-		if (item.type === "page") pages.push(withTags({
-			...item,
-			chapter_id: null
-		}, "page"));
-		if (item.type === "chapter") {
-			if (!Array.isArray(item.pages)) throw new Error(`Invalid BookStack contents for chapter ${item.id}`);
-			chapters.push(withTags(item, "chapter"));
-			for (const page of item.pages) pages.push(withTags({
-				...page,
-				chapter_id: item.id
-			}, "page"));
+}
+// node_modules/@borewit/text-codec/lib/index.js
+const WINDOWS_1252_EXTRA = {
+	128: "€",
+	130: "‚",
+	131: "ƒ",
+	132: "„",
+	133: "…",
+	134: "†",
+	135: "‡",
+	136: "ˆ",
+	137: "‰",
+	138: "Š",
+	139: "‹",
+	140: "Œ",
+	142: "Ž",
+	145: "‘",
+	146: "’",
+	147: "“",
+	148: "”",
+	149: "•",
+	150: "–",
+	151: "—",
+	152: "˜",
+	153: "™",
+	154: "š",
+	155: "›",
+	156: "œ",
+	158: "ž",
+	159: "Ÿ"
+};
+const WINDOWS_1252_REVERSE = {};
+for (const [code, char] of Object.entries(WINDOWS_1252_EXTRA)) WINDOWS_1252_REVERSE[char] = Number.parseInt(code, 10);
+let _utf8Decoder;
+let _utf8Encoder;
+function utf8Decoder() {
+	if (_utf8Decoder === void 0) try {
+		_utf8Decoder = typeof globalThis.TextDecoder === "undefined" ? null : new globalThis.TextDecoder("utf-8");
+	} catch {
+		_utf8Decoder = null;
+	}
+	return _utf8Decoder !== null && _utf8Decoder !== void 0 ? _utf8Decoder : void 0;
+}
+function utf8Encoder() {
+	if (_utf8Encoder === void 0) try {
+		_utf8Encoder = typeof globalThis.TextEncoder === "undefined" ? null : new globalThis.TextEncoder();
+	} catch {
+		_utf8Encoder = null;
+	}
+	return _utf8Encoder !== null && _utf8Encoder !== void 0 ? _utf8Encoder : void 0;
+}
+const CHUNK = 32768;
+const REPLACEMENT = 65533;
+/**
+* Decode text from binary data
+*/
+function textDecode(bytes, encoding = "utf-8") {
+	switch (encoding.toLowerCase()) {
+		case "utf-8":
+		case "utf8": {
+			const dec = utf8Decoder();
+			return dec ? dec.decode(bytes) : decodeUTF8(bytes);
+		}
+		case "utf-16le": return decodeUTF16LE(bytes);
+		case "us-ascii":
+		case "ascii": return decodeASCII(bytes);
+		case "latin1":
+		case "iso-8859-1": return decodeLatin1(bytes);
+		case "windows-1252": return decodeWindows1252(bytes);
+		default: throw new RangeError(`Encoding '${encoding}' not supported`);
+	}
+}
+function textEncode(input = "", encoding = "utf-8") {
+	switch (encoding.toLowerCase()) {
+		case "utf-8":
+		case "utf8": {
+			const enc = utf8Encoder();
+			return enc ? enc.encode(input) : encodeUTF8(input);
+		}
+		case "utf-16le": return encodeUTF16LE(input);
+		case "us-ascii":
+		case "ascii": return encodeASCII(input);
+		case "latin1":
+		case "iso-8859-1": return encodeLatin1(input);
+		case "windows-1252": return encodeWindows1252(input);
+		default: throw new RangeError(`Encoding '${encoding}' not supported`);
+	}
+}
+function flushChunk(parts, chunk) {
+	if (chunk.length === 0) return;
+	parts.push(String.fromCharCode.apply(null, chunk));
+	chunk.length = 0;
+}
+function pushCodeUnit(parts, chunk, codeUnit) {
+	chunk.push(codeUnit);
+	if (chunk.length >= CHUNK) flushChunk(parts, chunk);
+}
+function pushCodePoint(parts, chunk, cp) {
+	if (cp <= 65535) {
+		pushCodeUnit(parts, chunk, cp);
+		return;
+	}
+	cp -= 65536;
+	pushCodeUnit(parts, chunk, 55296 + (cp >> 10));
+	pushCodeUnit(parts, chunk, 56320 + (cp & 1023));
+}
+function decodeUTF8(bytes) {
+	const parts = [];
+	const chunk = [];
+	let i = 0;
+	if (bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) i = 3;
+	while (i < bytes.length) {
+		const b1 = bytes[i];
+		if (b1 <= 127) {
+			pushCodeUnit(parts, chunk, b1);
+			i++;
+			continue;
+		}
+		if (b1 < 194 || b1 > 244) {
+			pushCodeUnit(parts, chunk, REPLACEMENT);
+			i++;
+			continue;
+		}
+		const length = b1 <= 223 ? 2 : b1 <= 239 ? 3 : 4;
+		let cp = b1 & 127 >> length;
+		let lower = b1 === 224 ? 160 : b1 === 240 ? 144 : 128;
+		let upper = b1 === 237 ? 159 : b1 === 244 ? 143 : 191;
+		let consumed = 1;
+		i++;
+		while (consumed < length && i < bytes.length) {
+			const next = bytes[i];
+			if (next < lower || next > upper) break;
+			cp = cp << 6 | next & 63;
+			consumed++;
+			i++;
+			lower = 128;
+			upper = 191;
+		}
+		pushCodePoint(parts, chunk, consumed === length ? cp : REPLACEMENT);
+	}
+	flushChunk(parts, chunk);
+	return parts.join("");
+}
+function decodeUTF16LE(bytes) {
+	const parts = [];
+	const chunk = [];
+	const len = bytes.length;
+	let i = 0;
+	if (len >= 2 && bytes[0] === 255 && bytes[1] === 254) i = 2;
+	while (i + 1 < len) {
+		const u1 = bytes[i] | bytes[i + 1] << 8;
+		i += 2;
+		if (u1 >= 55296 && u1 <= 56319) {
+			if (i + 1 < len) {
+				const u2 = bytes[i] | bytes[i + 1] << 8;
+				if (u2 >= 56320 && u2 <= 57343) {
+					pushCodeUnit(parts, chunk, u1);
+					pushCodeUnit(parts, chunk, u2);
+					i += 2;
+				} else pushCodeUnit(parts, chunk, REPLACEMENT);
+			} else pushCodeUnit(parts, chunk, REPLACEMENT);
+			continue;
+		}
+		if (u1 >= 56320 && u1 <= 57343) {
+			pushCodeUnit(parts, chunk, REPLACEMENT);
+			continue;
+		}
+		pushCodeUnit(parts, chunk, u1);
+	}
+	if (i < len) pushCodeUnit(parts, chunk, REPLACEMENT);
+	flushChunk(parts, chunk);
+	return parts.join("");
+}
+function decodeASCII(bytes) {
+	const parts = [];
+	for (let i = 0; i < bytes.length; i += CHUNK) {
+		const end = Math.min(bytes.length, i + CHUNK);
+		const codes = new Array(end - i);
+		for (let j = i, k = 0; j < end; j++, k++) codes[k] = bytes[j] & 127;
+		parts.push(String.fromCharCode.apply(null, codes));
+	}
+	return parts.join("");
+}
+function decodeLatin1(bytes) {
+	const parts = [];
+	for (let i = 0; i < bytes.length; i += CHUNK) {
+		const end = Math.min(bytes.length, i + CHUNK);
+		const codes = new Array(end - i);
+		for (let j = i, k = 0; j < end; j++, k++) codes[k] = bytes[j];
+		parts.push(String.fromCharCode.apply(null, codes));
+	}
+	return parts.join("");
+}
+function decodeWindows1252(bytes) {
+	const parts = [];
+	let out = "";
+	for (let i = 0; i < bytes.length; i++) {
+		const b = bytes[i];
+		const extra = b >= 128 && b <= 159 ? WINDOWS_1252_EXTRA[b] : void 0;
+		out += extra !== null && extra !== void 0 ? extra : String.fromCharCode(b);
+		if (out.length >= CHUNK) {
+			parts.push(out);
+			out = "";
 		}
 	}
+	if (out) parts.push(out);
+	return parts.join("");
+}
+function encodeUTF8(str) {
+	const out = [];
+	for (let i = 0; i < str.length; i++) {
+		let cp = str.charCodeAt(i);
+		if (cp >= 55296 && cp <= 56319) {
+			if (i + 1 < str.length) {
+				const lo = str.charCodeAt(i + 1);
+				if (lo >= 56320 && lo <= 57343) {
+					cp = 65536 + (cp - 55296 << 10) + (lo - 56320);
+					i++;
+				} else cp = REPLACEMENT;
+			} else cp = REPLACEMENT;
+		} else if (cp >= 56320 && cp <= 57343) cp = REPLACEMENT;
+		if (cp < 128) out.push(cp);
+		else if (cp < 2048) out.push(192 | cp >> 6, 128 | cp & 63);
+		else if (cp < 65536) out.push(224 | cp >> 12, 128 | cp >> 6 & 63, 128 | cp & 63);
+		else out.push(240 | cp >> 18, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63);
+	}
+	return new Uint8Array(out);
+}
+function encodeUTF16LE(str) {
+	const units = [];
+	for (let i = 0; i < str.length; i++) {
+		const u = str.charCodeAt(i);
+		if (u >= 55296 && u <= 56319) {
+			if (i + 1 < str.length) {
+				const lo = str.charCodeAt(i + 1);
+				if (lo >= 56320 && lo <= 57343) {
+					units.push(u, lo);
+					i++;
+				} else units.push(REPLACEMENT);
+			} else units.push(REPLACEMENT);
+			continue;
+		}
+		if (u >= 56320 && u <= 57343) {
+			units.push(REPLACEMENT);
+			continue;
+		}
+		units.push(u);
+	}
+	const out = new Uint8Array(units.length * 2);
+	for (let i = 0; i < units.length; i++) {
+		const code = units[i];
+		const o = i * 2;
+		out[o] = code & 255;
+		out[o + 1] = code >>> 8;
+	}
+	return out;
+}
+function encodeASCII(str) {
+	const out = new Uint8Array(str.length);
+	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 127;
+	return out;
+}
+function encodeLatin1(str) {
+	const out = new Uint8Array(str.length);
+	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 255;
+	return out;
+}
+function encodeWindows1252(str) {
+	const out = new Uint8Array(str.length);
+	for (let i = 0; i < str.length; i++) {
+		const ch = str[i];
+		const code = ch.charCodeAt(0);
+		if (WINDOWS_1252_REVERSE[ch] !== void 0) {
+			out[i] = WINDOWS_1252_REVERSE[ch];
+			continue;
+		}
+		if (code >= 0 && code <= 127 || code >= 160 && code <= 255) {
+			out[i] = code;
+			continue;
+		}
+		out[i] = 63;
+	}
+	return out;
+}
+// node_modules/token-types/dist/lib/index.js
+function dv(array) {
+	return new DataView(array.buffer, array.byteOffset);
+}
+const UINT8 = {
+	len: 1,
+	get(array, offset) {
+		return dv(array).getUint8(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setUint8(offset, value);
+		return offset + 1;
+	}
+};
+/**
+* 16-bit unsigned integer, Little Endian byte order
+*/
+const UINT16_LE = {
+	len: 2,
+	get(array, offset) {
+		return dv(array).getUint16(offset, true);
+	},
+	put(array, offset, value) {
+		dv(array).setUint16(offset, value, true);
+		return offset + 2;
+	}
+};
+/**
+* 16-bit unsigned integer, Big Endian byte order
+*/
+const UINT16_BE = {
+	len: 2,
+	get(array, offset) {
+		return dv(array).getUint16(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setUint16(offset, value);
+		return offset + 2;
+	}
+};
+/**
+* 32-bit unsigned integer, Little Endian byte order
+*/
+const UINT32_LE = {
+	len: 4,
+	get(array, offset) {
+		return dv(array).getUint32(offset, true);
+	},
+	put(array, offset, value) {
+		dv(array).setUint32(offset, value, true);
+		return offset + 4;
+	}
+};
+/**
+* 32-bit unsigned integer, Big Endian byte order
+*/
+const UINT32_BE = {
+	len: 4,
+	get(array, offset) {
+		return dv(array).getUint32(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setUint32(offset, value);
+		return offset + 4;
+	}
+};
+/**
+* 32-bit signed integer, Big Endian byte order
+*/
+const INT32_BE = {
+	len: 4,
+	get(array, offset) {
+		return dv(array).getInt32(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setInt32(offset, value);
+		return offset + 4;
+	}
+};
+/**
+* 64-bit unsigned integer, Little Endian byte order
+*/
+const UINT64_LE = {
+	len: 8,
+	get(array, offset) {
+		return dv(array).getBigUint64(offset, true);
+	},
+	put(array, offset, value) {
+		dv(array).setBigUint64(offset, value, true);
+		return offset + 8;
+	}
+};
+/**
+* Decode or encode a fixed number of bytes as a string with a specified encoding.
+* Supports all encodings supported by TextDecoder, plus 'windows-1252'.
+*/
+var StringType = class {
+	constructor(len, encoding) {
+		this.len = len;
+		this.encoding = encoding;
+	}
+	get(data, offset = 0) {
+		return textDecode(data.subarray(offset, offset + this.len), this.encoding);
+	}
+	put(array, offset, value) {
+		const bytes = textEncode(value, this.encoding);
+		if (bytes.length !== this.len) throw new RangeError(`Expected an encoded value of ${this.len} byte(s), got ${bytes.length}`);
+		array.set(bytes, offset);
+		return offset + this.len;
+	}
+};
+// node_modules/strtok3/lib/stream/Errors.js
+const defaultMessages = "End-Of-Stream";
+/**
+* Thrown on read operation of the end of file or stream has been reached
+*/
+var EndOfStreamError = class extends Error {
+	constructor() {
+		super(defaultMessages);
+		this.name = "EndOfStreamError";
+	}
+};
+var AbortError = class extends Error {
+	constructor(message = "The operation was aborted") {
+		super(message);
+		this.name = "AbortError";
+	}
+};
+// node_modules/strtok3/lib/AbortSignal.js
+/** Reject an already-cancelled operation before acquiring tokenizer resources. */
+function throwIfAborted(signal) {
+	if (signal?.aborted) throw new AbortError();
+}
+// node_modules/strtok3/lib/BufferSizeError.js
+/** Thrown before a tokenizer or writer buffer exceeds its configured limit. */
+var BufferSizeError = class extends RangeError {
+	/**
+	* Create an error describing an allocation that exceeds the configured limit.
+	* @param requestedSize - Requested buffer size in bytes
+	* @param maxBufferSize - Configured maximum buffer size in bytes
+	*/
+	constructor(requestedSize, maxBufferSize) {
+		super(`Requested buffer size ${requestedSize} exceeds maxBufferSize ${maxBufferSize}`);
+		this.requestedSize = requestedSize;
+		this.maxBufferSize = maxBufferSize;
+		this.name = "BufferSizeError";
+	}
+};
+/**
+* Validate options before acquiring file handles or stream readers.
+* @param options - Tokenizer options containing the optional allocation limit
+* @returns Configured buffer limit in bytes, or Infinity when the limit is disabled
+* @throws RangeError if maxBufferSize is neither a positive safe integer nor Infinity
+*/
+function getMaxBufferSize(options) {
+	const limit = options?.maxBufferSize ?? Number.POSITIVE_INFINITY;
+	if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit <= 0)) throw new RangeError("maxBufferSize must be a positive safe integer or Infinity");
+	return limit;
+}
+// node_modules/strtok3/lib/stream/AbstractStreamReader.js
+var AbstractStreamReader = class {
+	constructor(options) {
+		this.endOfStream = false;
+		this.interrupted = false;
+		/**
+		* Store peeked data
+		* @type {Array}
+		*/
+		this.peekQueue = [];
+		this.onCloseCallback = options?.onClose;
+	}
+	async peek(uint8Array, mayBeLess = false) {
+		const bytesRead = await this.read(uint8Array, mayBeLess);
+		this.peekQueue.push(uint8Array.subarray(0, bytesRead));
+		return bytesRead;
+	}
+	async read(buffer, mayBeLess = false) {
+		if (buffer.length === 0) return 0;
+		let bytesRead = this.readFromPeekBuffer(buffer);
+		if (!this.endOfStream) bytesRead += await this.readRemainderFromStream(buffer.subarray(bytesRead), mayBeLess);
+		if (bytesRead === 0 && !mayBeLess) throw new EndOfStreamError();
+		return bytesRead;
+	}
+	/**
+	* Read chunk from stream
+	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
+	* @returns Number of bytes read
+	*/
+	readFromPeekBuffer(buffer) {
+		let remaining = buffer.length;
+		let bytesRead = 0;
+		while (this.peekQueue.length > 0 && remaining > 0) {
+			const peekData = this.peekQueue.pop();
+			if (!peekData) throw new Error("peekData should be defined");
+			const lenCopy = Math.min(peekData.length, remaining);
+			buffer.set(peekData.subarray(0, lenCopy), bytesRead);
+			bytesRead += lenCopy;
+			remaining -= lenCopy;
+			if (lenCopy < peekData.length) this.peekQueue.push(peekData.subarray(lenCopy));
+		}
+		return bytesRead;
+	}
+	async readRemainderFromStream(buffer, mayBeLess) {
+		let bytesRead = 0;
+		while (bytesRead < buffer.length && !this.endOfStream) {
+			if (this.interrupted) throw new AbortError();
+			const chunkLen = await this.readFromStream(buffer.subarray(bytesRead), mayBeLess);
+			if (chunkLen === 0) break;
+			bytesRead += chunkLen;
+		}
+		if (!mayBeLess && bytesRead < buffer.length) throw new EndOfStreamError();
+		return bytesRead;
+	}
+	/** Share resource cleanup, callback completion and failures across close calls. */
+	close() {
+		this.closePromise ?? (this.closePromise = Promise.resolve().then(async () => {
+			await this.closeResource();
+			await this.onCloseCallback?.();
+		}));
+		return this.closePromise;
+	}
+	/** Backend cleanup completes before the optional close callback. */
+	closeResource() {
+		return this.abort();
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamReader.js
+var WebStreamReader = class extends AbstractStreamReader {
+	constructor(reader, options) {
+		super(options);
+		this.reader = reader;
+		this.released = false;
+	}
+	async abort() {
+		if (!this.released) {
+			this.reader.releaseLock();
+			this.released = true;
+		}
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamByobReader.js
+/**
+* Read from a WebStream using a BYOB reader
+* Reference: https://nodejs.org/api/webstreams.html#class-readablestreambyobreader
+*/
+var WebStreamByobReader = class extends WebStreamReader {
+	/**
+	* Read from stream
+	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
+	* @param mayBeLess - If true, may fill the buffer partially
+	* @protected Bytes read
+	*/
+	async readFromStream(buffer, mayBeLess) {
+		if (buffer.length === 0) return 0;
+		const result = await this.reader.read(new Uint8Array(buffer.length), { min: mayBeLess ? void 0 : buffer.length });
+		if (result.done) this.endOfStream = result.done;
+		if (result.value) {
+			buffer.set(result.value);
+			return result.value.length;
+		}
+		return 0;
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamDefaultReader.js
+var WebStreamDefaultReader = class extends AbstractStreamReader {
+	constructor(reader, options) {
+		super(options);
+		this.reader = reader;
+		this.buffer = null;
+	}
+	/**
+	* Copy chunk to target, and store the remainder in this.buffer
+	*/
+	writeChunk(target, chunk) {
+		const written = Math.min(chunk.length, target.length);
+		target.set(chunk.subarray(0, written));
+		if (written < chunk.length) this.buffer = chunk.subarray(written);
+		else this.buffer = null;
+		return written;
+	}
+	/**
+	* Read from stream
+	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
+	* @param mayBeLess - If true, may fill the buffer partially
+	* @protected Bytes read
+	*/
+	async readFromStream(buffer, mayBeLess) {
+		if (buffer.length === 0) return 0;
+		let totalBytesRead = 0;
+		if (this.buffer) totalBytesRead += this.writeChunk(buffer, this.buffer);
+		while (totalBytesRead < buffer.length && !this.endOfStream) {
+			const result = await this.reader.read();
+			if (result.done) {
+				this.endOfStream = true;
+				break;
+			}
+			if (result.value) totalBytesRead += this.writeChunk(buffer.subarray(totalBytesRead), result.value);
+		}
+		if (!mayBeLess && totalBytesRead === 0 && this.endOfStream) throw new EndOfStreamError();
+		return totalBytesRead;
+	}
+	abort() {
+		this.interrupted = true;
+		return this.reader.cancel();
+	}
+	async closeResource() {
+		try {
+			await this.abort();
+		} finally {
+			this.reader.releaseLock();
+		}
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamReaderFactory.js
+function makeWebStreamReader(stream, options) {
+	try {
+		const reader = stream.getReader({ mode: "byob" });
+		if (reader instanceof ReadableStreamDefaultReader) return new WebStreamDefaultReader(reader, options);
+		return new WebStreamByobReader(reader, options);
+	} catch (error) {
+		if (error instanceof TypeError) return new WebStreamDefaultReader(stream.getReader(), options);
+		throw error;
+	}
+}
+// node_modules/strtok3/lib/AbstractTokenizer.js
+/**
+* Core tokenizer
+*/
+var AbstractTokenizer = class {
+	/**
+	* Constructor
+	* @param options Tokenizer options
+	* @protected
+	*/
+	constructor(options) {
+		this.numBuffer = /* @__PURE__ */ new Uint8Array(10);
+		/**
+		* Tokenizer-stream position
+		*/
+		this.position = 0;
+		this.maxBufferSize = getMaxBufferSize(options);
+		throwIfAborted(options?.abortSignal);
+		this.onClose = options?.onClose;
+		if (options?.abortSignal) this.addAbortListener(options.abortSignal, () => {
+			this.abort().catch(() => {});
+		});
+	}
+	addAbortListener(signal, listener) {
+		this.abortSignal = signal;
+		this.abortListener = listener;
+		signal.addEventListener("abort", listener, { once: true });
+	}
+	removeAbortListener() {
+		if (this.abortListener) this.abortSignal?.removeEventListener("abort", this.abortListener);
+		this.abortSignal = void 0;
+		this.abortListener = void 0;
+	}
+	/**
+	* Read a token from the tokenizer-stream
+	* @param token - The token to read
+	* @param position - If provided, the desired position in the tokenizer-stream
+	* @returns Promise with token data
+	*/
+	async readToken(token, position = this.position) {
+		this.validateTokenRead(token.len, position);
+		const uint8Array = new Uint8Array(token.len);
+		if (await this.readBuffer(uint8Array, { position }) < token.len) throw new EndOfStreamError();
+		return token.get(uint8Array, 0);
+	}
+	/**
+	* Peek a token from the tokenizer-stream.
+	* @param token - Token to peek from the tokenizer-stream.
+	* @param position - Offset where to begin reading within the file. If position is null, data will be read from the current file position.
+	* @returns Promise with token data
+	*/
+	async peekToken(token, position = this.position) {
+		const peekPosition = position ?? this.position;
+		this.validateTokenRead(token.len, peekPosition, true);
+		const uint8Array = new Uint8Array(token.len);
+		if (await this.peekBuffer(uint8Array, { position: peekPosition }) < token.len) throw new EndOfStreamError();
+		return token.get(uint8Array, 0);
+	}
+	/**
+	* Read a numeric token from the stream
+	* @param token - Numeric token
+	* @returns Promise with number
+	*/
+	async readNumber(token) {
+		if (await this.readBuffer(this.numBuffer, { length: token.len }) < token.len) throw new EndOfStreamError();
+		return token.get(this.numBuffer, 0);
+	}
+	/**
+	* Read a numeric token from the stream
+	* @param token - Numeric token
+	* @returns Promise with number
+	*/
+	async peekNumber(token) {
+		if (await this.peekBuffer(this.numBuffer, { length: token.len }) < token.len) throw new EndOfStreamError();
+		return token.get(this.numBuffer, 0);
+	}
+	/**
+	* Ignore number of bytes, advances the pointer in under tokenizer-stream.
+	* @param length - Number of bytes to ignore.  Must be ≥ 0.
+	* @return resolves the number of bytes ignored, equals length if this available, otherwise the number of bytes available
+	*/
+	async ignore(length) {
+		if (length < 0) throw new RangeError("ignore length must be ≥ 0 bytes");
+		this.validateLength(length, "ignore length");
+		this.validateLength(this.position + length, "end position");
+		if (this.fileInfo.size !== void 0) {
+			const bytesLeft = Math.max(0, this.fileInfo.size - this.position);
+			if (length > bytesLeft) {
+				this.position += bytesLeft;
+				return bytesLeft;
+			}
+		}
+		this.position += length;
+		return length;
+	}
+	close() {
+		if (!this.closePromise) {
+			this.removeAbortListener();
+			this.closePromise = Promise.resolve().then(() => this.closeOnce());
+		}
+		return this.closePromise;
+	}
+	/** Perform cleanup once, sharing completion and the first error across close calls. */
+	async closeOnce() {
+		await this.abort();
+		await this.onClose?.();
+	}
+	/**
+	* Validate a byte length or position before using it in buffer calculations.
+	* @param value - Value that must be a non-negative safe integer
+	* @param name - Label used in the validation error
+	* @throws RangeError if the value is negative or not a safe integer
+	*/
+	validateLength(value, name) {
+		if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${name} must be a non-negative safe integer`);
+	}
+	/**
+	* Validate a requested buffer size against the configured allocation limit.
+	* @param length - Requested buffer size in bytes
+	* @throws RangeError if the length is negative or not a safe integer
+	* @throws BufferSizeError if the length exceeds maxBufferSize
+	*/
+	validateBufferSize(length) {
+		this.validateLength(length, "buffer length");
+		if (length > this.maxBufferSize) throw new BufferSizeError(length, this.maxBufferSize);
+	}
+	/**
+	* Validate a token request before allocating a buffer or consuming input.
+	* @param length - Token length in bytes
+	* @param position - Byte offset where the token starts
+	* @param peek - Whether to include skipped stream bytes in the lookahead limit
+	* @throws RangeError if a length or position is negative or not a safe integer
+	* @throws BufferSizeError if the token buffer or stream lookahead exceeds maxBufferSize
+	* @throws Error if a stream request starts before the current position
+	* @throws EndOfStreamError if the token extends beyond the known input size
+	*/
+	validateTokenRead(length, position, peek = false) {
+		this.validateBufferSize(length);
+		this.validateLength(position, "position");
+		this.validateLength(position + length, "end position");
+		if (!this.supportsRandomAccess() && position < this.position) throw new Error("`options.position` must be equal or greater than `tokenizer.position`");
+		if (peek && !this.supportsRandomAccess()) this.validateBufferSize(length + position - this.position);
+		if (this.fileInfo.size !== void 0 && length > this.fileInfo.size - position) throw new EndOfStreamError();
+	}
+	/**
+	* Apply defaults and validate buffer read or peek options.
+	* @param uint8Array - Target buffer whose length is the default read length
+	* @param options - Requested length, position and partial-read behavior
+	* @returns Validated options with an explicit length, position and mayBeLess flag
+	* @throws RangeError if a length or position is invalid, or the length exceeds the target buffer
+	* @throws Error if a stream request starts before the current position
+	*/
+	normalizeOptions(uint8Array, options) {
+		const length = options?.length ?? uint8Array.length;
+		const position = options?.position ?? this.position;
+		this.validateLength(length, "length");
+		this.validateLength(position, "position");
+		this.validateLength(position + length, "end position");
+		if (length > uint8Array.length) throw new RangeError("length must not exceed the target buffer length");
+		if (!this.supportsRandomAccess() && position < this.position) throw new Error("`options.position` must be equal or greater than `tokenizer.position`");
+		return {
+			length,
+			position,
+			mayBeLess: options?.mayBeLess ?? false
+		};
+	}
+	abort() {
+		this.removeAbortListener();
+		return Promise.resolve();
+	}
+};
+// node_modules/strtok3/lib/BlobTokenizer.js
+var BlobTokenizer = class extends AbstractTokenizer {
+	/**
+	* Construct BufferTokenizer
+	* @param blob - Uint8Array to tokenize
+	* @param options Tokenizer options
+	*/
+	constructor(blob, options) {
+		super(options);
+		this.blob = blob;
+		this.fileInfo = {
+			...options?.fileInfo ?? {},
+			size: blob.size,
+			mimeType: blob.type
+		};
+	}
+	/**
+	* Read buffer from tokenizer
+	* @param uint8Array - Uint8Array to tokenize
+	* @param options - Read behaviour options
+	* @returns {Promise<number>}
+	*/
+	async readBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		const bytesRead = await this.peekBuffer(uint8Array, normOptions);
+		this.position = normOptions.position + bytesRead;
+		return bytesRead;
+	}
+	/**
+	* Peek (read ahead) buffer from tokenizer
+	* @param buffer
+	* @param options - Read behaviour options
+	* @returns {Promise<number>}
+	*/
+	async peekBuffer(buffer, options) {
+		const normOptions = this.normalizeOptions(buffer, options);
+		const bytes2read = Math.max(0, Math.min(this.blob.size - normOptions.position, normOptions.length));
+		if (!normOptions.mayBeLess && bytes2read < normOptions.length) throw new EndOfStreamError();
+		for (let offset = 0; offset < bytes2read;) {
+			const chunkLength = Math.min(this.maxBufferSize, bytes2read - offset);
+			const position = normOptions.position + offset;
+			const arrayBuffer = await this.blob.slice(position, position + chunkLength).arrayBuffer();
+			buffer.set(new Uint8Array(arrayBuffer), offset);
+			offset += chunkLength;
+		}
+		return bytes2read;
+	}
+	close() {
+		return super.close();
+	}
+	supportsRandomAccess() {
+		return true;
+	}
+	setPosition(position) {
+		this.validateLength(position, "position");
+		this.position = position;
+	}
+};
+// node_modules/strtok3/lib/BufferTokenizer.js
+var BufferTokenizer = class extends AbstractTokenizer {
+	/**
+	* Construct BufferTokenizer
+	* @param uint8Array - Uint8Array to tokenize
+	* @param options Tokenizer options
+	*/
+	constructor(uint8Array, options) {
+		super(options);
+		this.uint8Array = uint8Array;
+		this.fileInfo = {
+			...options?.fileInfo ?? {},
+			size: uint8Array.length
+		};
+	}
+	/**
+	* Read buffer from tokenizer
+	* @param uint8Array - Uint8Array to tokenize
+	* @param options - Read behaviour options
+	* @returns {Promise<number>}
+	*/
+	async readBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		const bytesRead = await this.peekBuffer(uint8Array, normOptions);
+		this.position = normOptions.position + bytesRead;
+		return bytesRead;
+	}
+	/**
+	* Peek (read ahead) buffer from tokenizer
+	* @param uint8Array
+	* @param options - Read behaviour options
+	* @returns {Promise<number>}
+	*/
+	async peekBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		const bytes2read = Math.max(0, Math.min(this.uint8Array.length - normOptions.position, normOptions.length));
+		if (!normOptions.mayBeLess && bytes2read < normOptions.length) throw new EndOfStreamError();
+		uint8Array.set(this.uint8Array.subarray(normOptions.position, normOptions.position + bytes2read));
+		return bytes2read;
+	}
+	close() {
+		return super.close();
+	}
+	supportsRandomAccess() {
+		return true;
+	}
+	setPosition(position) {
+		this.validateLength(position, "position");
+		this.position = position;
+	}
+};
+// node_modules/strtok3/lib/ReadStreamTokenizer.js
+const ignoreChunkSize = 256e3;
+var ReadStreamTokenizer = class extends AbstractTokenizer {
+	/**
+	* Constructor
+	* @param streamReader stream-reader to read from
+	* @param options Tokenizer options
+	*/
+	constructor(streamReader, options) {
+		super(options);
+		this.streamReader = streamReader;
+		this.fileInfo = options?.fileInfo ?? {};
+	}
+	/**
+	* Read buffer from tokenizer
+	* @param uint8Array - Target Uint8Array to fill with data read from the tokenizer-stream
+	* @param options - Read behaviour options
+	* @returns Promise with number of bytes read
+	*/
+	async readBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		const skipBytes = normOptions.position - this.position;
+		if (skipBytes > 0) {
+			await this.ignore(skipBytes);
+			return this.readBuffer(uint8Array, options);
+		}
+		if (skipBytes < 0) throw new Error("`options.position` must be equal or greater than `tokenizer.position`");
+		if (normOptions.length === 0) return 0;
+		let bytesRead = 0;
+		while (bytesRead < normOptions.length) {
+			const chunkLength = Math.min(this.maxBufferSize, normOptions.length - bytesRead);
+			const count = await this.streamReader.read(uint8Array.subarray(bytesRead, bytesRead + chunkLength), true);
+			bytesRead += count;
+			this.position += count;
+			if (count < chunkLength) break;
+		}
+		if (!normOptions.mayBeLess && bytesRead < normOptions.length) throw new EndOfStreamError();
+		return bytesRead;
+	}
+	/**
+	* Peek (read ahead) buffer from tokenizer
+	* @param uint8Array - Uint8Array (or Buffer) to write data to
+	* @param options - Read behaviour options
+	* @returns Promise with number of bytes peeked
+	*/
+	async peekBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		if (normOptions.length === 0) return 0;
+		if (this.fileInfo.size !== void 0 && normOptions.position >= this.fileInfo.size) {
+			if (normOptions.mayBeLess) return 0;
+			throw new EndOfStreamError();
+		}
+		const lookaheadSize = normOptions.length + normOptions.position - this.position;
+		this.validateBufferSize(lookaheadSize);
+		let bytesRead = 0;
+		if (normOptions.position) {
+			const skipBytes = normOptions.position - this.position;
+			if (skipBytes > 0) {
+				const skipBuffer = new Uint8Array(normOptions.length + skipBytes);
+				bytesRead = await this.peekBuffer(skipBuffer, { mayBeLess: normOptions.mayBeLess });
+				const bytesPeeked = Math.max(0, bytesRead - skipBytes);
+				uint8Array.set(skipBuffer.subarray(skipBytes, skipBytes + bytesPeeked));
+				return bytesPeeked;
+			}
+			if (skipBytes < 0) throw new Error("Cannot peek from a negative offset in a stream");
+		}
+		if (normOptions.length > 0) {
+			try {
+				const peekBuffer = new Uint8Array(normOptions.length);
+				bytesRead = await this.streamReader.peek(peekBuffer, true);
+				uint8Array.set(peekBuffer.subarray(0, bytesRead));
+			} catch (err) {
+				if (options?.mayBeLess && err instanceof EndOfStreamError) return 0;
+				throw err;
+			}
+			if (!normOptions.mayBeLess && bytesRead < normOptions.length) throw new EndOfStreamError();
+		}
+		return bytesRead;
+	}
+	/**
+	* @param length Number of bytes to ignore. Must be ≥ 0.
+	*/
+	async ignore(length) {
+		if (length < 0) throw new RangeError("ignore length must be ≥ 0 bytes");
+		this.validateLength(length, "ignore length");
+		this.validateLength(this.position + length, "end position");
+		if (length > 0 && this.fileInfo.size !== void 0 && length > this.fileInfo.size - this.position) throw new EndOfStreamError();
+		const bufSize = Math.min(ignoreChunkSize, this.maxBufferSize, length);
+		const buf = new Uint8Array(bufSize);
+		let totBytesRead = 0;
+		while (totBytesRead < length) {
+			const remaining = length - totBytesRead;
+			const bytesRead = await this.readBuffer(buf, { length: Math.min(bufSize, remaining) });
+			if (bytesRead < 0) return bytesRead;
+			totBytesRead += bytesRead;
+		}
+		return totBytesRead;
+	}
+	abort() {
+		this.removeAbortListener();
+		return this.streamReader.abort();
+	}
+	async close() {
+		this.removeAbortListener();
+		return this.streamReader.close();
+	}
+	supportsRandomAccess() {
+		return false;
+	}
+};
+// node_modules/strtok3/lib/isRandomAccessTokenizer.js
+/**
+* Check for random-access capability, position control and a known file size.
+* A known size alone does not imply random access.
+*/
+function isRandomAccessTokenizer(tokenizer) {
+	return tokenizer.supportsRandomAccess() && "setPosition" in tokenizer && typeof tokenizer.setPosition === "function" && typeof tokenizer.fileInfo.size === "number";
+}
+// node_modules/strtok3/lib/TokenizerBoundaryError.js
+/** A request exceeds a tokenizer view, rather than encountering truncated input. */
+var TokenizerBoundaryError = class extends RangeError {
+	constructor(position, length, size) {
+		super(`Range at position ${position} with length ${length} exceeds tokenizer view size ${size}`);
+		this.position = position;
+		this.length = length;
+		this.size = size;
+		this.name = "TokenizerBoundaryError";
+	}
+};
+// node_modules/strtok3/lib/TokenizerView.js
+function validateOffset(value, name) {
+	if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${name} must be a non-negative safe integer`);
+}
+function createTokenizerView(source, length) {
+	return isRandomAccessTokenizer(source) ? new RandomAccessTokenizerView(source, length) : new TokenizerView(source, length);
+}
+var TokenizerView = class TokenizerView {
+	constructor(source, size) {
+		this.source = source;
+		this.size = size;
+		this.closed = false;
+		this.closedPosition = 0;
+		this.busy = false;
+		validateOffset(size, "length");
+		validateOffset(source.position, "source position");
+		validateOffset(source.position + size, "end position");
+		if (source instanceof TokenizerView) {
+			source.assertAvailable();
+			source.translateRange(size, source.position);
+		}
+		this.start = source.position;
+		this.fileInfo = { size };
+	}
+	get position() {
+		return this.closed ? this.closedPosition : this.source.position - this.start;
+	}
+	get remaining() {
+		return this.size - this.position;
+	}
+	supportsRandomAccess() {
+		return false;
+	}
+	createView(length) {
+		this.assertAvailable();
+		return createTokenizerView(this, length);
+	}
+	async readBuffer(buffer, options) {
+		return this.bufferOperation("readBuffer", buffer, options);
+	}
+	async peekBuffer(buffer, options) {
+		return this.bufferOperation("peekBuffer", buffer, options);
+	}
+	async bufferOperation(method, buffer, options) {
+		this.assertAvailable();
+		const length = options?.length ?? buffer.length;
+		const position = options?.position ?? this.position;
+		const absolutePosition = this.translateRange(length, position);
+		if (length > buffer.length) throw new RangeError("length must not exceed the target buffer length");
+		return this.run(() => this.source[method](buffer, {
+			...options,
+			length,
+			position: absolutePosition
+		}));
+	}
+	async readToken(token, position = this.position) {
+		this.assertAvailable();
+		const absolutePosition = this.translateRange(token.len, position);
+		return this.run(() => this.source.readToken(token, absolutePosition));
+	}
+	async peekToken(token, position = this.position) {
+		this.assertAvailable();
+		const absolutePosition = this.translateRange(token.len, position ?? this.position);
+		return this.run(() => this.source.peekToken(token, absolutePosition));
+	}
+	async readNumber(token) {
+		this.assertAvailable();
+		this.translateRange(token.len, this.position);
+		return this.run(() => this.source.readNumber(token));
+	}
+	async peekNumber(token) {
+		this.assertAvailable();
+		this.translateRange(token.len, this.position);
+		return this.run(() => this.source.peekNumber(token));
+	}
+	async ignore(length) {
+		this.assertAvailable();
+		this.translateRange(length, this.position);
+		return this.run(() => this.source.ignore(length));
+	}
+	async consumeRemainder() {
+		this.assertAvailable();
+		const length = this.remaining;
+		const end = this.translateRange(length, this.position) + length;
+		return this.run(async () => {
+			if (length === 0) return 0;
+			if (isRandomAccessTokenizer(this.source)) {
+				if (await this.source.peekBuffer(/* @__PURE__ */ new Uint8Array(1), { position: end - 1 }) !== 1) throw new EndOfStreamError();
+				this.source.setPosition(end);
+			} else if (await this.source.ignore(length) !== length) throw new EndOfStreamError();
+			return length;
+		});
+	}
+	/** Release this view only. Never drain, close or abort the borrowed source. */
+	async close() {
+		if (this.closed) return;
+		if (this.busy) throw new Error("Cannot close a tokenizer view during an active operation");
+		this.closedPosition = this.position;
+		this.closed = true;
+	}
+	/** Explicit cancellation propagates to the shared source and affects its other users. */
+	async abort() {
+		if (this.closed) return;
+		try {
+			await this.source.abort();
+		} finally {
+			this.closedPosition = this.position;
+			this.closed = true;
+		}
+	}
+	assertAvailable() {
+		if (this.closed) throw new Error("Tokenizer view is closed");
+		if (this.busy) throw new Error("Tokenizer views require sequential operations");
+		if (this.source instanceof TokenizerView) this.source.assertAvailable();
+	}
+	/** Validate the whole request before delegating or allowing a token allocation. */
+	translateRange(length, position) {
+		validateOffset(length, "length");
+		validateOffset(position, "position");
+		validateOffset(position + length, "end position");
+		if (position > this.size || length > this.size - position) throw new TokenizerBoundaryError(position, length, this.size);
+		if (!this.supportsRandomAccess() && position < this.position) throw new Error("`options.position` must be equal or greater than `tokenizer.position`");
+		return this.start + position;
+	}
+	async run(operation) {
+		this.busy = true;
+		try {
+			return await operation();
+		} finally {
+			this.busy = false;
+		}
+	}
+};
+var RandomAccessTokenizerView = class extends TokenizerView {
+	constructor(source, size) {
+		super(source, size);
+	}
+	supportsRandomAccess() {
+		return true;
+	}
+	setPosition(position) {
+		this.assertAvailable();
+		this.source.setPosition(this.translateRange(0, position));
+	}
+	createView(length) {
+		this.assertAvailable();
+		return createTokenizerView(this, length);
+	}
+};
+// node_modules/strtok3/lib/core.js
+/**
+* Construct ReadStreamTokenizer from given ReadableStream (WebStream API).
+* Will set fileSize, if provided given Stream has set the .path property/
+* @param webStream - Read from Node.js Stream.Readable (must be a byte stream)
+* @param options - Tokenizer options
+* @returns ReadStreamTokenizer
+*/
+function fromWebStream(webStream, options) {
+	getMaxBufferSize(options);
+	throwIfAborted(options?.abortSignal);
+	return new ReadStreamTokenizer(makeWebStreamReader(webStream), options);
+}
+/**
+* Construct ReadStreamTokenizer from given Buffer.
+* @param uint8Array - Uint8Array to tokenize
+* @param options - Tokenizer options
+* @returns BufferTokenizer
+*/
+function fromBuffer(uint8Array, options) {
+	return new BufferTokenizer(uint8Array, options);
+}
+/**
+* Construct ReadStreamTokenizer from given Blob.
+* @param blob - Uint8Array to tokenize
+* @param options - Tokenizer options
+* @returns BufferTokenizer
+*/
+function fromBlob(blob, options) {
+	return new BlobTokenizer(blob, options);
+}
+// node_modules/@tokenizer/inflate/lib/GzipHandler.js
+var GzipHandler = class {
+	constructor(tokenizer) {
+		this.tokenizer = tokenizer;
+	}
+	inflate() {
+		const tokenizer = this.tokenizer;
+		return new ReadableStream({ async pull(controller) {
+			const buffer = /* @__PURE__ */ new Uint8Array(1024);
+			const size = await tokenizer.readBuffer(buffer, { mayBeLess: true });
+			if (size === 0) {
+				controller.close();
+				return;
+			}
+			controller.enqueue(buffer.subarray(0, size));
+		} }).pipeThrough(new DecompressionStream("gzip"));
+	}
+};
+// node_modules/ms/index.js
+var require_ms = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Helpers.
+	*/
+	var s = 1e3;
+	var m = s * 60;
+	var h = m * 60;
+	var d = h * 24;
+	var w = d * 7;
+	var y = d * 365.25;
+	/**
+	* Parse or format the given `val`.
+	*
+	* Options:
+	*
+	*  - `long` verbose formatting [false]
+	*
+	* @param {String|Number} val
+	* @param {Object} [options]
+	* @throws {Error} throw an error if val is not a non-empty string or a number
+	* @return {String|Number}
+	* @api public
+	*/
+	module.exports = function(val, options) {
+		options = options || {};
+		var type = typeof val;
+		if (type === "string" && val.length > 0) return parse(val);
+		else if (type === "number" && isFinite(val)) return options.long ? fmtLong(val) : fmtShort(val);
+		throw new Error("val is not a non-empty string or a valid number. val=" + JSON.stringify(val));
+	};
+	/**
+	* Parse the given `str` and return milliseconds.
+	*
+	* @param {String} str
+	* @return {Number}
+	* @api private
+	*/
+	function parse(str) {
+		str = String(str);
+		if (str.length > 100) return;
+		var match = /^(-?(?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)?$/i.exec(str);
+		if (!match) return;
+		var n = parseFloat(match[1]);
+		switch ((match[2] || "ms").toLowerCase()) {
+			case "years":
+			case "year":
+			case "yrs":
+			case "yr":
+			case "y": return n * y;
+			case "weeks":
+			case "week":
+			case "w": return n * w;
+			case "days":
+			case "day":
+			case "d": return n * d;
+			case "hours":
+			case "hour":
+			case "hrs":
+			case "hr":
+			case "h": return n * h;
+			case "minutes":
+			case "minute":
+			case "mins":
+			case "min":
+			case "m": return n * m;
+			case "seconds":
+			case "second":
+			case "secs":
+			case "sec":
+			case "s": return n * s;
+			case "milliseconds":
+			case "millisecond":
+			case "msecs":
+			case "msec":
+			case "ms": return n;
+			default: return;
+		}
+	}
+	/**
+	* Short format for `ms`.
+	*
+	* @param {Number} ms
+	* @return {String}
+	* @api private
+	*/
+	function fmtShort(ms) {
+		var msAbs = Math.abs(ms);
+		if (msAbs >= d) return Math.round(ms / d) + "d";
+		if (msAbs >= h) return Math.round(ms / h) + "h";
+		if (msAbs >= m) return Math.round(ms / m) + "m";
+		if (msAbs >= s) return Math.round(ms / s) + "s";
+		return ms + "ms";
+	}
+	/**
+	* Long format for `ms`.
+	*
+	* @param {Number} ms
+	* @return {String}
+	* @api private
+	*/
+	function fmtLong(ms) {
+		var msAbs = Math.abs(ms);
+		if (msAbs >= d) return plural(ms, msAbs, d, "day");
+		if (msAbs >= h) return plural(ms, msAbs, h, "hour");
+		if (msAbs >= m) return plural(ms, msAbs, m, "minute");
+		if (msAbs >= s) return plural(ms, msAbs, s, "second");
+		return ms + " ms";
+	}
+	/**
+	* Pluralization helper.
+	*/
+	function plural(ms, msAbs, n, name) {
+		var isPlural = msAbs >= n * 1.5;
+		return Math.round(ms / n) + " " + name + (isPlural ? "s" : "");
+	}
+}));
+// node_modules/debug/src/common.js
+var require_common = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* This is the common logic for both the Node.js and web browser
+	* implementations of `debug()`.
+	*/
+	function setup(env) {
+		createDebug.debug = createDebug;
+		createDebug.default = createDebug;
+		createDebug.coerce = coerce;
+		createDebug.disable = disable;
+		createDebug.enable = enable;
+		createDebug.enabled = enabled;
+		createDebug.humanize = require_ms();
+		createDebug.destroy = destroy;
+		Object.keys(env).forEach((key) => {
+			createDebug[key] = env[key];
+		});
+		/**
+		* The currently active debug mode names, and names to skip.
+		*/
+		createDebug.names = [];
+		createDebug.skips = [];
+		/**
+		* Map of special "%n" handling functions, for the debug "format" argument.
+		*
+		* Valid key names are a single, lower or upper-case letter, i.e. "n" and "N".
+		*/
+		createDebug.formatters = {};
+		/**
+		* Selects a color for a debug namespace
+		* @param {String} namespace The namespace string for the debug instance to be colored
+		* @return {Number|String} An ANSI color code for the given namespace
+		* @api private
+		*/
+		function selectColor(namespace) {
+			let hash = 0;
+			for (let i = 0; i < namespace.length; i++) {
+				hash = (hash << 5) - hash + namespace.charCodeAt(i);
+				hash |= 0;
+			}
+			return createDebug.colors[Math.abs(hash) % createDebug.colors.length];
+		}
+		createDebug.selectColor = selectColor;
+		/**
+		* Create a debugger with the given `namespace`.
+		*
+		* @param {String} namespace
+		* @return {Function}
+		* @api public
+		*/
+		function createDebug(namespace) {
+			let prevTime;
+			let enableOverride = null;
+			let namespacesCache;
+			let enabledCache;
+			function debug(...args) {
+				if (!debug.enabled) return;
+				const self = debug;
+				const curr = Number(/* @__PURE__ */ new Date());
+				self.diff = curr - (prevTime || curr);
+				self.prev = prevTime;
+				self.curr = curr;
+				prevTime = curr;
+				args[0] = createDebug.coerce(args[0]);
+				if (typeof args[0] !== "string") args.unshift("%O");
+				let index = 0;
+				args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format) => {
+					if (match === "%%") return "%";
+					index++;
+					const formatter = createDebug.formatters[format];
+					if (typeof formatter === "function") {
+						const val = args[index];
+						match = formatter.call(self, val);
+						args.splice(index, 1);
+						index--;
+					}
+					return match;
+				});
+				createDebug.formatArgs.call(self, args);
+				(self.log || createDebug.log).apply(self, args);
+			}
+			debug.namespace = namespace;
+			debug.useColors = createDebug.useColors();
+			debug.color = createDebug.selectColor(namespace);
+			debug.extend = extend;
+			debug.destroy = createDebug.destroy;
+			Object.defineProperty(debug, "enabled", {
+				enumerable: true,
+				configurable: false,
+				get: () => {
+					if (enableOverride !== null) return enableOverride;
+					if (namespacesCache !== createDebug.namespaces) {
+						namespacesCache = createDebug.namespaces;
+						enabledCache = createDebug.enabled(namespace);
+					}
+					return enabledCache;
+				},
+				set: (v) => {
+					enableOverride = v;
+				}
+			});
+			if (typeof createDebug.init === "function") createDebug.init(debug);
+			return debug;
+		}
+		function extend(namespace, delimiter) {
+			const newDebug = createDebug(this.namespace + (typeof delimiter === "undefined" ? ":" : delimiter) + namespace);
+			newDebug.log = this.log;
+			return newDebug;
+		}
+		/**
+		* Enables a debug mode by namespaces. This can include modes
+		* separated by a colon and wildcards.
+		*
+		* @param {String} namespaces
+		* @api public
+		*/
+		function enable(namespaces) {
+			createDebug.save(namespaces);
+			createDebug.namespaces = namespaces;
+			createDebug.names = [];
+			createDebug.skips = [];
+			const split = (typeof namespaces === "string" ? namespaces : "").trim().replace(/\s+/g, ",").split(",").filter(Boolean);
+			for (const ns of split) if (ns[0] === "-") createDebug.skips.push(ns.slice(1));
+			else createDebug.names.push(ns);
+		}
+		/**
+		* Checks if the given string matches a namespace template, honoring
+		* asterisks as wildcards.
+		*
+		* @param {String} search
+		* @param {String} template
+		* @return {Boolean}
+		*/
+		function matchesTemplate(search, template) {
+			let searchIndex = 0;
+			let templateIndex = 0;
+			let starIndex = -1;
+			let matchIndex = 0;
+			while (searchIndex < search.length) if (templateIndex < template.length && (template[templateIndex] === search[searchIndex] || template[templateIndex] === "*")) {
+				if (template[templateIndex] === "*") {
+					starIndex = templateIndex;
+					matchIndex = searchIndex;
+					templateIndex++;
+				} else {
+					searchIndex++;
+					templateIndex++;
+				}
+			} else if (starIndex !== -1) {
+				templateIndex = starIndex + 1;
+				matchIndex++;
+				searchIndex = matchIndex;
+			} else return false;
+			while (templateIndex < template.length && template[templateIndex] === "*") templateIndex++;
+			return templateIndex === template.length;
+		}
+		/**
+		* Disable debug output.
+		*
+		* @return {String} namespaces
+		* @api public
+		*/
+		function disable() {
+			const namespaces = [...createDebug.names, ...createDebug.skips.map((namespace) => "-" + namespace)].join(",");
+			createDebug.enable("");
+			return namespaces;
+		}
+		/**
+		* Returns true if the given mode name is enabled, false otherwise.
+		*
+		* @param {String} name
+		* @return {Boolean}
+		* @api public
+		*/
+		function enabled(name) {
+			for (const skip of createDebug.skips) if (matchesTemplate(name, skip)) return false;
+			for (const ns of createDebug.names) if (matchesTemplate(name, ns)) return true;
+			return false;
+		}
+		/**
+		* Coerce `val`.
+		*
+		* @param {Mixed} val
+		* @return {Mixed}
+		* @api private
+		*/
+		function coerce(val) {
+			if (val instanceof Error) return val.stack || val.message;
+			return val;
+		}
+		/**
+		* XXX DO NOT USE. This is a temporary stub function.
+		* XXX It WILL be removed in the next major release.
+		*/
+		function destroy() {
+			console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+		}
+		createDebug.enable(createDebug.load());
+		return createDebug;
+	}
+	module.exports = setup;
+}));
+// node_modules/debug/src/browser.js
+var require_browser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* This is the web browser implementation of `debug()`.
+	*/
+	exports.formatArgs = formatArgs;
+	exports.save = save;
+	exports.load = load;
+	exports.useColors = useColors;
+	exports.storage = localstorage();
+	exports.destroy = (() => {
+		let warned = false;
+		return () => {
+			if (!warned) {
+				warned = true;
+				console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+			}
+		};
+	})();
+	/**
+	* Colors.
+	*/
+	exports.colors = [
+		"#0000CC",
+		"#0000FF",
+		"#0033CC",
+		"#0033FF",
+		"#0066CC",
+		"#0066FF",
+		"#0099CC",
+		"#0099FF",
+		"#00CC00",
+		"#00CC33",
+		"#00CC66",
+		"#00CC99",
+		"#00CCCC",
+		"#00CCFF",
+		"#3300CC",
+		"#3300FF",
+		"#3333CC",
+		"#3333FF",
+		"#3366CC",
+		"#3366FF",
+		"#3399CC",
+		"#3399FF",
+		"#33CC00",
+		"#33CC33",
+		"#33CC66",
+		"#33CC99",
+		"#33CCCC",
+		"#33CCFF",
+		"#6600CC",
+		"#6600FF",
+		"#6633CC",
+		"#6633FF",
+		"#66CC00",
+		"#66CC33",
+		"#9900CC",
+		"#9900FF",
+		"#9933CC",
+		"#9933FF",
+		"#99CC00",
+		"#99CC33",
+		"#CC0000",
+		"#CC0033",
+		"#CC0066",
+		"#CC0099",
+		"#CC00CC",
+		"#CC00FF",
+		"#CC3300",
+		"#CC3333",
+		"#CC3366",
+		"#CC3399",
+		"#CC33CC",
+		"#CC33FF",
+		"#CC6600",
+		"#CC6633",
+		"#CC9900",
+		"#CC9933",
+		"#CCCC00",
+		"#CCCC33",
+		"#FF0000",
+		"#FF0033",
+		"#FF0066",
+		"#FF0099",
+		"#FF00CC",
+		"#FF00FF",
+		"#FF3300",
+		"#FF3333",
+		"#FF3366",
+		"#FF3399",
+		"#FF33CC",
+		"#FF33FF",
+		"#FF6600",
+		"#FF6633",
+		"#FF9900",
+		"#FF9933",
+		"#FFCC00",
+		"#FFCC33"
+	];
+	/**
+	* Currently only WebKit-based Web Inspectors, Firefox >= v31,
+	* and the Firebug extension (any Firefox version) are known
+	* to support "%c" CSS customizations.
+	*
+	* TODO: add a `localStorage` variable to explicitly enable/disable colors
+	*/
+	function useColors() {
+		if (typeof window !== "undefined" && window.process && (window.process.type === "renderer" || window.process.__nwjs)) return true;
+		if (typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/(edge|trident)\/(\d+)/)) return false;
+		let m;
+		return typeof document !== "undefined" && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance || typeof window !== "undefined" && window.console && (window.console.firebug || window.console.exception && window.console.table) || typeof navigator !== "undefined" && navigator.userAgent && (m = navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/)) && parseInt(m[1], 10) >= 31 || typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/);
+	}
+	/**
+	* Colorize log arguments if enabled.
+	*
+	* @api public
+	*/
+	function formatArgs(args) {
+		args[0] = (this.useColors ? "%c" : "") + this.namespace + (this.useColors ? " %c" : " ") + args[0] + (this.useColors ? "%c " : " ") + "+" + module.exports.humanize(this.diff);
+		if (!this.useColors) return;
+		const c = "color: " + this.color;
+		args.splice(1, 0, c, "color: inherit");
+		let index = 0;
+		let lastC = 0;
+		args[0].replace(/%[a-zA-Z%]/g, (match) => {
+			if (match === "%%") return;
+			index++;
+			if (match === "%c") lastC = index;
+		});
+		args.splice(lastC, 0, c);
+	}
+	/**
+	* Invokes `console.debug()` when available.
+	* No-op when `console.debug` is not a "function".
+	* If `console.debug` is not available, falls back
+	* to `console.log`.
+	*
+	* @api public
+	*/
+	exports.log = console.debug || console.log || (() => {});
+	/**
+	* Save `namespaces`.
+	*
+	* @param {String} namespaces
+	* @api private
+	*/
+	function save(namespaces) {
+		try {
+			if (namespaces) exports.storage.setItem("debug", namespaces);
+			else exports.storage.removeItem("debug");
+		} catch (error) {}
+	}
+	/**
+	* Load `namespaces`.
+	*
+	* @return {String} returns the previously persisted debug modes
+	* @api private
+	*/
+	function load() {
+		let r;
+		try {
+			r = exports.storage.getItem("debug") || exports.storage.getItem("DEBUG");
+		} catch (error) {}
+		if (!r && typeof process !== "undefined" && "env" in process) r = process.env.DEBUG;
+		return r;
+	}
+	/**
+	* Localstorage attempts to return the localstorage.
+	*
+	* This is necessary because safari throws
+	* when a user disables cookies/localstorage
+	* and you attempt to access it.
+	*
+	* @return {LocalStorage}
+	* @api private
+	*/
+	function localstorage() {
+		try {
+			return localStorage;
+		} catch (error) {}
+	}
+	module.exports = require_common()(exports);
+	const { formatters } = module.exports;
+	/**
+	* Map %j to `JSON.stringify()`, since no Web Inspectors do that by default.
+	*/
+	formatters.j = function(v) {
+		try {
+			return JSON.stringify(v);
+		} catch (error) {
+			return "[UnexpectedJSONParseError]: " + error.message;
+		}
+	};
+}));
+// node_modules/debug/src/node.js
+var require_node = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Module dependencies.
+	*/
+	const tty = __require("tty");
+	const util = __require("util");
+	/**
+	* This is the Node.js implementation of `debug()`.
+	*/
+	exports.init = init;
+	exports.log = log;
+	exports.formatArgs = formatArgs;
+	exports.save = save;
+	exports.load = load;
+	exports.useColors = useColors;
+	exports.destroy = util.deprecate(() => {}, "Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+	/**
+	* Colors.
+	*/
+	exports.colors = [
+		6,
+		2,
+		3,
+		4,
+		5,
+		1
+	];
+	try {
+		const supportsColor = __require("supports-color");
+		if (supportsColor && (supportsColor.stderr || supportsColor).level >= 2) exports.colors = [
+			20,
+			21,
+			26,
+			27,
+			32,
+			33,
+			38,
+			39,
+			40,
+			41,
+			42,
+			43,
+			44,
+			45,
+			56,
+			57,
+			62,
+			63,
+			68,
+			69,
+			74,
+			75,
+			76,
+			77,
+			78,
+			79,
+			80,
+			81,
+			92,
+			93,
+			98,
+			99,
+			112,
+			113,
+			128,
+			129,
+			134,
+			135,
+			148,
+			149,
+			160,
+			161,
+			162,
+			163,
+			164,
+			165,
+			166,
+			167,
+			168,
+			169,
+			170,
+			171,
+			172,
+			173,
+			178,
+			179,
+			184,
+			185,
+			196,
+			197,
+			198,
+			199,
+			200,
+			201,
+			202,
+			203,
+			204,
+			205,
+			206,
+			207,
+			208,
+			209,
+			214,
+			215,
+			220,
+			221
+		];
+	} catch (error) {}
+	/**
+	* Build up the default `inspectOpts` object from the environment variables.
+	*
+	*   $ DEBUG_COLORS=no DEBUG_DEPTH=10 DEBUG_SHOW_HIDDEN=enabled node script.js
+	*/
+	exports.inspectOpts = Object.keys(process.env).filter((key) => {
+		return /^debug_/i.test(key);
+	}).reduce((obj, key) => {
+		const prop = key.substring(6).toLowerCase().replace(/_([a-z])/g, (_, k) => {
+			return k.toUpperCase();
+		});
+		let val = process.env[key];
+		if (/^(yes|on|true|enabled)$/i.test(val)) val = true;
+		else if (/^(no|off|false|disabled)$/i.test(val)) val = false;
+		else if (val === "null") val = null;
+		else val = Number(val);
+		obj[prop] = val;
+		return obj;
+	}, {});
+	/**
+	* Is stdout a TTY? Colored output is enabled when `true`.
+	*/
+	function useColors() {
+		return "colors" in exports.inspectOpts ? Boolean(exports.inspectOpts.colors) : tty.isatty(process.stderr.fd);
+	}
+	/**
+	* Adds ANSI color escape codes if enabled.
+	*
+	* @api public
+	*/
+	function formatArgs(args) {
+		const { namespace: name, useColors } = this;
+		if (useColors) {
+			const c = this.color;
+			const colorCode = "\x1B[3" + (c < 8 ? c : "8;5;" + c);
+			const prefix = `  ${colorCode};1m${name} \u001B[0m`;
+			args[0] = prefix + args[0].split("\n").join("\n" + prefix);
+			args.push(colorCode + "m+" + module.exports.humanize(this.diff) + "\x1B[0m");
+		} else args[0] = getDate() + name + " " + args[0];
+	}
+	function getDate() {
+		if (exports.inspectOpts.hideDate) return "";
+		return (/* @__PURE__ */ new Date()).toISOString() + " ";
+	}
+	/**
+	* Invokes `util.formatWithOptions()` with the specified arguments and writes to stderr.
+	*/
+	function log(...args) {
+		return process.stderr.write(util.formatWithOptions(exports.inspectOpts, ...args) + "\n");
+	}
+	/**
+	* Save `namespaces`.
+	*
+	* @param {String} namespaces
+	* @api private
+	*/
+	function save(namespaces) {
+		if (namespaces) process.env.DEBUG = namespaces;
+		else delete process.env.DEBUG;
+	}
+	/**
+	* Load `namespaces`.
+	*
+	* @return {String} returns the previously persisted debug modes
+	* @api private
+	*/
+	function load() {
+		return process.env.DEBUG;
+	}
+	/**
+	* Init logic for `debug` instances.
+	*
+	* Create a new `inspectOpts` object in case `useColors` is set
+	* differently for a particular `debug` instance.
+	*/
+	function init(debug) {
+		debug.inspectOpts = {};
+		const keys = Object.keys(exports.inspectOpts);
+		for (let i = 0; i < keys.length; i++) debug.inspectOpts[keys[i]] = exports.inspectOpts[keys[i]];
+	}
+	module.exports = require_common()(exports);
+	const { formatters } = module.exports;
+	/**
+	* Map %o to `util.inspect()`, all on a single line.
+	*/
+	formatters.o = function(v) {
+		this.inspectOpts.colors = this.useColors;
+		return util.inspect(v, this.inspectOpts).split("\n").map((str) => str.trim()).join(" ");
+	};
+	/**
+	* Map %O to `util.inspect()`, allowing multiple lines if needed.
+	*/
+	formatters.O = function(v) {
+		this.inspectOpts.colors = this.useColors;
+		return util.inspect(v, this.inspectOpts);
+	};
+}));
+// node_modules/@tokenizer/inflate/lib/ZipLimitError.js
+var import_src = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Detect Electron renderer / nwjs process, which is node, but we should
+	* treat as a browser.
+	*/
+	if (typeof process === "undefined" || process.type === "renderer" || process.browser === true || process.__nwjs) module.exports = require_browser();
+	else module.exports = require_node();
+})))(), 1);
+/** A configured ZIP processing limit was exceeded. */
+var ZipLimitError = class extends RangeError {
+	constructor(limit, requestedSize, maxSize) {
+		super(`ZIP ${limit} exceeded: ${requestedSize} exceeds limit of ${maxSize}`);
+		this.limit = limit;
+		this.requestedSize = requestedSize;
+		this.maxSize = maxSize;
+		this.name = "ZipLimitError";
+	}
+};
+// node_modules/@tokenizer/inflate/lib/ZipToken.js
+/**
+* Ref https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
+*/
+const Signature = {
+	LocalFileHeader: 67324752,
+	DataDescriptor: 0x8074b50,
+	CentralFileHeader: 33639248,
+	EndOfCentralDirectory: 0x6054b50
+};
+const DataDescriptor = {
+	get(array) {
+		return {
+			signature: UINT32_LE.get(array, 0),
+			compressedSize: UINT32_LE.get(array, 8),
+			uncompressedSize: UINT32_LE.get(array, 12)
+		};
+	},
+	len: 16
+};
+/**
+* First part of the ZIP Local File Header
+* Offset | Bytes| Description
+* -------|------+-------------------------------------------------------------------
+*      0 |    4 | Signature (0x04034b50)
+*      4 |    2 | Minimum version needed to extract
+*      6 |    2 | Bit flag
+*      8 |    2 | Compression method
+*     10 |    2 | File last modification time (MS-DOS format)
+*     12 |    2 | File last modification date (MS-DOS format)
+*     14 |    4 | CRC-32 of uncompressed data
+*     18 |    4 | Compressed size
+*     22 |    4 | Uncompressed size
+*     26 |    2 | File name length (n)
+*     28 |    2 | Extra field length (m)
+*     30 |    n | File name
+* 30 + n |    m | Extra field
+*/
+const LocalFileHeaderToken = {
+	get(array) {
+		const flags = UINT16_LE.get(array, 6);
+		return {
+			signature: UINT32_LE.get(array, 0),
+			minVersion: UINT16_LE.get(array, 4),
+			dataDescriptor: !!(flags & 8),
+			compressedMethod: UINT16_LE.get(array, 8),
+			compressedSize: UINT32_LE.get(array, 18),
+			uncompressedSize: UINT32_LE.get(array, 22),
+			filenameLength: UINT16_LE.get(array, 26),
+			extraFieldLength: UINT16_LE.get(array, 28),
+			filename: null
+		};
+	},
+	len: 30
+};
+/**
+* 4.3.16  End of central directory record:
+*  end of central dir signature (0x06064b50)                                      4 bytes
+*  number of this disk                                                            2 bytes
+*  number of the disk with the start of the central directory                     2 bytes
+*  total number of entries in the central directory on this disk                  2 bytes
+*  total number of entries in the size of the central directory                   2 bytes
+*  sizeOfTheCentralDirectory                                                      4 bytes
+*  offset of start of central directory with respect to the starting disk number  4 bytes
+*  .ZIP file comment length                                                       2 bytes
+*  .ZIP file comment       (variable size)
+*/
+const EndOfCentralDirectoryRecordToken = {
+	get(array) {
+		return {
+			signature: UINT32_LE.get(array, 0),
+			nrOfThisDisk: UINT16_LE.get(array, 4),
+			nrOfThisDiskWithTheStart: UINT16_LE.get(array, 6),
+			nrOfEntriesOnThisDisk: UINT16_LE.get(array, 8),
+			nrOfEntriesOfSize: UINT16_LE.get(array, 10),
+			sizeOfCd: UINT32_LE.get(array, 12),
+			offsetOfStartOfCd: UINT32_LE.get(array, 16),
+			zipFileCommentLength: UINT16_LE.get(array, 20)
+		};
+	},
+	len: 22
+};
+/**
+* File header:
+*    central file header signature   4 bytes   0 (0x02014b50)
+*    version made by                 2 bytes   4
+*    version needed to extract       2 bytes   6
+*    general purpose bit flag        2 bytes   8
+*    compression method              2 bytes  10
+*    last mod file time              2 bytes  12
+*    last mod file date              2 bytes  14
+*    crc-32                          4 bytes  16
+*    compressed size                 4 bytes  20
+*    uncompressed size               4 bytes  24
+*    file name length                2 bytes  28
+*    extra field length              2 bytes  30
+*    file comment length             2 bytes  32
+*    disk number start               2 bytes  34
+*    internal file attributes        2 bytes  36
+*    external file attributes        4 bytes  38
+*    relative offset of local header 4 bytes  42
+*/
+const FileHeader = {
+	get(array) {
+		const flags = UINT16_LE.get(array, 8);
+		return {
+			signature: UINT32_LE.get(array, 0),
+			minVersion: UINT16_LE.get(array, 6),
+			dataDescriptor: !!(flags & 8),
+			compressedMethod: UINT16_LE.get(array, 10),
+			compressedSize: UINT32_LE.get(array, 20),
+			uncompressedSize: UINT32_LE.get(array, 24),
+			filenameLength: UINT16_LE.get(array, 28),
+			extraFieldLength: UINT16_LE.get(array, 30),
+			fileCommentLength: UINT16_LE.get(array, 32),
+			relativeOffsetOfLocalHeader: UINT32_LE.get(array, 42),
+			filename: null
+		};
+	},
+	len: 46
+};
+// node_modules/@tokenizer/inflate/lib/ZipHandler.js
+function signatureToArray(signature) {
+	const signatureBytes = new Uint8Array(UINT32_LE.len);
+	UINT32_LE.put(signatureBytes, 0, signature);
+	return signatureBytes;
+}
+const debug = (0, import_src.default)("tokenizer:inflate");
+const syncBufferSize = 262144;
+const eocdSignatureBytes = signatureToArray(Signature.EndOfCentralDirectory);
+var ZipHandler = class {
+	constructor(tokenizer, options = {}) {
+		this.tokenizer = tokenizer;
+		this.syncBuffer = new Uint8Array(syncBufferSize);
+		this.scannedBytes = 0;
+		this.descriptorScannedBytes = 0;
+		this.limits = {
+			maxEntryCount: options.maxEntryCount ?? Number.POSITIVE_INFINITY,
+			maxTotalScanBytes: options.maxTotalScanBytes ?? Number.POSITIVE_INFINITY,
+			maxTotalDataDescriptorScanBytes: options.maxTotalDataDescriptorScanBytes ?? Number.POSITIVE_INFINITY,
+			maxSkippedEntrySize: options.maxSkippedEntrySize ?? Number.POSITIVE_INFINITY,
+			maxDataDescriptorScanBytes: options.maxDataDescriptorScanBytes ?? Number.POSITIVE_INFINITY,
+			maxCompressedSize: options.maxCompressedSize ?? Number.POSITIVE_INFINITY,
+			maxUncompressedSize: options.maxUncompressedSize ?? Number.POSITIVE_INFINITY
+		};
+		this.useCentralDirectory = options.useCentralDirectory ?? true;
+		this.allowTruncatedDataDescriptor = options.allowTruncatedDataDescriptor ?? false;
+		if (typeof this.useCentralDirectory !== "boolean") throw new TypeError("useCentralDirectory must be a boolean");
+		if (typeof this.allowTruncatedDataDescriptor !== "boolean") throw new TypeError("allowTruncatedDataDescriptor must be a boolean");
+		for (const [name, limit] of Object.entries(this.limits)) if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit <= 0)) throw new RangeError(`${name} must be a positive safe integer or Infinity`);
+	}
+	/** Reject oversized entries before retaining data or allocating a combined buffer. */
+	checkLimit(limit, size) {
+		if (size > this.limits[limit]) throw new ZipLimitError(limit, size, this.limits[limit]);
+	}
+	resetTraversal() {
+		this.scannedBytes = 0;
+		this.descriptorScannedBytes = 0;
+	}
+	consumeBytes(length) {
+		this.checkLimit("maxTotalScanBytes", this.scannedBytes + length);
+		this.scannedBytes += length;
+	}
+	readToken(token, input = this.tokenizer) {
+		this.consumeBytes(token.len);
+		return input.readToken(token);
+	}
+	ignore(length, input = this.tokenizer) {
+		this.consumeBytes(length);
+		return input.ignore(length);
+	}
+	readData(length) {
+		this.consumeBytes(length);
+		const data = new Uint8Array(length);
+		return this.tokenizer.readBuffer(data).then(() => data);
+	}
+	checkEntrySize(header) {
+		this.checkLimit("maxCompressedSize", header.compressedSize);
+		this.checkLimit("maxUncompressedSize", header.uncompressedSize);
+		if (header.compressedMethod === 0) this.checkLimit("maxUncompressedSize", header.compressedSize);
+	}
+	async isZip() {
+		const signature = await this.peekSignature();
+		return signature === Signature.LocalFileHeader || signature === Signature.EndOfCentralDirectory;
+	}
+	peekSignature() {
+		return this.tokenizer.peekToken(UINT32_LE);
+	}
+	async findEndOfCentralDirectoryLocator() {
+		const randomReadTokenizer = this.tokenizer;
+		const chunkLength = Math.min(16384, randomReadTokenizer.fileInfo.size);
+		const buffer = this.syncBuffer.subarray(0, chunkLength);
+		this.consumeBytes(chunkLength);
+		await this.tokenizer.readBuffer(buffer, { position: randomReadTokenizer.fileInfo.size - chunkLength });
+		for (let i = buffer.length - 4; i >= 0; i--) if (buffer[i] === eocdSignatureBytes[0] && buffer[i + 1] === eocdSignatureBytes[1] && buffer[i + 2] === eocdSignatureBytes[2] && buffer[i + 3] === eocdSignatureBytes[3]) return randomReadTokenizer.fileInfo.size - chunkLength + i;
+		return -1;
+	}
+	async readCentralDirectory() {
+		this.resetTraversal();
+		const entries = await this.centralDirectoryEntries();
+		if (!entries) return;
+		const files = [];
+		for await (const entry of entries) files.push(entry);
+		return files;
+	}
+	async centralDirectoryEntries() {
+		if (!this.tokenizer.supportsRandomAccess()) {
+			debug("Cannot reading central-directory without random-read support");
+			return;
+		}
+		debug("Reading central-directory...");
+		const pos = this.tokenizer.position;
+		try {
+			const offset = await this.findEndOfCentralDirectoryLocator();
+			if (offset >= 0) {
+				debug("Central-directory 32-bit signature found");
+				this.tokenizer.setPosition(offset);
+				const eocdHeader = await this.readToken(EndOfCentralDirectoryRecordToken);
+				return this.iterateDirectory(eocdHeader.offsetOfStartOfCd, eocdHeader.sizeOfCd, eocdHeader.nrOfEntriesOfSize);
+			}
+		} finally {
+			this.tokenizer.setPosition(pos);
+		}
+	}
+	async *iterateDirectory(offset, size, count) {
+		const source = this.tokenizer;
+		const pos = source.position;
+		let directory;
+		let position = 0;
+		try {
+			source.setPosition(offset);
+			directory = createTokenizerView(source, size);
+			for (let n = 0; n < count; ++n) {
+				this.checkLimit("maxEntryCount", n + 1);
+				directory.setPosition(position);
+				const entry = await this.readToken(FileHeader, directory);
+				if (entry.signature !== Signature.CentralFileHeader) throw new Error("Expected Central-File-Header signature");
+				entry.filename = await this.readToken(new StringType(entry.filenameLength, "utf-8"), directory);
+				await this.ignore(entry.extraFieldLength, directory);
+				await this.ignore(entry.fileCommentLength, directory);
+				position = directory.position;
+				yield entry;
+			}
+		} finally {
+			try {
+				await directory?.close();
+			} finally {
+				source.setPosition(pos);
+			}
+		}
+	}
+	async unzip(fileCb) {
+		this.resetTraversal();
+		const entries = this.useCentralDirectory ? await this.centralDirectoryEntries() : void 0;
+		if (entries) return this.iterateOverCentralDirectory(entries, fileCb);
+		let stop = false;
+		let entryCount = 0;
+		do {
+			const zipHeader = await this.readLocalFileHeader();
+			if (!zipHeader) break;
+			this.checkLimit("maxEntryCount", ++entryCount);
+			const next = fileCb(zipHeader);
+			stop = !!next.stop;
+			let fileData;
+			await this.ignore(zipHeader.extraFieldLength);
+			if (next.handler) this.checkEntrySize(zipHeader);
+			else this.checkLimit("maxSkippedEntrySize", zipHeader.compressedSize);
+			if (zipHeader.dataDescriptor && zipHeader.compressedSize === 0) {
+				const chunks = [];
+				let totalSize = 0;
+				const scanLimit = Math.min(this.limits.maxDataDescriptorScanBytes, this.limits.maxTotalDataDescriptorScanBytes - this.descriptorScannedBytes, this.limits.maxTotalScanBytes - this.scannedBytes, next.handler ? Number.POSITIVE_INFINITY : this.limits.maxSkippedEntrySize, next.handler ? this.limits.maxCompressedSize : Number.POSITIVE_INFINITY, next.handler && zipHeader.compressedMethod === 0 ? this.limits.maxUncompressedSize : Number.POSITIVE_INFINITY);
+				debug("Compressed-file-size unknown, scanning for next data-descriptor-signature....");
+				while (true) {
+					const peekLength = Math.min(syncBufferSize, scanLimit - totalSize + DataDescriptor.len);
+					const len = await this.tokenizer.peekBuffer(this.syncBuffer.subarray(0, peekLength), { mayBeLess: true });
+					const allowTruncated = this.allowTruncatedDataDescriptor && len < peekLength;
+					const nextHeaderIndex = findDescriptor(this.syncBuffer.subarray(0, len), totalSize, allowTruncated);
+					if (nextHeaderIndex < 0 && len < DataDescriptor.len && !allowTruncated) throw new Error("Expected data-descriptor-signature before end of input");
+					const size = nextHeaderIndex >= 0 ? nextHeaderIndex : allowTruncated ? len : len - DataDescriptor.len + 1;
+					if (size === 0) break;
+					this.checkLimit("maxDataDescriptorScanBytes", totalSize + size);
+					this.checkLimit("maxTotalDataDescriptorScanBytes", this.descriptorScannedBytes + size);
+					if (!next.handler) this.checkLimit("maxSkippedEntrySize", totalSize + size);
+					if (next.handler) {
+						this.checkLimit("maxCompressedSize", totalSize + size);
+						if (zipHeader.compressedMethod === 0) this.checkLimit("maxUncompressedSize", totalSize + size);
+						if (size > 0) {
+							const data = await this.readData(size);
+							chunks.push(data);
+						}
+					} else await this.ignore(size);
+					totalSize += size;
+					this.descriptorScannedBytes += size;
+					if (nextHeaderIndex >= 0) break;
+				}
+				debug(`Found data-descriptor-signature at pos=${this.tokenizer.position}`);
+				if (next.handler) {
+					this.checkLimit("maxCompressedSize", totalSize);
+					await this.inflate(zipHeader, mergeArrays(chunks), next.handler);
+				}
+			} else if (next.handler) {
+				debug(`Reading compressed-file-data: ${zipHeader.compressedSize} bytes`);
+				fileData = await this.readData(zipHeader.compressedSize);
+				await this.inflate(zipHeader, fileData, next.handler);
+			} else {
+				debug(`Ignoring compressed-file-data: ${zipHeader.compressedSize} bytes`);
+				await this.ignore(zipHeader.compressedSize);
+			}
+			debug(`Reading data-descriptor at pos=${this.tokenizer.position}`);
+			if (zipHeader.dataDescriptor) {
+				if ((await this.readToken(DataDescriptor)).signature !== 0x8074b50) throw new Error(`Expected data-descriptor-signature at position ${this.tokenizer.position - DataDescriptor.len}`);
+			}
+		} while (!stop);
+	}
+	async iterateOverCentralDirectory(entries, fileCb) {
+		for await (const fileHeader of entries) {
+			const next = fileCb(fileHeader);
+			if (next.handler) {
+				this.tokenizer.setPosition(fileHeader.relativeOffsetOfLocalHeader);
+				const zipHeader = await this.readLocalFileHeader();
+				if (!zipHeader) throw new Error(`Expected local-file-header at offset ${fileHeader.relativeOffsetOfLocalHeader}`);
+				await this.ignore(zipHeader.extraFieldLength);
+				this.checkEntrySize(fileHeader);
+				this.checkEntrySize(zipHeader);
+				const fileData = await this.readData(fileHeader.compressedSize);
+				await this.inflate(zipHeader, fileData, next.handler);
+			}
+			if (next.stop) break;
+		}
+	}
+	async inflate(zipHeader, fileData, cb) {
+		if (zipHeader.compressedMethod === 0) {
+			this.checkLimit("maxUncompressedSize", fileData.length);
+			return cb(fileData);
+		}
+		if (zipHeader.compressedMethod !== 8) throw new Error(`Unsupported ZIP compression method: ${zipHeader.compressedMethod}`);
+		debug(`Decompress filename=${zipHeader.filename}, compressed-size=${fileData.length}`);
+		return cb(await this.decompressDeflateRaw(fileData));
+	}
+	async decompressDeflateRaw(data) {
+		const input = new ReadableStream({ start(controller) {
+			controller.enqueue(data);
+			controller.close();
+		} });
+		const ds = new DecompressionStream("deflate-raw");
+		const reader = input.pipeThrough(ds).getReader();
+		const chunks = [];
+		let totalSize = 0;
+		try {
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				this.checkLimit("maxUncompressedSize", totalSize + value.length);
+				totalSize += value.length;
+				chunks.push(value);
+			}
+			this.checkLimit("maxUncompressedSize", totalSize);
+			return mergeArrays(chunks);
+		} catch (err) {
+			await reader.cancel(err).catch(() => {});
+			if (err instanceof ZipLimitError) throw err;
+			if (err instanceof Error && "code" in err && err.code === "ERR_TRAILING_JUNK_AFTER_STREAM_END") return mergeArrays(chunks);
+			const message = err instanceof Error ? `Failed to deflate ZIP entry: ${err.message}` : "Unknown decompression error in ZIP entry";
+			throw new TypeError(message);
+		} finally {
+			reader.releaseLock();
+		}
+	}
+	async readLocalFileHeader() {
+		const signature = await this.tokenizer.peekToken(UINT32_LE);
+		if (signature === Signature.LocalFileHeader) {
+			const header = await this.readToken(LocalFileHeaderToken);
+			header.filename = await this.readToken(new StringType(header.filenameLength, "utf-8"));
+			return header;
+		}
+		if (signature === Signature.CentralFileHeader || signature === Signature.EndOfCentralDirectory) return false;
+		if (signature === 0xe011cfd0) throw new Error("Encrypted ZIP");
+		throw new Error("Unexpected signature");
+	}
+};
+function findDescriptor(buffer, consumed, allowTruncated) {
+	for (let i = 0; i <= buffer.length - (allowTruncated ? 4 : DataDescriptor.len); i++) if (UINT32_LE.get(buffer, i) === Signature.DataDescriptor && (buffer.length - i < 12 || UINT32_LE.get(buffer, i + 8) === consumed + i)) return i;
+	return -1;
+}
+function mergeArrays(chunks) {
+	const totalLength = chunks.reduce((acc, curr) => acc + curr.length, 0);
+	const mergedArray = new Uint8Array(totalLength);
+	let offset = 0;
+	for (const chunk of chunks) {
+		mergedArray.set(chunk, offset);
+		offset += chunk.length;
+	}
+	return mergedArray;
+}
+// node_modules/uint8array-extras/index.js
+const objectToString = Object.prototype.toString;
+const uint8ArrayStringified = "[object Uint8Array]";
+const arrayBufferStringified = "[object ArrayBuffer]";
+function isType(value, typeConstructor, typeStringified) {
+	if (!value) return false;
+	if (value.constructor === typeConstructor) return true;
+	return objectToString.call(value) === typeStringified;
+}
+function isUint8Array(value) {
+	return isType(value, Uint8Array, uint8ArrayStringified);
+}
+function isArrayBuffer(value) {
+	return isType(value, ArrayBuffer, arrayBufferStringified);
+}
+function isUint8ArrayOrArrayBuffer(value) {
+	return isUint8Array(value) || isArrayBuffer(value);
+}
+function toUint8ArrayIfArrayBuffer(value) {
+	return isArrayBuffer(value) ? new Uint8Array(value) : value;
+}
+function assertUint8ArrayOrArrayBuffer(value) {
+	if (!isUint8ArrayOrArrayBuffer(value)) throw new TypeError(`Expected \`Uint8Array\` or \`ArrayBuffer\`, got \`${typeof value}\``);
+}
+function concatUint8Arrays(arrays, totalLength) {
+	if (arrays.length === 0) return /* @__PURE__ */ new Uint8Array(0);
+	totalLength ??= arrays.reduce((accumulator, currentValue) => accumulator + currentValue.byteLength, 0);
+	const returnValue = new Uint8Array(totalLength);
+	let offset = 0;
+	for (let array of arrays) {
+		assertUint8ArrayOrArrayBuffer(array);
+		array = toUint8ArrayIfArrayBuffer(array);
+		returnValue.set(array, offset);
+		offset += array.length;
+	}
+	return returnValue;
+}
+new globalThis.TextDecoder("utf8");
+new globalThis.TextEncoder();
+Array.from({ length: 256 }, (_, index) => index.toString(16).padStart(2, "0"));
+/**
+@param {DataView} view
+@returns {number}
+*/
+function getUintBE(view) {
+	const { byteLength } = view;
+	if (byteLength === 6) return view.getUint16(0) * 2 ** 32 + view.getUint32(2);
+	if (byteLength === 5) return view.getUint8(0) * 2 ** 32 + view.getUint32(1);
+	if (byteLength === 4) return view.getUint32(0);
+	if (byteLength === 3) return view.getUint8(0) * 2 ** 16 + view.getUint16(1);
+	if (byteLength === 2) return view.getUint16(0);
+	if (byteLength === 1) return view.getUint8(0);
+}
+// node_modules/file-type/source/tokens.js
+function stringToBytes(string, encoding) {
+	if (encoding === "utf-16le") {
+		const bytes = [];
+		for (let index = 0; index < string.length; index++) {
+			const code = string.charCodeAt(index);
+			bytes.push(code & 255, code >> 8 & 255);
+		}
+		return bytes;
+	}
+	if (encoding === "utf-16be") {
+		const bytes = [];
+		for (let index = 0; index < string.length; index++) {
+			const code = string.charCodeAt(index);
+			bytes.push(code >> 8 & 255, code & 255);
+		}
+		return bytes;
+	}
+	return [...string].map((character) => character.charCodeAt(0));
+}
+/**
+Checks whether the TAR checksum is valid.
+
+@param {Uint8Array} arrayBuffer - The TAR header `[offset ... offset + 512]`.
+@param {number} offset - Position of the TAR header in `arrayBuffer`.
+@returns {boolean} `true` if the TAR checksum is valid, otherwise `false`.
+*/
+function tarHeaderChecksumMatches(arrayBuffer, offset = 0) {
+	const readSum = Number.parseInt(new StringType(6).get(arrayBuffer, 148), 8);
+	if (Number.isNaN(readSum)) return false;
+	let sum = 256;
+	for (let index = offset; index < offset + 148; index++) sum += arrayBuffer[index];
+	for (let index = offset + 156; index < offset + 512; index++) sum += arrayBuffer[index];
+	return readSum === sum;
+}
+/**
+ID3 UINT32 sync-safe tokenizer token.
+28 bits (representing up to 256MB) integer, the msb is 0 to avoid "false syncsignals".
+*/
+const uint32SyncSafeToken = {
+	get: (buffer, offset) => buffer[offset + 3] & 127 | (buffer[offset + 2] & 127) << 7 | (buffer[offset + 1] & 127) << 14 | (buffer[offset] & 127) << 21,
+	len: 4
+};
+// node_modules/file-type/source/supported.js
+const extensions = [
+	"jpg",
+	"png",
+	"apng",
+	"gif",
+	"webp",
+	"flif",
+	"xcf",
+	"cr2",
+	"cr3",
+	"orf",
+	"arw",
+	"dng",
+	"nef",
+	"rw2",
+	"raf",
+	"tif",
+	"bmp",
+	"icns",
+	"jxr",
+	"psd",
+	"indd",
+	"zip",
+	"tar",
+	"rar",
+	"gz",
+	"bz2",
+	"7z",
+	"dmg",
+	"mp4",
+	"mid",
+	"mkv",
+	"webm",
+	"mov",
+	"avi",
+	"mpg",
+	"mp2",
+	"mp3",
+	"m4a",
+	"oga",
+	"ogg",
+	"ogv",
+	"opus",
+	"flac",
+	"wav",
+	"spx",
+	"amr",
+	"pdf",
+	"epub",
+	"elf",
+	"macho",
+	"exe",
+	"swf",
+	"rtf",
+	"wasm",
+	"woff",
+	"woff2",
+	"eot",
+	"ttf",
+	"otf",
+	"ttc",
+	"ico",
+	"flv",
+	"ps",
+	"xz",
+	"sqlite",
+	"nes",
+	"crx",
+	"xpi",
+	"cab",
+	"deb",
+	"ar",
+	"rpm",
+	"Z",
+	"lz",
+	"cfb",
+	"mxf",
+	"mts",
+	"blend",
+	"bpg",
+	"docx",
+	"pptx",
+	"xlsx",
+	"3gp",
+	"3g2",
+	"j2c",
+	"jp2",
+	"jpm",
+	"jpx",
+	"mj2",
+	"aif",
+	"caf",
+	"qcp",
+	"odt",
+	"ods",
+	"odp",
+	"xml",
+	"mobi",
+	"heic",
+	"cur",
+	"ktx",
+	"ape",
+	"wv",
+	"dcm",
+	"ics",
+	"glb",
+	"pcap",
+	"dsf",
+	"dff",
+	"lnk",
+	"alias",
+	"voc",
+	"ac3",
+	"m4v",
+	"m4p",
+	"m4b",
+	"f4v",
+	"f4p",
+	"f4b",
+	"f4a",
+	"mie",
+	"asf",
+	"ogm",
+	"ogx",
+	"mpc",
+	"arrow",
+	"shp",
+	"aac",
+	"mp1",
+	"it",
+	"s3m",
+	"xm",
+	"skp",
+	"avif",
+	"eps",
+	"lzh",
+	"pgp",
+	"asar",
+	"stl",
+	"chm",
+	"3mf",
+	"zst",
+	"jxl",
+	"vcf",
+	"jls",
+	"pst",
+	"dwg",
+	"parquet",
+	"class",
+	"arj",
+	"cpio",
+	"ace",
+	"avro",
+	"icc",
+	"fbx",
+	"vsdx",
+	"vtt",
+	"apk",
+	"drc",
+	"lz4",
+	"potx",
+	"xltx",
+	"dotx",
+	"xltm",
+	"ott",
+	"ots",
+	"otp",
+	"odg",
+	"otg",
+	"xlsm",
+	"docm",
+	"dotm",
+	"potm",
+	"pptm",
+	"jar",
+	"jmp",
+	"rm",
+	"sav",
+	"ppsm",
+	"ppsx",
+	"tar.gz",
+	"reg",
+	"dat",
+	"key",
+	"numbers",
+	"pages",
+	"iso"
+];
+const mimeTypes = [
+	"image/jpeg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+	"image/flif",
+	"image/x-xcf",
+	"image/x-canon-cr2",
+	"image/x-canon-cr3",
+	"image/tiff",
+	"image/bmp",
+	"image/vnd.ms-photo",
+	"image/vnd.adobe.photoshop",
+	"application/x-indesign",
+	"application/epub+zip",
+	"application/x-xpinstall",
+	"application/vnd.ms-powerpoint.slideshow.macroenabled.12",
+	"application/vnd.oasis.opendocument.text",
+	"application/vnd.oasis.opendocument.spreadsheet",
+	"application/vnd.oasis.opendocument.presentation",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	"application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+	"application/zip",
+	"application/x-tar",
+	"application/x-rar-compressed",
+	"application/gzip",
+	"application/x-bzip2",
+	"application/x-7z-compressed",
+	"application/x-apple-diskimage",
+	"application/vnd.apache.arrow.file",
+	"video/mp4",
+	"audio/midi",
+	"video/matroska",
+	"video/webm",
+	"video/quicktime",
+	"video/vnd.avi",
+	"audio/wav",
+	"audio/qcelp",
+	"audio/x-ms-asf",
+	"video/x-ms-asf",
+	"application/vnd.ms-asf",
+	"video/mpeg",
+	"video/3gpp",
+	"audio/mpeg",
+	"audio/mp4",
+	"video/ogg",
+	"audio/ogg",
+	"audio/ogg; codecs=opus",
+	"application/ogg",
+	"audio/flac",
+	"audio/ape",
+	"audio/wavpack",
+	"audio/amr",
+	"application/pdf",
+	"application/x-elf",
+	"application/x-mach-binary",
+	"application/x-msdownload",
+	"application/x-shockwave-flash",
+	"application/rtf",
+	"application/wasm",
+	"font/woff",
+	"font/woff2",
+	"application/vnd.ms-fontobject",
+	"font/ttf",
+	"font/otf",
+	"font/collection",
+	"image/x-icon",
+	"video/x-flv",
+	"application/postscript",
+	"application/eps",
+	"application/x-xz",
+	"application/x-sqlite3",
+	"application/x-nintendo-nes-rom",
+	"application/x-google-chrome-extension",
+	"application/vnd.ms-cab-compressed",
+	"application/x-deb",
+	"application/x-unix-archive",
+	"application/x-rpm",
+	"application/x-compress",
+	"application/lzip",
+	"application/x-cfb",
+	"application/x-mie",
+	"application/mxf",
+	"video/mp2t",
+	"application/x-blender",
+	"image/bpg",
+	"image/j2c",
+	"image/jp2",
+	"image/jpx",
+	"image/jpm",
+	"image/mj2",
+	"audio/aiff",
+	"audio/x-caf",
+	"application/xml",
+	"application/x-mobipocket-ebook",
+	"image/heif",
+	"image/heif-sequence",
+	"image/heic",
+	"image/heic-sequence",
+	"image/icns",
+	"image/ktx",
+	"application/dicom",
+	"audio/x-musepack",
+	"text/calendar",
+	"text/vcard",
+	"text/vtt",
+	"model/gltf-binary",
+	"application/vnd.tcpdump.pcap",
+	"audio/x-dsf",
+	"audio/x-dff",
+	"application/x-ms-shortcut",
+	"application/x-ft-apple.alias",
+	"audio/x-voc",
+	"audio/vnd.dolby.dd-raw",
+	"audio/x-m4a",
+	"image/apng",
+	"image/x-olympus-orf",
+	"image/x-sony-arw",
+	"image/x-adobe-dng",
+	"image/x-nikon-nef",
+	"image/x-panasonic-rw2",
+	"image/x-fujifilm-raf",
+	"video/x-m4v",
+	"video/3gpp2",
+	"application/x-esri-shape",
+	"audio/aac",
+	"audio/x-it",
+	"audio/x-s3m",
+	"audio/x-xm",
+	"video/MP1S",
+	"video/MP2P",
+	"application/vnd.sketchup.skp",
+	"image/avif",
+	"application/x-lzh-compressed",
+	"application/pgp-encrypted",
+	"application/x-asar",
+	"model/stl",
+	"application/vnd.ms-htmlhelp",
+	"model/3mf",
+	"image/jxl",
+	"application/zstd",
+	"image/jls",
+	"application/vnd.ms-outlook",
+	"image/vnd.dwg",
+	"application/vnd.apache.parquet",
+	"application/java-vm",
+	"application/x-arj",
+	"application/x-cpio",
+	"application/x-ace-compressed",
+	"application/avro",
+	"application/vnd.iccprofile",
+	"application/x-ft-fbx",
+	"application/vnd.visio",
+	"application/vnd.android.package-archive",
+	"application/x-ft-draco",
+	"application/x-lz4",
+	"application/vnd.openxmlformats-officedocument.presentationml.template",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.template",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+	"application/vnd.ms-excel.template.macroenabled.12",
+	"application/vnd.oasis.opendocument.text-template",
+	"application/vnd.oasis.opendocument.spreadsheet-template",
+	"application/vnd.oasis.opendocument.presentation-template",
+	"application/vnd.oasis.opendocument.graphics",
+	"application/vnd.oasis.opendocument.graphics-template",
+	"application/vnd.ms-excel.sheet.macroenabled.12",
+	"application/vnd.ms-word.document.macroenabled.12",
+	"application/vnd.ms-word.template.macroenabled.12",
+	"application/vnd.ms-powerpoint.template.macroenabled.12",
+	"application/vnd.ms-powerpoint.presentation.macroenabled.12",
+	"application/java-archive",
+	"application/vnd.rn-realmedia",
+	"application/x-spss-sav",
+	"application/x-ms-regedit",
+	"application/x-ft-windows-registry-hive",
+	"application/x-jmp-data",
+	"application/vnd.apple.keynote",
+	"application/vnd.apple.numbers",
+	"application/vnd.apple.pages",
+	"application/x-iso9660-image"
+];
+// node_modules/file-type/source/parser.js
+const maximumUntrustedSkipSizeInBytes = 16777216;
+var ParserHardLimitError = class extends Error {};
+function getSafeBound(value, maximum, reason) {
+	if (!Number.isFinite(value) || value < 0 || value > maximum) throw new ParserHardLimitError(`${reason} has invalid size ${value} (maximum ${maximum} bytes)`);
+	return value;
+}
+async function safeIgnore(tokenizer, length, { maximumLength = maximumUntrustedSkipSizeInBytes, reason = "skip" } = {}) {
+	const safeLength = getSafeBound(length, maximumLength, reason);
+	await tokenizer.ignore(safeLength);
+}
+async function safeReadBuffer(tokenizer, buffer, options, { maximumLength = buffer.length, reason = "read" } = {}) {
+	const safeLength = getSafeBound(options?.length ?? buffer.length, maximumLength, reason);
+	return tokenizer.readBuffer(buffer, {
+		...options,
+		length: safeLength
+	});
+}
+function checkBytes(buffer, headers, options) {
+	options = {
+		offset: 0,
+		...options
+	};
+	for (const [index, header] of headers.entries()) if (options.mask) {
+		if (header !== (options.mask[index] & buffer[index + options.offset])) return false;
+	} else if (header !== buffer[index + options.offset]) return false;
+	return true;
+}
+function hasUnknownFileSize(tokenizer) {
+	const fileSize = tokenizer.fileInfo.size;
+	return !Number.isFinite(fileSize) || fileSize === Number.MAX_SAFE_INTEGER;
+}
+function hasExceededUnknownSizeScanBudget(tokenizer, startOffset, maximumBytes) {
+	return hasUnknownFileSize(tokenizer) && tokenizer.position - startOffset > maximumBytes;
+}
+// node_modules/file-type/source/detectors/zip.js
+const maximumZipEntrySizeInBytes = 1048576;
+const maximumZipEntryCount = 1024;
+const maximumZipTextEntrySizeInBytes = maximumZipEntrySizeInBytes;
+const recoverableZipErrorMessages = /* @__PURE__ */ new Set([
+	"Unexpected signature",
+	"Encrypted ZIP",
+	"Expected Central-File-Header signature"
+]);
+const recoverableZipErrorMessagePrefixes = ["Unsupported ZIP compression method:", "Expected data-descriptor-signature at position "];
+const recoverableZipErrorCodes = /* @__PURE__ */ new Set([
+	"Z_BUF_ERROR",
+	"Z_DATA_ERROR",
+	"ERR_INVALID_STATE"
+]);
+function isRecoverableZipError(error) {
+	if (error instanceof EndOfStreamError) return true;
+	if (error instanceof ParserHardLimitError || error instanceof ZipLimitError) return true;
+	if (!(error instanceof Error)) return false;
+	if (error instanceof TypeError && error.message.startsWith("Failed to deflate ZIP entry:")) return true;
+	if (recoverableZipErrorMessages.has(error.message)) return true;
+	if (recoverableZipErrorCodes.has(error.code)) return true;
+	for (const prefix of recoverableZipErrorMessagePrefixes) if (error.message.startsWith(prefix)) return true;
+	return false;
+}
+function isZipScanLimitError(error) {
+	return error instanceof ZipLimitError && [
+		"maxTotalScanBytes",
+		"maxTotalDataDescriptorScanBytes",
+		"maxDataDescriptorScanBytes",
+		"maxSkippedEntrySize"
+	].includes(error.limit);
+}
+function canReadZipEntryForDetection(zipHeader, maximumSize = maximumZipEntrySizeInBytes) {
+	const sizes = [zipHeader.compressedSize, zipHeader.uncompressedSize];
+	for (const size of sizes) if (!Number.isFinite(size) || size < 0 || size > maximumSize) return false;
+	return true;
+}
+function createIWorkZipDetectionState() {
 	return {
-		bookId,
-		pages,
-		chapters
+		hasDocumentEntry: false,
+		hasMasterSlideEntry: false,
+		hasTablesEntry: false,
+		hasCalculationEngineEntry: false
 	};
 }
+function updateIWorkZipDetectionStateFromFilename(iWorkState, filename) {
+	if (filename === "Index/Document.iwa") iWorkState.hasDocumentEntry = true;
+	if (filename.startsWith("Index/MasterSlide")) iWorkState.hasMasterSlideEntry = true;
+	if (filename.startsWith("Index/Tables/")) iWorkState.hasTablesEntry = true;
+	if (filename === "Index/CalculationEngine.iwa") iWorkState.hasCalculationEngineEntry = true;
+}
+function getIWorkFileTypeFromZipEntries(iWorkState) {
+	if (!iWorkState.hasDocumentEntry) return;
+	if (iWorkState.hasMasterSlideEntry) return {
+		ext: "key",
+		mime: "application/vnd.apple.keynote"
+	};
+	if (iWorkState.hasTablesEntry) return {
+		ext: "numbers",
+		mime: "application/vnd.apple.numbers"
+	};
+	return {
+		ext: "pages",
+		mime: "application/vnd.apple.pages"
+	};
+}
+function getFileTypeFromMimeType(mimeType) {
+	mimeType = mimeType.toLowerCase();
+	switch (mimeType) {
+		case "application/epub+zip": return {
+			ext: "epub",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.text": return {
+			ext: "odt",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.text-template": return {
+			ext: "ott",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.spreadsheet": return {
+			ext: "ods",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.spreadsheet-template": return {
+			ext: "ots",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.presentation": return {
+			ext: "odp",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.presentation-template": return {
+			ext: "otp",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.graphics": return {
+			ext: "odg",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.graphics-template": return {
+			ext: "otg",
+			mime: mimeType
+		};
+		case "application/vnd.openxmlformats-officedocument.presentationml.slideshow": return {
+			ext: "ppsx",
+			mime: mimeType
+		};
+		case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": return {
+			ext: "xlsx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-excel.sheet.macroenabled": return {
+			ext: "xlsm",
+			mime: "application/vnd.ms-excel.sheet.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.spreadsheetml.template": return {
+			ext: "xltx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-excel.template.macroenabled": return {
+			ext: "xltm",
+			mime: "application/vnd.ms-excel.template.macroenabled.12"
+		};
+		case "application/vnd.ms-powerpoint.slideshow.macroenabled": return {
+			ext: "ppsm",
+			mime: "application/vnd.ms-powerpoint.slideshow.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": return {
+			ext: "docx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-word.document.macroenabled": return {
+			ext: "docm",
+			mime: "application/vnd.ms-word.document.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.wordprocessingml.template": return {
+			ext: "dotx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-word.template.macroenabledtemplate": return {
+			ext: "dotm",
+			mime: "application/vnd.ms-word.template.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.presentationml.template": return {
+			ext: "potx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-powerpoint.template.macroenabled": return {
+			ext: "potm",
+			mime: "application/vnd.ms-powerpoint.template.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.presentationml.presentation": return {
+			ext: "pptx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-powerpoint.presentation.macroenabled": return {
+			ext: "pptm",
+			mime: "application/vnd.ms-powerpoint.presentation.macroenabled.12"
+		};
+		case "application/vnd.ms-visio.drawing": return {
+			ext: "vsdx",
+			mime: "application/vnd.visio"
+		};
+		case "application/vnd.ms-package.3dmanufacturing-3dmodel+xml": return {
+			ext: "3mf",
+			mime: "model/3mf"
+		};
+	}
+}
+function createOpenXmlZipDetectionState() {
+	return {
+		hasContentTypesEntry: false,
+		hasParsedContentTypesEntry: false,
+		isParsingContentTypes: false,
+		hasUnparseableContentTypes: false,
+		hasWordDirectory: false,
+		hasPresentationDirectory: false,
+		hasSpreadsheetDirectory: false,
+		hasThreeDimensionalModelEntry: false
+	};
+}
+function updateOpenXmlZipDetectionStateFromFilename(openXmlState, filename) {
+	if (filename.startsWith("word/")) openXmlState.hasWordDirectory = true;
+	if (filename.startsWith("ppt/")) openXmlState.hasPresentationDirectory = true;
+	if (filename.startsWith("xl/")) openXmlState.hasSpreadsheetDirectory = true;
+	if (filename.startsWith("3D/") && filename.endsWith(".model")) openXmlState.hasThreeDimensionalModelEntry = true;
+}
+function getOpenXmlFileTypeFromDirectoryNames(openXmlState) {
+	if (openXmlState.hasWordDirectory) return {
+		ext: "docx",
+		mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	};
+	if (openXmlState.hasPresentationDirectory) return {
+		ext: "pptx",
+		mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+	};
+	if (openXmlState.hasSpreadsheetDirectory) return {
+		ext: "xlsx",
+		mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	};
+	if (openXmlState.hasThreeDimensionalModelEntry) return {
+		ext: "3mf",
+		mime: "model/3mf"
+	};
+}
+function getOpenXmlFileTypeFromZipEntries(openXmlState) {
+	if (!openXmlState.hasContentTypesEntry || openXmlState.hasUnparseableContentTypes || openXmlState.isParsingContentTypes || openXmlState.hasParsedContentTypesEntry) return;
+	return getOpenXmlFileTypeFromDirectoryNames(openXmlState);
+}
+function getOpenXmlMimeTypeFromContentTypesXml(xmlContent) {
+	const endPosition = xmlContent.indexOf(".main+xml\"");
+	if (endPosition === -1) {
+		const mimeType = "application/vnd.ms-package.3dmanufacturing-3dmodel+xml";
+		if (xmlContent.includes(`ContentType="${mimeType}"`)) return mimeType;
+		return;
+	}
+	const truncatedContent = xmlContent.slice(0, endPosition);
+	const firstQuotePosition = truncatedContent.lastIndexOf("\"");
+	return truncatedContent.slice(firstQuotePosition + 1);
+}
+async function detectZip(tokenizer) {
+	let fileType;
+	const openXmlState = createOpenXmlZipDetectionState();
+	const iWorkState = createIWorkZipDetectionState();
+	try {
+		await new ZipHandler(tokenizer, {
+			useCentralDirectory: false,
+			allowTruncatedDataDescriptor: true,
+			maxEntryCount: maximumZipEntryCount,
+			maxTotalScanBytes: hasUnknownFileSize(tokenizer) ? maximumUntrustedSkipSizeInBytes : 1e400,
+			maxTotalDataDescriptorScanBytes: hasUnknownFileSize(tokenizer) ? 1e400 : maximumZipEntrySizeInBytes,
+			maxSkippedEntrySize: hasUnknownFileSize(tokenizer) ? maximumZipEntrySizeInBytes : 1e400,
+			maxDataDescriptorScanBytes: maximumZipEntrySizeInBytes,
+			maxCompressedSize: maximumZipTextEntrySizeInBytes,
+			maxUncompressedSize: maximumZipTextEntrySizeInBytes
+		}).unzip((zipHeader) => {
+			updateOpenXmlZipDetectionStateFromFilename(openXmlState, zipHeader.filename);
+			updateIWorkZipDetectionStateFromFilename(iWorkState, zipHeader.filename);
+			if (iWorkState.hasDocumentEntry && (iWorkState.hasMasterSlideEntry || iWorkState.hasTablesEntry)) {
+				fileType = getIWorkFileTypeFromZipEntries(iWorkState);
+				return { stop: true };
+			}
+			const isOpenXmlContentTypesEntry = zipHeader.filename === "[Content_Types].xml";
+			const openXmlFileTypeFromEntries = getOpenXmlFileTypeFromZipEntries(openXmlState);
+			if (!isOpenXmlContentTypesEntry && openXmlFileTypeFromEntries) {
+				fileType = openXmlFileTypeFromEntries;
+				return { stop: true };
+			}
+			switch (zipHeader.filename) {
+				case "META-INF/mozilla.rsa":
+					fileType = {
+						ext: "xpi",
+						mime: "application/x-xpinstall"
+					};
+					return { stop: true };
+				case "META-INF/MANIFEST.MF":
+					fileType = {
+						ext: "jar",
+						mime: "application/java-archive"
+					};
+					return { stop: true };
+				case "mimetype":
+					if (!canReadZipEntryForDetection(zipHeader, maximumZipTextEntrySizeInBytes)) return {};
+					return {
+						async handler(fileData) {
+							fileType = getFileTypeFromMimeType(new TextDecoder("utf-8").decode(fileData).trim());
+						},
+						stop: true
+					};
+				case "[Content_Types].xml":
+					openXmlState.hasContentTypesEntry = true;
+					if (!canReadZipEntryForDetection(zipHeader, maximumZipTextEntrySizeInBytes)) {
+						openXmlState.hasUnparseableContentTypes = true;
+						return {};
+					}
+					openXmlState.isParsingContentTypes = true;
+					return {
+						async handler(fileData) {
+							const mimeType = getOpenXmlMimeTypeFromContentTypesXml(new TextDecoder("utf-8").decode(fileData));
+							if (mimeType) fileType = getFileTypeFromMimeType(mimeType);
+							openXmlState.hasParsedContentTypesEntry = true;
+							openXmlState.isParsingContentTypes = false;
+						},
+						stop: true
+					};
+				default:
+					if (/classes\d*\.dex/v.test(zipHeader.filename)) {
+						fileType = {
+							ext: "apk",
+							mime: "application/vnd.android.package-archive"
+						};
+						return { stop: true };
+					}
+					return {};
+			}
+		});
+	} catch (error) {
+		if (!isRecoverableZipError(error)) throw error;
+		if (openXmlState.isParsingContentTypes) {
+			openXmlState.isParsingContentTypes = false;
+			openXmlState.hasUnparseableContentTypes = true;
+		}
+		if (!fileType && (error instanceof EndOfStreamError || error instanceof ParserHardLimitError || isZipScanLimitError(error)) && !openXmlState.hasContentTypesEntry) fileType = getOpenXmlFileTypeFromDirectoryNames(openXmlState);
+	}
+	const iWorkFileType = hasUnknownFileSize(tokenizer) && iWorkState.hasDocumentEntry && !iWorkState.hasMasterSlideEntry && !iWorkState.hasTablesEntry && !iWorkState.hasCalculationEngineEntry ? void 0 : getIWorkFileTypeFromZipEntries(iWorkState);
+	return fileType ?? getOpenXmlFileTypeFromZipEntries(openXmlState) ?? iWorkFileType ?? {
+		ext: "zip",
+		mime: "application/zip"
+	};
+}
+// node_modules/file-type/source/detectors/ebml.js
+const maximumEbmlDocumentTypeSizeInBytes = 64;
+const maximumEbmlElementPayloadSizeInBytes = 1048576;
+const maximumEbmlElementCount = 256;
+async function detectEbml(tokenizer) {
+	async function readField(input) {
+		const msb = await input.peekNumber(UINT8);
+		let mask = 128;
+		let ic = 0;
+		while (mask !== 0 && (msb & mask) === 0) {
+			++ic;
+			mask >>= 1;
+		}
+		const id = new Uint8Array(ic + 1);
+		await safeReadBuffer(input, id, void 0, {
+			maximumLength: id.length,
+			reason: "EBML field"
+		});
+		return id;
+	}
+	async function readElement(input) {
+		const idField = await readField(input);
+		const lengthField = await readField(input);
+		lengthField[0] ^= 128 >> lengthField.length - 1;
+		const nrLength = Math.min(6, lengthField.length);
+		const idView = new DataView(idField.buffer);
+		const lengthView = new DataView(lengthField.buffer, lengthField.length - nrLength, nrLength);
+		return {
+			id: getUintBE(idView),
+			len: getUintBE(lengthView)
+		};
+	}
+	const isUnknownFileSize = hasUnknownFileSize(tokenizer);
+	async function readChildren(header) {
+		let ebmlElementCount = 0;
+		while (header.remaining > 0) {
+			ebmlElementCount++;
+			if (ebmlElementCount > maximumEbmlElementCount) return;
+			if (hasExceededUnknownSizeScanBudget(tokenizer, ebmlScanStart, 16777216)) return;
+			const previousPosition = tokenizer.position;
+			const element = await readElement(header);
+			if (element.id === 17026) {
+				if (element.len > maximumEbmlDocumentTypeSizeInBytes) return;
+				const documentTypeLength = getSafeBound(element.len, maximumEbmlDocumentTypeSizeInBytes, "EBML DocType");
+				return (await header.readToken(new StringType(documentTypeLength))).split("\0", 1)[0];
+			}
+			if (isUnknownFileSize && (!Number.isFinite(element.len) || element.len < 0 || element.len > maximumEbmlElementPayloadSizeInBytes)) return;
+			await safeIgnore(header, element.len, {
+				maximumLength: isUnknownFileSize ? maximumEbmlElementPayloadSizeInBytes : tokenizer.fileInfo.size,
+				reason: "EBML payload"
+			});
+			if (tokenizer.position <= previousPosition) return;
+		}
+	}
+	const rootElement = await readElement(tokenizer);
+	const ebmlScanStart = tokenizer.position;
+	const header = createTokenizerView(tokenizer, rootElement.len);
+	let documentType;
+	try {
+		documentType = await readChildren(header);
+	} catch (error) {
+		if (error instanceof TokenizerBoundaryError) return;
+		throw error;
+	} finally {
+		await header.close();
+	}
+	switch (documentType) {
+		case "webm": return {
+			ext: "webm",
+			mime: "video/webm"
+		};
+		case "matroska": return {
+			ext: "mkv",
+			mime: "video/matroska"
+		};
+	}
+}
+// node_modules/file-type/source/detectors/png.js
+const maximumPngChunkCount = 512;
+const maximumPngStreamScanBudgetInBytes = 16777216;
+const maximumPngChunkSizeInBytes = 1048576;
+function isPngAncillaryChunk(type) {
+	return (type.codePointAt(0) & 32) !== 0;
+}
+async function detectPng(tokenizer) {
+	const pngFileType = {
+		ext: "png",
+		mime: "image/png"
+	};
+	const apngFileType = {
+		ext: "apng",
+		mime: "image/apng"
+	};
+	await tokenizer.ignore(8);
+	async function readChunkHeader() {
+		return {
+			length: await tokenizer.readToken(INT32_BE),
+			type: await tokenizer.readToken(new StringType(4, "latin1"))
+		};
+	}
+	const isUnknownPngStream = hasUnknownFileSize(tokenizer);
+	const pngScanStart = tokenizer.position;
+	let pngChunkCount = 0;
+	let hasSeenImageHeader = false;
+	do {
+		pngChunkCount++;
+		if (pngChunkCount > maximumPngChunkCount) break;
+		if (hasExceededUnknownSizeScanBudget(tokenizer, pngScanStart, maximumPngStreamScanBudgetInBytes)) break;
+		const previousPosition = tokenizer.position;
+		const chunk = await readChunkHeader();
+		if (chunk.length < 0) return;
+		if (chunk.type === "IHDR") {
+			if (chunk.length !== 13) return;
+			hasSeenImageHeader = true;
+		}
+		switch (chunk.type) {
+			case "IDAT": return pngFileType;
+			case "acTL": return apngFileType;
+			default:
+				if (!hasSeenImageHeader && chunk.type !== "CgBI") return;
+				if (isUnknownPngStream && chunk.length > maximumPngChunkSizeInBytes) return hasSeenImageHeader && isPngAncillaryChunk(chunk.type) ? pngFileType : void 0;
+				try {
+					await safeIgnore(tokenizer, chunk.length + 4, {
+						maximumLength: isUnknownPngStream ? 1048580 : tokenizer.fileInfo.size,
+						reason: "PNG chunk payload"
+					});
+				} catch (error) {
+					if (!isUnknownPngStream && (error instanceof ParserHardLimitError || error instanceof EndOfStreamError)) return pngFileType;
+					throw error;
+				}
+		}
+		if (tokenizer.position <= previousPosition) break;
+	} while (tokenizer.position + 8 < tokenizer.fileInfo.size);
+	return pngFileType;
+}
+// node_modules/file-type/source/detectors/asf.js
+const maximumAsfHeaderObjectCount = 512;
+const maximumAsfHeaderPayloadSizeInBytes = 1048576;
+async function detectAsf(tokenizer) {
+	let isMalformedAsf = false;
+	try {
+		async function readHeader() {
+			const guid = /* @__PURE__ */ new Uint8Array(16);
+			await safeReadBuffer(tokenizer, guid, void 0, {
+				maximumLength: guid.length,
+				reason: "ASF header GUID"
+			});
+			return {
+				id: guid,
+				size: Number(await tokenizer.readToken(UINT64_LE))
+			};
+		}
+		await safeIgnore(tokenizer, 30, {
+			maximumLength: 30,
+			reason: "ASF header prelude"
+		});
+		const isUnknownFileSize = hasUnknownFileSize(tokenizer);
+		const asfHeaderScanStart = tokenizer.position;
+		let asfHeaderObjectCount = 0;
+		while (tokenizer.position + 24 < tokenizer.fileInfo.size) {
+			asfHeaderObjectCount++;
+			if (asfHeaderObjectCount > maximumAsfHeaderObjectCount) break;
+			if (hasExceededUnknownSizeScanBudget(tokenizer, asfHeaderScanStart, 16777216)) break;
+			const previousPosition = tokenizer.position;
+			const header = await readHeader();
+			let payload = header.size - 24;
+			if (!Number.isFinite(payload) || payload < 0) {
+				isMalformedAsf = true;
+				break;
+			}
+			if (checkBytes(header.id, [
+				145,
+				7,
+				220,
+				183,
+				183,
+				169,
+				207,
+				17,
+				142,
+				230,
+				0,
+				192,
+				12,
+				32,
+				83,
+				101
+			])) {
+				const typeId = /* @__PURE__ */ new Uint8Array(16);
+				payload -= await safeReadBuffer(tokenizer, typeId, void 0, {
+					maximumLength: typeId.length,
+					reason: "ASF stream type GUID"
+				});
+				if (checkBytes(typeId, [
+					64,
+					158,
+					105,
+					248,
+					77,
+					91,
+					207,
+					17,
+					168,
+					253,
+					0,
+					128,
+					95,
+					92,
+					68,
+					43
+				])) return {
+					ext: "asf",
+					mime: "audio/x-ms-asf"
+				};
+				if (checkBytes(typeId, [
+					192,
+					239,
+					25,
+					188,
+					77,
+					91,
+					207,
+					17,
+					168,
+					253,
+					0,
+					128,
+					95,
+					92,
+					68,
+					43
+				])) return {
+					ext: "asf",
+					mime: "video/x-ms-asf"
+				};
+				break;
+			}
+			if (isUnknownFileSize && payload > maximumAsfHeaderPayloadSizeInBytes) {
+				isMalformedAsf = true;
+				break;
+			}
+			await safeIgnore(tokenizer, payload, {
+				maximumLength: isUnknownFileSize ? maximumAsfHeaderPayloadSizeInBytes : tokenizer.fileInfo.size,
+				reason: "ASF header payload"
+			});
+			if (tokenizer.position <= previousPosition) {
+				isMalformedAsf = true;
+				break;
+			}
+		}
+	} catch (error) {
+		if (error instanceof EndOfStreamError || error instanceof ParserHardLimitError) {
+			if (hasUnknownFileSize(tokenizer)) isMalformedAsf = true;
+		} else throw error;
+	}
+	if (isMalformedAsf) return;
+	return {
+		ext: "asf",
+		mime: "application/vnd.ms-asf"
+	};
+}
+// node_modules/file-type/source/index.js
+/**
+Primary entry point, Node.js specific entry point is index.js
+*/
+const reasonableDetectionSizeInBytes = 4100;
+const maximumMpegOffsetTolerance = 4096;
+const maximumNestedGzipDetectionSizeInBytes = maximumUntrustedSkipSizeInBytes;
+const maximumNestedGzipProbeDepth = 1;
+const unknownSizeGzipProbeTimeoutInMilliseconds = 100;
+const maximumId3HeaderSizeInBytes = maximumUntrustedSkipSizeInBytes;
+const maximumTiffTagCount = 512;
+const maximumDetectionReentryCount = 256;
+const maximumTiffStreamIfdOffsetInBytes = 1048576;
+const maximumTiffIfdOffsetInBytes = maximumUntrustedSkipSizeInBytes;
+function normalizeSampleSize(sampleSize) {
+	if (!Number.isFinite(sampleSize)) return reasonableDetectionSizeInBytes;
+	return Math.max(1, Math.trunc(sampleSize));
+}
+function normalizeMpegOffsetTolerance(mpegOffsetTolerance) {
+	if (!Number.isFinite(mpegOffsetTolerance)) return 0;
+	return Math.max(0, Math.min(maximumMpegOffsetTolerance, Math.trunc(mpegOffsetTolerance)));
+}
+function getKnownFileSizeOrMaximum(fileSize) {
+	if (!Number.isFinite(fileSize)) return Number.MAX_SAFE_INTEGER;
+	return Math.max(0, fileSize);
+}
+function importAtRuntime(specifier) {
+	return import(
+		/* @vite-ignore */
+		/* webpackIgnore: true */
+		specifier
+);
+}
+function toDefaultStream(stream) {
+	return stream.pipeThrough(new TransformStream());
+}
+function readWithSignal(reader, signal) {
+	if (signal === void 0) return reader.read();
+	signal.throwIfAborted();
+	return Promise.race([reader.read(), new Promise((_resolve, reject) => {
+		signal.addEventListener("abort", () => {
+			reject(signal.reason);
+			reader.cancel(signal.reason).catch(() => {});
+		}, { once: true });
+	})]);
+}
+function createByteLimitedReadableStream(stream, maximumBytes) {
+	const reader = stream.getReader();
+	let emittedBytes = 0;
+	let isSourceDone = false;
+	let isSourceCanceled = false;
+	const cancelSource = async (reason) => {
+		if (isSourceDone || isSourceCanceled) return;
+		isSourceCanceled = true;
+		await reader.cancel(reason);
+	};
+	return new ReadableStream({
+		async pull(controller) {
+			if (emittedBytes >= maximumBytes) {
+				controller.close();
+				await cancelSource();
+				return;
+			}
+			const { done, value } = await reader.read();
+			if (done || !value) {
+				isSourceDone = true;
+				controller.close();
+				return;
+			}
+			const remainingBytes = maximumBytes - emittedBytes;
+			if (value.length > remainingBytes) {
+				controller.enqueue(value.subarray(0, remainingBytes));
+				emittedBytes += remainingBytes;
+				controller.close();
+				await cancelSource();
+				return;
+			}
+			controller.enqueue(value);
+			emittedBytes += value.length;
+		},
+		async cancel(reason) {
+			await cancelSource(reason);
+		}
+	});
+}
+async function fileTypeFromBuffer(input, options) {
+	return new FileTypeParser(options).fromBuffer(input);
+}
+var FileTypeParser = class FileTypeParser {
+	buffer;
+	tokenizer;
+	detectionReentryCount;
+	constructor(options) {
+		const normalizedMpegOffsetTolerance = normalizeMpegOffsetTolerance(options?.mpegOffsetTolerance);
+		const maxBufferSize = options?.maxBufferSize ?? 1e400;
+		if (maxBufferSize !== 1e400 && (!Number.isSafeInteger(maxBufferSize) || maxBufferSize <= 0)) throw new RangeError("maxBufferSize must be a positive safe integer or Infinity");
+		this.options = {
+			...options,
+			mpegOffsetTolerance: normalizedMpegOffsetTolerance
+		};
+		this.detectors = [
+			...this.options.customDetectors ?? [],
+			{
+				id: "core",
+				detect: (tokenizer) => this.detectConfident(tokenizer)
+			},
+			{
+				id: "core.imprecise",
+				detect: (tokenizer) => this.detectImprecise(tokenizer)
+			}
+		];
+		this.tokenizerOptions = {
+			abortSignal: this.options.signal,
+			maxBufferSize
+		};
+		this.gzipProbeDepth = 0;
+	}
+	getTokenizerOptions() {
+		return { ...this.tokenizerOptions };
+	}
+	createTokenizerFromWebStream(stream) {
+		return fromWebStream(toDefaultStream(stream), this.getTokenizerOptions());
+	}
+	async parseTokenizer(tokenizer, detectionReentryCount = 0) {
+		this.detectionReentryCount = detectionReentryCount;
+		const initialPosition = tokenizer.position;
+		for (const detector of this.detectors) {
+			let fileType;
+			try {
+				fileType = await detector.detect(tokenizer);
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				if (error instanceof ParserHardLimitError) return;
+				throw error;
+			}
+			if (fileType) return fileType;
+			if (initialPosition !== tokenizer.position) return;
+		}
+	}
+	async fromTokenizer(tokenizer) {
+		try {
+			return await this.parseTokenizer(tokenizer);
+		} finally {
+			await tokenizer.close();
+		}
+	}
+	async fromBuffer(input) {
+		if (!(input instanceof Uint8Array || input instanceof ArrayBuffer)) throw new TypeError(`Expected the \`input\` argument to be of type \`Uint8Array\` or \`ArrayBuffer\`, got \`${typeof input}\``);
+		const buffer = input instanceof Uint8Array ? input : new Uint8Array(input);
+		if (!(buffer?.length > 1)) return;
+		return this.fromTokenizer(fromBuffer(buffer, this.getTokenizerOptions()));
+	}
+	async fromBlob(blob) {
+		this.options.signal?.throwIfAborted();
+		const tokenizer = fromBlob(blob, this.getTokenizerOptions());
+		return this.fromTokenizer(tokenizer);
+	}
+	async fromStream(stream) {
+		this.options.signal?.throwIfAborted();
+		const tokenizer = this.createTokenizerFromWebStream(stream);
+		return this.fromTokenizer(tokenizer);
+	}
+	async fromFile(path) {
+		this.options.signal?.throwIfAborted();
+		const { fromFile, NotRegularFileError } = await importAtRuntime("strtok3");
+		let tokenizer;
+		try {
+			tokenizer = await fromFile(path, {
+				...this.getTokenizerOptions(),
+				regularFileOnly: true
+			});
+		} catch (error) {
+			if (error instanceof NotRegularFileError) return;
+			throw error;
+		}
+		return this.fromTokenizer(tokenizer);
+	}
+	async toDetectionStream(stream, options) {
+		this.options.signal?.throwIfAborted();
+		const sampleSize = normalizeSampleSize(options?.sampleSize ?? 4100);
+		let detectedFileType;
+		let hasStreamEnded = false;
+		const reader = stream.getReader();
+		const chunks = [];
+		let totalSize = 0;
+		try {
+			while (totalSize < sampleSize) {
+				const { value, done } = await readWithSignal(reader, this.options.signal);
+				if (done || !value) {
+					hasStreamEnded = true;
+					break;
+				}
+				chunks.push(value);
+				totalSize += value.length;
+			}
+			if (!hasStreamEnded && totalSize === sampleSize) {
+				const { value, done } = await readWithSignal(reader, this.options.signal);
+				if (done || !value) hasStreamEnded = true;
+				else {
+					chunks.push(value);
+					totalSize += value.length;
+				}
+			}
+		} finally {
+			reader.releaseLock();
+		}
+		if (totalSize > 0) {
+			const sample = chunks.length === 1 ? chunks[0] : concatUint8Arrays(chunks);
+			try {
+				detectedFileType = await this.fromBuffer(sample.subarray(0, sampleSize));
+			} catch (error) {
+				if (!(error instanceof EndOfStreamError)) throw error;
+				detectedFileType = void 0;
+			}
+			if (!hasStreamEnded && detectedFileType?.ext === "pages") detectedFileType = {
+				ext: "zip",
+				mime: "application/zip"
+			};
+		}
+		const transformStream = new TransformStream({
+			start(controller) {
+				for (const chunk of chunks) controller.enqueue(chunk);
+			},
+			transform(chunk, controller) {
+				controller.enqueue(chunk);
+			}
+		});
+		const newStream = stream.pipeThrough(transformStream);
+		newStream.fileType = detectedFileType;
+		return newStream;
+	}
+	async detectGzip(tokenizer) {
+		if (this.gzipProbeDepth >= maximumNestedGzipProbeDepth) return {
+			ext: "gz",
+			mime: "application/gzip"
+		};
+		const limitedInflatedStream = createByteLimitedReadableStream(new GzipHandler(tokenizer).inflate(), maximumNestedGzipDetectionSizeInBytes);
+		const hasUnknownSize = hasUnknownFileSize(tokenizer);
+		let timeout;
+		let probeSignal;
+		let probeParser;
+		let compressedFileType;
+		if (hasUnknownSize) {
+			const timeoutController = new AbortController();
+			timeout = setTimeout(() => {
+				timeoutController.abort(new DOMException(`Operation timed out after ${unknownSizeGzipProbeTimeoutInMilliseconds} ms`, "TimeoutError"));
+			}, unknownSizeGzipProbeTimeoutInMilliseconds);
+			probeSignal = this.options.signal === void 0 ? timeoutController.signal : AbortSignal.any([this.options.signal, timeoutController.signal]);
+			probeParser = new FileTypeParser({
+				...this.options,
+				signal: probeSignal
+			});
+			probeParser.gzipProbeDepth = this.gzipProbeDepth + 1;
+		} else this.gzipProbeDepth++;
+		try {
+			compressedFileType = await (probeParser ?? this).fromStream(limitedInflatedStream);
+		} catch (error) {
+			if (error?.name === "AbortError" && probeSignal?.reason?.name !== "TimeoutError") throw error;
+		} finally {
+			clearTimeout(timeout);
+			if (!hasUnknownSize) this.gzipProbeDepth--;
+		}
+		if (compressedFileType?.ext === "tar") return {
+			ext: "tar.gz",
+			mime: "application/gzip"
+		};
+		return {
+			ext: "gz",
+			mime: "application/gzip"
+		};
+	}
+	check(header, options) {
+		return checkBytes(this.buffer, header, options);
+	}
+	checkString(header, options) {
+		return this.check(stringToBytes(header, options?.encoding), options);
+	}
+	async detectConfident(tokenizer) {
+		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
+		if (tokenizer.fileInfo.size === void 0) tokenizer.fileInfo.size = Number.MAX_SAFE_INTEGER;
+		this.tokenizer = tokenizer;
+		if (hasUnknownFileSize(tokenizer)) {
+			await tokenizer.peekBuffer(this.buffer, {
+				length: 3,
+				mayBeLess: true
+			});
+			if (this.check([
+				31,
+				139,
+				8
+			])) return this.detectGzip(tokenizer);
+		}
+		await tokenizer.peekBuffer(this.buffer, {
+			length: 32,
+			mayBeLess: true
+		});
+		if (this.check([66, 77])) return {
+			ext: "bmp",
+			mime: "image/bmp"
+		};
+		if (this.check([11, 119])) return {
+			ext: "ac3",
+			mime: "audio/vnd.dolby.dd-raw"
+		};
+		if (this.check([120, 1])) return {
+			ext: "dmg",
+			mime: "application/x-apple-diskimage"
+		};
+		if (this.check([77, 90])) return {
+			ext: "exe",
+			mime: "application/x-msdownload"
+		};
+		if (this.check([37, 33])) {
+			await tokenizer.peekBuffer(this.buffer, {
+				length: 24,
+				mayBeLess: true
+			});
+			if (this.checkString("PS-Adobe-", { offset: 2 }) && this.checkString(" EPSF-", { offset: 14 })) return {
+				ext: "eps",
+				mime: "application/eps"
+			};
+			return {
+				ext: "ps",
+				mime: "application/postscript"
+			};
+		}
+		if (this.check([31, 160]) || this.check([31, 157])) return {
+			ext: "Z",
+			mime: "application/x-compress"
+		};
+		if (this.check([199, 113])) return {
+			ext: "cpio",
+			mime: "application/x-cpio"
+		};
+		if (this.check([96, 234])) return {
+			ext: "arj",
+			mime: "application/x-arj"
+		};
+		if (this.check([
+			239,
+			187,
+			191
+		])) {
+			if (this.detectionReentryCount >= maximumDetectionReentryCount) return;
+			this.detectionReentryCount++;
+			await this.tokenizer.ignore(3);
+			return this.detectConfident(tokenizer);
+		}
+		if (this.check([
+			71,
+			73,
+			70
+		])) return {
+			ext: "gif",
+			mime: "image/gif"
+		};
+		if (this.check([
+			73,
+			73,
+			188
+		])) return {
+			ext: "jxr",
+			mime: "image/vnd.ms-photo"
+		};
+		if (this.check([
+			31,
+			139,
+			8
+		])) return this.detectGzip(tokenizer);
+		if (this.check([
+			66,
+			90,
+			104
+		])) return {
+			ext: "bz2",
+			mime: "application/x-bzip2"
+		};
+		if (this.checkString("ID3")) {
+			await safeIgnore(tokenizer, 6, {
+				maximumLength: 6,
+				reason: "ID3 header prefix"
+			});
+			const id3HeaderLength = await tokenizer.readToken(uint32SyncSafeToken);
+			const isUnknownFileSize = hasUnknownFileSize(tokenizer);
+			if (!Number.isFinite(id3HeaderLength) || id3HeaderLength < 0 || isUnknownFileSize && (id3HeaderLength > maximumId3HeaderSizeInBytes || tokenizer.position + id3HeaderLength > maximumId3HeaderSizeInBytes)) return;
+			if (tokenizer.position + id3HeaderLength > tokenizer.fileInfo.size) {
+				if (isUnknownFileSize) return;
+				return {
+					ext: "mp3",
+					mime: "audio/mpeg"
+				};
+			}
+			try {
+				await safeIgnore(tokenizer, id3HeaderLength, {
+					maximumLength: isUnknownFileSize ? maximumId3HeaderSizeInBytes : tokenizer.fileInfo.size,
+					reason: "ID3 payload"
+				});
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				throw error;
+			}
+			if (this.detectionReentryCount >= maximumDetectionReentryCount) return;
+			this.detectionReentryCount++;
+			return this.parseTokenizer(tokenizer, this.detectionReentryCount);
+		}
+		if (this.checkString("MP+")) return {
+			ext: "mpc",
+			mime: "audio/x-musepack"
+		};
+		if ((this.buffer[0] === 67 || this.buffer[0] === 70) && this.check([87, 83], { offset: 1 })) return {
+			ext: "swf",
+			mime: "application/x-shockwave-flash"
+		};
+		if (this.check([
+			255,
+			216,
+			255
+		])) {
+			if (this.check([247], { offset: 3 })) return {
+				ext: "jls",
+				mime: "image/jls"
+			};
+			return {
+				ext: "jpg",
+				mime: "image/jpeg"
+			};
+		}
+		if (this.check([
+			79,
+			98,
+			106,
+			1
+		])) return {
+			ext: "avro",
+			mime: "application/avro"
+		};
+		if (this.checkString("FLIF")) return {
+			ext: "flif",
+			mime: "image/flif"
+		};
+		if (this.checkString("8BPS")) return {
+			ext: "psd",
+			mime: "image/vnd.adobe.photoshop"
+		};
+		if (this.checkString("MPCK")) return {
+			ext: "mpc",
+			mime: "audio/x-musepack"
+		};
+		if (this.checkString("FORM")) return {
+			ext: "aif",
+			mime: "audio/aiff"
+		};
+		if (this.checkString("caff") && this.check([0, 1], { offset: 4 }) && this.checkString("desc", { offset: 8 })) return {
+			ext: "caf",
+			mime: "audio/x-caf"
+		};
+		if (this.checkString("icns", { offset: 0 })) return {
+			ext: "icns",
+			mime: "image/icns"
+		};
+		if (this.check([
+			80,
+			75,
+			3,
+			4
+		])) return detectZip(tokenizer);
+		if (this.checkString("OggS")) {
+			await tokenizer.ignore(28);
+			const type = /* @__PURE__ */ new Uint8Array(8);
+			await tokenizer.readBuffer(type);
+			if (checkBytes(type, [
+				79,
+				112,
+				117,
+				115,
+				72,
+				101,
+				97,
+				100
+			])) return {
+				ext: "opus",
+				mime: "audio/ogg; codecs=opus"
+			};
+			if (checkBytes(type, [
+				128,
+				116,
+				104,
+				101,
+				111,
+				114,
+				97
+			])) return {
+				ext: "ogv",
+				mime: "video/ogg"
+			};
+			if (checkBytes(type, [
+				1,
+				118,
+				105,
+				100,
+				101,
+				111,
+				0
+			])) return {
+				ext: "ogm",
+				mime: "video/ogg"
+			};
+			if (checkBytes(type, [
+				127,
+				70,
+				76,
+				65,
+				67
+			])) return {
+				ext: "oga",
+				mime: "audio/ogg"
+			};
+			if (checkBytes(type, [
+				83,
+				112,
+				101,
+				101,
+				120,
+				32,
+				32
+			])) return {
+				ext: "spx",
+				mime: "audio/ogg"
+			};
+			if (checkBytes(type, [
+				1,
+				118,
+				111,
+				114,
+				98,
+				105,
+				115
+			])) return {
+				ext: "ogg",
+				mime: "audio/ogg"
+			};
+			return {
+				ext: "ogx",
+				mime: "application/ogg"
+			};
+		}
+		if (this.check([80, 75]) && [
+			3,
+			5,
+			7
+		].includes(this.buffer[2]) && [
+			4,
+			6,
+			8
+		].includes(this.buffer[3])) return {
+			ext: "zip",
+			mime: "application/zip"
+		};
+		if (this.checkString("MThd")) return {
+			ext: "mid",
+			mime: "audio/midi"
+		};
+		if (this.checkString("wOFF") && (this.check([
+			0,
+			1,
+			0,
+			0
+		], { offset: 4 }) || this.checkString("OTTO", { offset: 4 }))) return {
+			ext: "woff",
+			mime: "font/woff"
+		};
+		if (this.checkString("wOF2") && (this.check([
+			0,
+			1,
+			0,
+			0
+		], { offset: 4 }) || this.checkString("OTTO", { offset: 4 }))) return {
+			ext: "woff2",
+			mime: "font/woff2"
+		};
+		if (this.check([
+			212,
+			195,
+			178,
+			161
+		]) || this.check([
+			161,
+			178,
+			195,
+			212
+		])) return {
+			ext: "pcap",
+			mime: "application/vnd.tcpdump.pcap"
+		};
+		if (this.checkString("DSD ")) return {
+			ext: "dsf",
+			mime: "audio/x-dsf"
+		};
+		if (this.checkString("LZIP")) return {
+			ext: "lz",
+			mime: "application/lzip"
+		};
+		if (this.checkString("fLaC")) return {
+			ext: "flac",
+			mime: "audio/flac"
+		};
+		if (this.check([
+			66,
+			80,
+			71,
+			251
+		])) return {
+			ext: "bpg",
+			mime: "image/bpg"
+		};
+		if (this.checkString("wvpk")) return {
+			ext: "wv",
+			mime: "audio/wavpack"
+		};
+		if (this.checkString("%PDF")) return {
+			ext: "pdf",
+			mime: "application/pdf"
+		};
+		if (this.check([
+			0,
+			97,
+			115,
+			109
+		])) return {
+			ext: "wasm",
+			mime: "application/wasm"
+		};
+		if (this.check([73, 73])) {
+			const fileType = await this.readTiffHeader(false);
+			if (fileType) return fileType;
+		}
+		if (this.check([77, 77])) {
+			const fileType = await this.readTiffHeader(true);
+			if (fileType) return fileType;
+		}
+		if (this.checkString("MAC ")) return {
+			ext: "ape",
+			mime: "audio/ape"
+		};
+		if (this.check([
+			26,
+			69,
+			223,
+			163
+		])) return detectEbml(tokenizer);
+		if (this.checkString("SQLi")) return {
+			ext: "sqlite",
+			mime: "application/x-sqlite3"
+		};
+		if (this.check([
+			78,
+			69,
+			83,
+			26
+		])) return {
+			ext: "nes",
+			mime: "application/x-nintendo-nes-rom"
+		};
+		if (this.checkString("Cr24")) return {
+			ext: "crx",
+			mime: "application/x-google-chrome-extension"
+		};
+		if (this.checkString("MSCF") || this.checkString("ISc(")) return {
+			ext: "cab",
+			mime: "application/vnd.ms-cab-compressed"
+		};
+		if (this.check([
+			237,
+			171,
+			238,
+			219
+		])) return {
+			ext: "rpm",
+			mime: "application/x-rpm"
+		};
+		if (this.check([
+			197,
+			208,
+			211,
+			198
+		])) return {
+			ext: "eps",
+			mime: "application/eps"
+		};
+		if (this.check([
+			40,
+			181,
+			47,
+			253
+		])) return {
+			ext: "zst",
+			mime: "application/zstd"
+		};
+		if (this.check([
+			127,
+			69,
+			76,
+			70
+		])) return {
+			ext: "elf",
+			mime: "application/x-elf"
+		};
+		if (this.check([
+			33,
+			66,
+			68,
+			78
+		])) return {
+			ext: "pst",
+			mime: "application/vnd.ms-outlook"
+		};
+		if (this.checkString("PAR1") || this.checkString("PARE")) return {
+			ext: "parquet",
+			mime: "application/vnd.apache.parquet"
+		};
+		if (this.checkString("ttcf")) return {
+			ext: "ttc",
+			mime: "font/collection"
+		};
+		if (this.check([
+			254,
+			237,
+			250,
+			206
+		]) || this.check([
+			254,
+			237,
+			250,
+			207
+		]) || this.check([
+			206,
+			250,
+			237,
+			254
+		]) || this.check([
+			207,
+			250,
+			237,
+			254
+		])) return {
+			ext: "macho",
+			mime: "application/x-mach-binary"
+		};
+		if (this.check([
+			4,
+			34,
+			77,
+			24
+		])) return {
+			ext: "lz4",
+			mime: "application/x-lz4"
+		};
+		if (this.checkString("regf")) return {
+			ext: "dat",
+			mime: "application/x-ft-windows-registry-hive"
+		};
+		if (this.checkString("$FL2") || this.checkString("$FL3")) return {
+			ext: "sav",
+			mime: "application/x-spss-sav"
+		};
+		if (this.check([
+			79,
+			84,
+			84,
+			79,
+			0
+		])) return {
+			ext: "otf",
+			mime: "font/otf"
+		};
+		if (this.checkString("#!AMR")) return {
+			ext: "amr",
+			mime: "audio/amr"
+		};
+		if (this.checkString(String.raw`{\rtf`)) return {
+			ext: "rtf",
+			mime: "application/rtf"
+		};
+		if (this.check([
+			70,
+			76,
+			86,
+			1
+		])) return {
+			ext: "flv",
+			mime: "video/x-flv"
+		};
+		if (this.checkString("IMPM")) return {
+			ext: "it",
+			mime: "audio/x-it"
+		};
+		if (this.checkString("-lh0-", { offset: 2 }) || this.checkString("-lh1-", { offset: 2 }) || this.checkString("-lh2-", { offset: 2 }) || this.checkString("-lh3-", { offset: 2 }) || this.checkString("-lh4-", { offset: 2 }) || this.checkString("-lh5-", { offset: 2 }) || this.checkString("-lh6-", { offset: 2 }) || this.checkString("-lh7-", { offset: 2 }) || this.checkString("-lzs-", { offset: 2 }) || this.checkString("-lz4-", { offset: 2 }) || this.checkString("-lz5-", { offset: 2 }) || this.checkString("-lhd-", { offset: 2 })) return {
+			ext: "lzh",
+			mime: "application/x-lzh-compressed"
+		};
+		if (this.check([
+			0,
+			0,
+			1,
+			186
+		])) {
+			if (this.check([33], {
+				offset: 4,
+				mask: [241]
+			})) return {
+				ext: "mpg",
+				mime: "video/MP1S"
+			};
+			if (this.check([68], {
+				offset: 4,
+				mask: [196]
+			})) return {
+				ext: "mpg",
+				mime: "video/MP2P"
+			};
+		}
+		if (this.checkString("ITSF")) return {
+			ext: "chm",
+			mime: "application/vnd.ms-htmlhelp"
+		};
+		if (this.check([
+			202,
+			254,
+			186,
+			190
+		])) {
+			const machOArchitectureCount = UINT32_BE.get(this.buffer, 4);
+			if (machOArchitectureCount > 0 && machOArchitectureCount <= 30) return {
+				ext: "macho",
+				mime: "application/x-mach-binary"
+			};
+			if (UINT16_BE.get(this.buffer, 6) > 30) return {
+				ext: "class",
+				mime: "application/java-vm"
+			};
+		}
+		if (this.checkString(".RMF")) return {
+			ext: "rm",
+			mime: "application/vnd.rn-realmedia"
+		};
+		if (this.checkString("DRACO")) return {
+			ext: "drc",
+			mime: "application/x-ft-draco"
+		};
+		if (this.check([
+			253,
+			55,
+			122,
+			88,
+			90,
+			0
+		])) return {
+			ext: "xz",
+			mime: "application/x-xz"
+		};
+		if (this.checkString("<?xml ")) return {
+			ext: "xml",
+			mime: "application/xml"
+		};
+		if (this.check([
+			55,
+			122,
+			188,
+			175,
+			39,
+			28
+		])) return {
+			ext: "7z",
+			mime: "application/x-7z-compressed"
+		};
+		if (this.check([
+			82,
+			97,
+			114,
+			33,
+			26,
+			7
+		]) && (this.buffer[6] === 0 || this.buffer[6] === 1)) return {
+			ext: "rar",
+			mime: "application/x-rar-compressed"
+		};
+		if (this.checkString("solid ")) return {
+			ext: "stl",
+			mime: "model/stl"
+		};
+		if (this.checkString("AC")) {
+			const version = new StringType(4, "latin1").get(this.buffer, 2);
+			if (/^\d+$/v.test(version) && version >= 1e3 && version <= 1050) return {
+				ext: "dwg",
+				mime: "image/vnd.dwg"
+			};
+		}
+		if (this.checkString("070707")) return {
+			ext: "cpio",
+			mime: "application/x-cpio"
+		};
+		if (this.checkString("BLENDER")) return {
+			ext: "blend",
+			mime: "application/x-blender"
+		};
+		if (this.checkString("!<arch>")) {
+			await tokenizer.ignore(8);
+			if (await tokenizer.readToken(new StringType(13, "ascii")) === "debian-binary") return {
+				ext: "deb",
+				mime: "application/x-deb"
+			};
+			return {
+				ext: "ar",
+				mime: "application/x-unix-archive"
+			};
+		}
+		if (this.checkString("WEBVTT") && [
+			"\n",
+			"\r",
+			"	",
+			" ",
+			"\0"
+		].some((char7) => this.checkString(char7, { offset: 6 }))) return {
+			ext: "vtt",
+			mime: "text/vtt"
+		};
+		if (this.check([
+			137,
+			80,
+			78,
+			71,
+			13,
+			10,
+			26,
+			10
+		])) return detectPng(tokenizer);
+		if (this.check([
+			65,
+			82,
+			82,
+			79,
+			87,
+			49,
+			0,
+			0
+		])) return {
+			ext: "arrow",
+			mime: "application/vnd.apache.arrow.file"
+		};
+		if (this.check([
+			103,
+			108,
+			84,
+			70,
+			2,
+			0,
+			0,
+			0
+		])) return {
+			ext: "glb",
+			mime: "model/gltf-binary"
+		};
+		if (this.check([
+			102,
+			114,
+			101,
+			101
+		], { offset: 4 }) || this.check([
+			109,
+			100,
+			97,
+			116
+		], { offset: 4 }) || this.check([
+			109,
+			111,
+			111,
+			118
+		], { offset: 4 }) || this.check([
+			119,
+			105,
+			100,
+			101
+		], { offset: 4 })) return {
+			ext: "mov",
+			mime: "video/quicktime"
+		};
+		if (this.check([
+			73,
+			73,
+			82,
+			79,
+			8,
+			0,
+			0,
+			0,
+			24
+		])) return {
+			ext: "orf",
+			mime: "image/x-olympus-orf"
+		};
+		if (this.checkString("gimp xcf ")) return {
+			ext: "xcf",
+			mime: "image/x-xcf"
+		};
+		if (this.checkString("ftyp", { offset: 4 }) && (this.buffer[8] & 96) !== 0) {
+			const brandMajor = new StringType(4, "latin1").get(this.buffer, 8).replace("\0", " ").trim();
+			switch (brandMajor) {
+				case "avif":
+				case "avis": return {
+					ext: "avif",
+					mime: "image/avif"
+				};
+				case "mif1": return {
+					ext: "heic",
+					mime: "image/heif"
+				};
+				case "msf1": return {
+					ext: "heic",
+					mime: "image/heif-sequence"
+				};
+				case "heic":
+				case "heix": return {
+					ext: "heic",
+					mime: "image/heic"
+				};
+				case "hevc":
+				case "hevx": return {
+					ext: "heic",
+					mime: "image/heic-sequence"
+				};
+				case "qt": return {
+					ext: "mov",
+					mime: "video/quicktime"
+				};
+				case "M4V":
+				case "M4VH":
+				case "M4VP": return {
+					ext: "m4v",
+					mime: "video/x-m4v"
+				};
+				case "M4P": return {
+					ext: "m4p",
+					mime: "video/mp4"
+				};
+				case "M4B": return {
+					ext: "m4b",
+					mime: "audio/mp4"
+				};
+				case "M4A": return {
+					ext: "m4a",
+					mime: "audio/x-m4a"
+				};
+				case "F4V": return {
+					ext: "f4v",
+					mime: "video/mp4"
+				};
+				case "F4P": return {
+					ext: "f4p",
+					mime: "video/mp4"
+				};
+				case "F4A": return {
+					ext: "f4a",
+					mime: "audio/mp4"
+				};
+				case "F4B": return {
+					ext: "f4b",
+					mime: "audio/mp4"
+				};
+				case "crx": return {
+					ext: "cr3",
+					mime: "image/x-canon-cr3"
+				};
+				default:
+					if (brandMajor.startsWith("3g")) {
+						if (brandMajor.startsWith("3g2")) return {
+							ext: "3g2",
+							mime: "video/3gpp2"
+						};
+						return {
+							ext: "3gp",
+							mime: "video/3gpp"
+						};
+					}
+					return {
+						ext: "mp4",
+						mime: "video/mp4"
+					};
+			}
+		}
+		if (this.checkString("REGEDIT4\r\n")) return {
+			ext: "reg",
+			mime: "application/x-ms-regedit"
+		};
+		if (this.check([
+			82,
+			73,
+			70,
+			70
+		])) {
+			if (this.checkString("WEBP", { offset: 8 })) return {
+				ext: "webp",
+				mime: "image/webp"
+			};
+			if (this.check([
+				65,
+				86,
+				73
+			], { offset: 8 })) return {
+				ext: "avi",
+				mime: "video/vnd.avi"
+			};
+			if (this.check([
+				87,
+				65,
+				86,
+				69
+			], { offset: 8 })) return {
+				ext: "wav",
+				mime: "audio/wav"
+			};
+			if (this.check([
+				81,
+				76,
+				67,
+				77
+			], { offset: 8 })) return {
+				ext: "qcp",
+				mime: "audio/qcelp"
+			};
+		}
+		if (this.check([
+			73,
+			73,
+			85,
+			0,
+			24,
+			0,
+			0,
+			0,
+			136,
+			231,
+			116,
+			216
+		])) return {
+			ext: "rw2",
+			mime: "image/x-panasonic-rw2"
+		};
+		if (this.check([
+			48,
+			38,
+			178,
+			117,
+			142,
+			102,
+			207,
+			17,
+			166,
+			217
+		])) return detectAsf(tokenizer);
+		if (this.check([
+			171,
+			75,
+			84,
+			88,
+			32,
+			49,
+			49,
+			187,
+			13,
+			10,
+			26,
+			10
+		])) return {
+			ext: "ktx",
+			mime: "image/ktx"
+		};
+		if ((this.check([
+			126,
+			16,
+			4
+		]) || this.check([
+			126,
+			24,
+			4
+		])) && this.check([
+			48,
+			77,
+			73,
+			69
+		], { offset: 4 })) return {
+			ext: "mie",
+			mime: "application/x-mie"
+		};
+		if (this.check([
+			39,
+			10,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		], { offset: 2 })) return {
+			ext: "shp",
+			mime: "application/x-esri-shape"
+		};
+		if (this.check([
+			255,
+			79,
+			255,
+			81
+		])) return {
+			ext: "j2c",
+			mime: "image/j2c"
+		};
+		if (this.check([
+			0,
+			0,
+			0,
+			12,
+			106,
+			80,
+			32,
+			32,
+			13,
+			10,
+			135,
+			10
+		])) {
+			await tokenizer.ignore(20);
+			switch (await tokenizer.readToken(new StringType(4, "ascii"))) {
+				case "jp2 ": return {
+					ext: "jp2",
+					mime: "image/jp2"
+				};
+				case "jpx ": return {
+					ext: "jpx",
+					mime: "image/jpx"
+				};
+				case "jpm ": return {
+					ext: "jpm",
+					mime: "image/jpm"
+				};
+				case "mjp2": return {
+					ext: "mj2",
+					mime: "image/mj2"
+				};
+				default: return;
+			}
+		}
+		if (this.check([255, 10]) || this.check([
+			0,
+			0,
+			0,
+			12,
+			74,
+			88,
+			76,
+			32,
+			13,
+			10,
+			135,
+			10
+		])) return {
+			ext: "jxl",
+			mime: "image/jxl"
+		};
+		if (this.check([254, 255])) {
+			if (this.checkString("<?xml ", {
+				offset: 2,
+				encoding: "utf-16be"
+			})) return {
+				ext: "xml",
+				mime: "application/xml"
+			};
+			return;
+		}
+		if (this.check([
+			208,
+			207,
+			17,
+			224,
+			161,
+			177,
+			26,
+			225
+		])) return {
+			ext: "cfb",
+			mime: "application/x-cfb"
+		};
+		if (this.checkString("FRM8") && this.checkString("DSD ", { offset: 12 })) return {
+			ext: "dff",
+			mime: "audio/x-dff"
+		};
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(256, tokenizer.fileInfo.size),
+			mayBeLess: true
+		});
+		if (this.check([
+			97,
+			99,
+			115,
+			112
+		], { offset: 36 })) return {
+			ext: "icc",
+			mime: "application/vnd.iccprofile"
+		};
+		if (this.checkString("**ACE", { offset: 7 }) && this.checkString("**", { offset: 12 })) return {
+			ext: "ace",
+			mime: "application/x-ace-compressed"
+		};
+		if (this.checkString("BEGIN:")) {
+			if (this.checkString("VCARD", { offset: 6 })) return {
+				ext: "vcf",
+				mime: "text/vcard"
+			};
+			if (this.checkString("VCALENDAR", { offset: 6 })) return {
+				ext: "ics",
+				mime: "text/calendar"
+			};
+		}
+		if (this.checkString("FUJIFILMCCD-RAW")) return {
+			ext: "raf",
+			mime: "image/x-fujifilm-raf"
+		};
+		if (this.checkString("Extended Module:")) return {
+			ext: "xm",
+			mime: "audio/x-xm"
+		};
+		if (this.checkString("Creative Voice File")) return {
+			ext: "voc",
+			mime: "audio/x-voc"
+		};
+		if (this.check([
+			4,
+			0,
+			0,
+			0
+		]) && this.buffer.length >= 16) {
+			const jsonSize = new DataView(this.buffer.buffer).getUint32(12, true);
+			if (jsonSize > 12 && this.buffer.length >= jsonSize + 16) try {
+				const header = new TextDecoder().decode(this.buffer.subarray(16, jsonSize + 16));
+				if (JSON.parse(header).files) return {
+					ext: "asar",
+					mime: "application/x-asar"
+				};
+			} catch {}
+		}
+		if (this.check([
+			6,
+			14,
+			43,
+			52,
+			2,
+			5,
+			1,
+			1,
+			13,
+			1,
+			2,
+			1,
+			1,
+			2
+		])) return {
+			ext: "mxf",
+			mime: "application/mxf"
+		};
+		if (this.checkString("SCRM", { offset: 44 })) return {
+			ext: "s3m",
+			mime: "audio/x-s3m"
+		};
+		if (this.check([71]) && this.check([71], { offset: 188 })) return {
+			ext: "mts",
+			mime: "video/mp2t"
+		};
+		if (this.check([71], { offset: 4 }) && this.check([71], { offset: 196 })) return {
+			ext: "mts",
+			mime: "video/mp2t"
+		};
+		if (this.check([
+			66,
+			79,
+			79,
+			75,
+			77,
+			79,
+			66,
+			73
+		], { offset: 60 })) return {
+			ext: "mobi",
+			mime: "application/x-mobipocket-ebook"
+		};
+		if (this.check([
+			68,
+			73,
+			67,
+			77
+		], { offset: 128 })) return {
+			ext: "dcm",
+			mime: "application/dicom"
+		};
+		if (this.check([
+			76,
+			0,
+			0,
+			0,
+			1,
+			20,
+			2,
+			0,
+			0,
+			0,
+			0,
+			0,
+			192,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			70
+		])) return {
+			ext: "lnk",
+			mime: "application/x-ms-shortcut"
+		};
+		if (this.check([
+			98,
+			111,
+			111,
+			107,
+			0,
+			0,
+			0,
+			0,
+			109,
+			97,
+			114,
+			107,
+			0,
+			0,
+			0,
+			0
+		])) return {
+			ext: "alias",
+			mime: "application/x-ft-apple.alias"
+		};
+		if (this.checkString("Kaydara FBX Binary  \0")) return {
+			ext: "fbx",
+			mime: "application/x-ft-fbx"
+		};
+		if (this.check([76, 80], { offset: 34 }) && (this.check([
+			0,
+			0,
+			1
+		], { offset: 8 }) || this.check([
+			1,
+			0,
+			2
+		], { offset: 8 }) || this.check([
+			2,
+			0,
+			2
+		], { offset: 8 }))) return {
+			ext: "eot",
+			mime: "application/vnd.ms-fontobject"
+		};
+		if (this.check([
+			6,
+			6,
+			237,
+			245,
+			216,
+			29,
+			70,
+			229,
+			189,
+			49,
+			239,
+			231,
+			254,
+			116,
+			183,
+			29
+		])) return {
+			ext: "indd",
+			mime: "application/x-indesign"
+		};
+		if (this.check([
+			255,
+			255,
+			0,
+			0,
+			7,
+			0,
+			0,
+			0,
+			4,
+			0,
+			0,
+			0,
+			1,
+			0,
+			1,
+			0
+		]) || this.check([
+			0,
+			0,
+			255,
+			255,
+			0,
+			0,
+			0,
+			7,
+			0,
+			0,
+			0,
+			4,
+			0,
+			1,
+			0,
+			1
+		])) return {
+			ext: "jmp",
+			mime: "application/x-jmp-data"
+		};
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(512, tokenizer.fileInfo.size),
+			mayBeLess: true
+		});
+		if (this.checkString("ustar", { offset: 257 }) && (this.checkString("\0", { offset: 262 }) || this.checkString(" ", { offset: 262 })) || this.check([
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		], { offset: 257 }) && tarHeaderChecksumMatches(this.buffer)) return {
+			ext: "tar",
+			mime: "application/x-tar"
+		};
+		if (this.check([255, 254])) {
+			const encoding = "utf-16le";
+			if (this.checkString("<?xml ", {
+				offset: 2,
+				encoding
+			})) return {
+				ext: "xml",
+				mime: "application/xml"
+			};
+			if (this.check([255, 14], { offset: 2 }) && this.checkString("SketchUp Model", {
+				offset: 4,
+				encoding
+			})) return {
+				ext: "skp",
+				mime: "application/vnd.sketchup.skp"
+			};
+			if (this.checkString("Windows Registry Editor Version 5.00\r\n", {
+				offset: 2,
+				encoding
+			})) return {
+				ext: "reg",
+				mime: "application/x-ms-regedit"
+			};
+			return;
+		}
+		if (this.checkString("-----BEGIN PGP MESSAGE-----")) return {
+			ext: "pgp",
+			mime: "application/pgp-encrypted"
+		};
+		const isoStandardIdentifierOffset = 32769;
+		const isoStandardIdentifierLength = 5;
+		if (tokenizer.supportsRandomAccess() && tokenizer.fileInfo.size >= 32774) {
+			const isoStandardIdentifier = new Uint8Array(isoStandardIdentifierLength);
+			await tokenizer.peekBuffer(isoStandardIdentifier, {
+				position: isoStandardIdentifierOffset,
+				length: isoStandardIdentifierLength,
+				mayBeLess: true
+			});
+			if (checkBytes(isoStandardIdentifier, stringToBytes("CD001"))) return {
+				ext: "iso",
+				mime: "application/x-iso9660-image"
+			};
+		}
+	}
+	async detectImprecise(tokenizer) {
+		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
+		const fileSize = getKnownFileSizeOrMaximum(tokenizer.fileInfo.size);
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(8, fileSize),
+			mayBeLess: true
+		});
+		if (this.check([
+			0,
+			0,
+			1,
+			186
+		]) || this.check([
+			0,
+			0,
+			1,
+			179
+		])) return {
+			ext: "mpg",
+			mime: "video/mpeg"
+		};
+		if (this.check([
+			0,
+			1,
+			0,
+			0,
+			0
+		])) return {
+			ext: "ttf",
+			mime: "font/ttf"
+		};
+		if (this.check([
+			0,
+			0,
+			1,
+			0
+		])) return {
+			ext: "ico",
+			mime: "image/x-icon"
+		};
+		if (this.check([
+			0,
+			0,
+			2,
+			0
+		])) return {
+			ext: "cur",
+			mime: "image/x-icon"
+		};
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(4 + this.options.mpegOffsetTolerance, fileSize),
+			mayBeLess: true
+		});
+		if (this.buffer.length >= 4 + this.options.mpegOffsetTolerance) for (let depth = 0; depth <= this.options.mpegOffsetTolerance; ++depth) {
+			const type = this.scanMpeg(depth);
+			if (type) return type;
+		}
+	}
+	async readTiffTag(isBigEndian) {
+		const tagId = await this.tokenizer.readToken(isBigEndian ? UINT16_BE : UINT16_LE);
+		await this.tokenizer.ignore(10);
+		switch (tagId) {
+			case 50341: return {
+				ext: "arw",
+				mime: "image/x-sony-arw"
+			};
+			case 50706: return {
+				ext: "dng",
+				mime: "image/x-adobe-dng"
+			};
+		}
+	}
+	async readTiffIFD(isBigEndian) {
+		const numberOfTags = await this.tokenizer.readToken(isBigEndian ? UINT16_BE : UINT16_LE);
+		if (numberOfTags > maximumTiffTagCount) return;
+		if (hasUnknownFileSize(this.tokenizer) && 2 + numberOfTags * 12 > maximumTiffIfdOffsetInBytes) return;
+		for (let n = 0; n < numberOfTags; ++n) {
+			const fileType = await this.readTiffTag(isBigEndian);
+			if (fileType) return fileType;
+		}
+	}
+	async readTiffHeader(isBigEndian) {
+		const tiffFileType = {
+			ext: "tif",
+			mime: "image/tiff"
+		};
+		const version = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 2);
+		const ifdOffset = (isBigEndian ? UINT32_BE : UINT32_LE).get(this.buffer, 4);
+		if (version === 42) {
+			if (ifdOffset >= 6) {
+				if (this.checkString("CR", { offset: 8 })) return {
+					ext: "cr2",
+					mime: "image/x-canon-cr2"
+				};
+				if (ifdOffset >= 8) {
+					const someId1 = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 8);
+					const someId2 = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 10);
+					if (someId1 === 28 && someId2 === 254 || someId1 === 31 && someId2 === 11) return {
+						ext: "nef",
+						mime: "image/x-nikon-nef"
+					};
+				}
+			}
+			if (hasUnknownFileSize(this.tokenizer) && ifdOffset > maximumTiffStreamIfdOffsetInBytes) return tiffFileType;
+			const maximumTiffOffset = hasUnknownFileSize(this.tokenizer) ? maximumTiffIfdOffsetInBytes : this.tokenizer.fileInfo.size;
+			try {
+				await safeIgnore(this.tokenizer, ifdOffset, {
+					maximumLength: maximumTiffOffset,
+					reason: "TIFF IFD offset"
+				});
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				throw error;
+			}
+			let fileType;
+			try {
+				fileType = await this.readTiffIFD(isBigEndian);
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				throw error;
+			}
+			return fileType ?? tiffFileType;
+		}
+		if (version === 43) return tiffFileType;
+	}
+	/**
+	Scan check MPEG 1 or 2 Layer 3 header, or 'layer 0' for ADTS (MPEG sync-word 0xFFE).
+	
+	@param {number} offset - Offset to scan for sync-preamble.
+	@returns {{ext: string, mime: string} | undefined} The detected file type, if any.
+	*/
+	scanMpeg(offset) {
+		if (this.check([255, 224], {
+			offset,
+			mask: [255, 224]
+		})) {
+			if (this.check([16], {
+				offset: offset + 1,
+				mask: [22]
+			})) return {
+				ext: "aac",
+				mime: "audio/aac"
+			};
+			if (this.check([255, 254], { offset })) return;
+			if (this.check([8], {
+				offset: offset + 1,
+				mask: [24]
+			})) return;
+			if (this.check([240], {
+				offset: offset + 2,
+				mask: [240]
+			})) return;
+			if (this.check([12], {
+				offset: offset + 2,
+				mask: [12]
+			})) return;
+			if (this.check([2], {
+				offset: offset + 1,
+				mask: [6]
+			})) return {
+				ext: "mp3",
+				mime: "audio/mpeg"
+			};
+			if (this.check([4], {
+				offset: offset + 1,
+				mask: [6]
+			})) return {
+				ext: "mp2",
+				mime: "audio/mpeg"
+			};
+			if (this.check([6], {
+				offset: offset + 1,
+				mask: [6]
+			})) return {
+				ext: "mp1",
+				mime: "audio/mpeg"
+			};
+		}
+	}
+};
+new Set(extensions);
+new Set(mimeTypes);
 // node_modules/mdast-util-to-string/lib/index.js
 /**
 * @typedef {import('mdast').Nodes} Nodes
@@ -34394,7 +39686,7 @@ const characterEntities = {
 	zwnj: "‌"
 };
 // node_modules/decode-named-character-reference/index.js
-const own$2 = {}.hasOwnProperty;
+const own$5 = {}.hasOwnProperty;
 /**
 * Decode a single character reference (without the `&` or `;`).
 * You probably only need this when you’re building parsers yourself that follow
@@ -34407,7 +39699,7 @@ const own$2 = {}.hasOwnProperty;
 *   Decoded reference.
 */
 function decodeNamedCharacterReference(value) {
-	return own$2.call(characterEntities, value) ? characterEntities[value] : false;
+	return own$5.call(characterEntities, value) ? characterEntities[value] : false;
 }
 // node_modules/micromark-util-chunked/index.js
 /**
@@ -35154,7 +40446,7 @@ function addImplementation(editMap, at, remove, add, before) {
 *   Construct and its state.
 */
 /** @type {InitialConstruct} */
-const document$1 = { tokenize: initializeDocument };
+const document$2 = { tokenize: initializeDocument };
 /** @type {Construct} */
 const containerConstruct = { tokenize: tokenizeContainer };
 /**
@@ -35420,7 +40712,7 @@ function resolveAll(constructs, events, context) {
 * } from 'micromark-util-types'
 */
 /** @type {Construct} */
-const attention = {
+const attention$2 = {
 	name: "attention",
 	resolveAll: resolveAllAttention,
 	tokenize: tokenizeAttention
@@ -37966,7 +43258,7 @@ function factoryWhitespace(effects, ok) {
 * } from 'micromark-util-types'
 */
 /** @type {Construct} */
-const definition = {
+const definition$1 = {
 	name: "definition",
 	tokenize: tokenizeDefinition
 };
@@ -40501,7 +45793,7 @@ function tokenizeLineEnding(effects, ok) {
 * } from 'micromark-util-types'
 */
 /** @type {Construct} */
-const thematicBreak = {
+const thematicBreak$1 = {
 	name: "thematicBreak",
 	tokenize: tokenizeThematicBreak
 };
@@ -40596,7 +45888,7 @@ function tokenizeThematicBreak(effects, ok, nok) {
 * } from 'micromark-util-types'
 */
 /** @type {Construct} */
-const list = {
+const list$2 = {
 	continuation: { tokenize: tokenizeListContinuation },
 	exit: tokenizeListEnd,
 	name: "list",
@@ -40633,7 +45925,7 @@ function tokenizeListStart(effects, ok, nok) {
 			}
 			if (kind === "listUnordered") {
 				effects.enter("listItemPrefix");
-				return code === 42 || code === 45 ? effects.check(thematicBreak, nok, atMarker)(code) : atMarker(code);
+				return code === 42 || code === 45 ? effects.check(thematicBreak$1, nok, atMarker)(code) : atMarker(code);
 			}
 			if (!self.interrupt || code === 49) {
 				effects.enter("listItemPrefix");
@@ -40716,7 +46008,7 @@ function tokenizeListContinuation(effects, ok, nok) {
 	function notInCurrentItem(code) {
 		self.containerState._closeFlow = true;
 		self.interrupt = void 0;
-		return factorySpace(effects, effects.attempt(list, ok, nok), "linePrefix", self.parser.constructs.disable.null.includes("codeIndented") ? void 0 : 4)(code);
+		return factorySpace(effects, effects.attempt(list$2, ok, nok), "linePrefix", self.parser.constructs.disable.null.includes("codeIndented") ? void 0 : 4)(code);
 	}
 }
 /**
@@ -40967,7 +46259,7 @@ function initializeFlow(effects) {
 */
 const resolver = { resolveAll: createResolver() };
 const string$1 = initializeFactory("string");
-const text$1 = initializeFactory("text");
+const text$2 = initializeFactory("text");
 /**
 * @param {'string' | 'text'} field
 *   Field.
@@ -41137,32 +46429,32 @@ var constructs_exports = /* @__PURE__ */ __exportAll({
 	attentionMarkers: () => attentionMarkers,
 	contentInitial: () => contentInitial,
 	disable: () => disable,
-	document: () => document,
+	document: () => document$1,
 	flow: () => flow,
 	flowInitial: () => flowInitial,
 	insideSpan: () => insideSpan,
 	string: () => string,
-	text: () => text
+	text: () => text$1
 });
 /** @satisfies {Extension['document']} */
-const document = {
-	[42]: list,
-	[43]: list,
-	[45]: list,
-	[48]: list,
-	[49]: list,
-	[50]: list,
-	[51]: list,
-	[52]: list,
-	[53]: list,
-	[54]: list,
-	[55]: list,
-	[56]: list,
-	[57]: list,
+const document$1 = {
+	[42]: list$2,
+	[43]: list$2,
+	[45]: list$2,
+	[48]: list$2,
+	[49]: list$2,
+	[50]: list$2,
+	[51]: list$2,
+	[52]: list$2,
+	[53]: list$2,
+	[54]: list$2,
+	[55]: list$2,
+	[56]: list$2,
+	[57]: list$2,
 	[62]: blockQuote
 };
 /** @satisfies {Extension['contentInitial']} */
-const contentInitial = { [91]: definition };
+const contentInitial = { [91]: definition$1 };
 /** @satisfies {Extension['flowInitial']} */
 const flowInitial = {
 	[-2]: codeIndented,
@@ -41172,11 +46464,11 @@ const flowInitial = {
 /** @satisfies {Extension['flow']} */
 const flow = {
 	[35]: headingAtx,
-	[42]: thematicBreak,
-	[45]: [setextUnderline, thematicBreak],
+	[42]: thematicBreak$1,
+	[45]: [setextUnderline, thematicBreak$1],
 	[60]: htmlFlow,
 	[61]: setextUnderline,
-	[95]: thematicBreak,
+	[95]: thematicBreak$1,
 	[96]: codeFenced,
 	[126]: codeFenced
 };
@@ -41186,22 +46478,22 @@ const string = {
 	[92]: characterEscape
 };
 /** @satisfies {Extension['text']} */
-const text = {
+const text$1 = {
 	[-5]: lineEnding,
 	[-4]: lineEnding,
 	[-3]: lineEnding,
 	[33]: labelStartImage,
 	[38]: characterReference,
-	[42]: attention,
+	[42]: attention$2,
 	[60]: [autolink, htmlText],
 	[91]: labelStartLink,
 	[92]: [hardBreakEscape, characterEscape],
 	[93]: labelEnd,
-	[95]: attention,
+	[95]: attention$2,
 	[96]: codeText
 };
 /** @satisfies {Extension['insideSpan']} */
-const insideSpan = { null: [attention, resolver] };
+const insideSpan = { null: [attention$2, resolver] };
 /** @satisfies {Extension['attentionMarkers']} */
 const attentionMarkers = { null: [42, 95] };
 /** @satisfies {Extension['disable']} */
@@ -41694,11 +46986,11 @@ function parse(options) {
 		constructs: combineExtensions([constructs_exports, ...(options || {}).extensions || []]),
 		content: create(content$1),
 		defined: [],
-		document: create(document$1),
+		document: create(document$2),
 		flow: create(flow$1),
 		lazy: {},
 		string: create(string$1),
-		text: create(text$1)
+		text: create(text$2)
 	};
 	return parser;
 	/**
@@ -41960,7 +47252,7 @@ function index(value) {
 *   Options
 * } from './types.js'
 */
-const own$1 = {}.hasOwnProperty;
+const own$4 = {}.hasOwnProperty;
 /**
 * Turn markdown into a syntax tree.
 *
@@ -42104,7 +47396,7 @@ function compiler(options) {
 			thematicBreak: closer()
 		}
 	};
-	configure(config, (options || {}).mdastExtensions || []);
+	configure$1(config, (options || {}).mdastExtensions || []);
 	/** @type {CompileData} */
 	const data = {};
 	return compile;
@@ -42154,7 +47446,7 @@ function compiler(options) {
 				...context,
 				sliceSerialize: events[index][2].sliceSerialize
 			}, events[index][1]);
-			if (own$1.call(handler, events[index][1].type)) handler[events[index][1].type].call({
+			if (own$4.call(handler, events[index][1].type)) handler[events[index][1].type].call({
 				...context,
 				sliceSerialize: events[index][2].sliceSerialize
 			}, events[index][1]);
@@ -42910,11 +48202,11 @@ function point(d) {
 * @param {Array<Array<Extension> | Extension>} extensions
 * @returns {undefined}
 */
-function configure(combined, extensions) {
+function configure$1(combined, extensions) {
 	let index = -1;
 	while (++index < extensions.length) {
 		const value = extensions[index];
-		if (Array.isArray(value)) configure(combined, value);
+		if (Array.isArray(value)) configure$1(combined, value);
 		else extension(combined, value);
 	}
 }
@@ -42926,7 +48218,7 @@ function configure(combined, extensions) {
 function extension(combined, extension) {
 	/** @type {keyof Extension} */
 	let key;
-	for (key in extension) if (own$1.call(extension, key)) switch (key) {
+	for (key in extension) if (own$4.call(extension, key)) switch (key) {
 		case "canContainEols": {
 			const right = extension[key];
 			if (right) combined[key].push(...right);
@@ -42964,6 +48256,4314 @@ function defaultOnError(left, right) {
 		start: right.start,
 		end: right.end
 	}) + ") is still open");
+}
+// node_modules/unist-util-is/lib/index.js
+/**
+* Generate an assertion from a test.
+*
+* Useful if you’re going to test many nodes, for example when creating a
+* utility where something else passes a compatible test.
+*
+* The created function is a bit faster because it expects valid input only:
+* a `node`, `index`, and `parent`.
+*
+* @param {Test} test
+*   *   when nullish, checks if `node` is a `Node`.
+*   *   when `string`, works like passing `(node) => node.type === test`.
+*   *   when `function` checks if function passed the node is true.
+*   *   when `object`, checks that all keys in test are in node, and that they have (strictly) equal values.
+*   *   when `array`, checks if any one of the subtests pass.
+* @returns {Check}
+*   An assertion.
+*/
+const convert = (
+/**
+* @param {Test} [test]
+* @returns {Check}
+*/
+function(test) {
+	if (test === null || test === void 0) return ok$1;
+	if (typeof test === "function") return castFactory(test);
+	if (typeof test === "object") return Array.isArray(test) ? anyFactory(test) : propertiesFactory(test);
+	if (typeof test === "string") return typeFactory(test);
+	throw new Error("Expected function, string, or object as test");
+});
+/**
+* @param {Array<Props | TestFunction | string>} tests
+* @returns {Check}
+*/
+function anyFactory(tests) {
+	/** @type {Array<Check>} */
+	const checks = [];
+	let index = -1;
+	while (++index < tests.length) checks[index] = convert(tests[index]);
+	return castFactory(any);
+	/**
+	* @this {unknown}
+	* @type {TestFunction}
+	*/
+	function any(...parameters) {
+		let index = -1;
+		while (++index < checks.length) if (checks[index].apply(this, parameters)) return true;
+		return false;
+	}
+}
+/**
+* Turn an object into a test for a node with a certain fields.
+*
+* @param {Props} check
+* @returns {Check}
+*/
+function propertiesFactory(check) {
+	const checkAsRecord = check;
+	return castFactory(all);
+	/**
+	* @param {Node} node
+	* @returns {boolean}
+	*/
+	function all(node) {
+		const nodeAsRecord = node;
+		/** @type {string} */
+		let key;
+		for (key in check) if (nodeAsRecord[key] !== checkAsRecord[key]) return false;
+		return true;
+	}
+}
+/**
+* Turn a string into a test for a node with a certain type.
+*
+* @param {string} check
+* @returns {Check}
+*/
+function typeFactory(check) {
+	return castFactory(type);
+	/**
+	* @param {Node} node
+	*/
+	function type(node) {
+		return node && node.type === check;
+	}
+}
+/**
+* Turn a custom test into a test for a node that passes that test.
+*
+* @param {TestFunction} testFunction
+* @returns {Check}
+*/
+function castFactory(testFunction) {
+	return check;
+	/**
+	* @this {unknown}
+	* @type {Check}
+	*/
+	function check(value, index, parent) {
+		return Boolean(looksLikeANode(value) && testFunction.call(this, value, typeof index === "number" ? index : void 0, parent || void 0));
+	}
+}
+function ok$1() {
+	return true;
+}
+/**
+* @param {unknown} value
+* @returns {value is Node}
+*/
+function looksLikeANode(value) {
+	return value !== null && typeof value === "object" && "type" in value;
+}
+// node_modules/mdast-util-phrasing/lib/index.js
+/**
+* @typedef {import('mdast').Html} Html
+* @typedef {import('mdast').PhrasingContent} PhrasingContent
+*/
+/**
+* Check if the given value is *phrasing content*.
+*
+* > 👉 **Note**: Excludes `html`, which can be both phrasing or flow.
+*
+* @param node
+*   Thing to check, typically `Node`.
+* @returns
+*   Whether `value` is phrasing content.
+*/
+const phrasing$1 = convert([
+	"break",
+	"delete",
+	"emphasis",
+	"footnote",
+	"footnoteReference",
+	"image",
+	"imageReference",
+	"inlineCode",
+	"inlineMath",
+	"link",
+	"linkReference",
+	"mdxJsxTextElement",
+	"mdxTextExpression",
+	"strong",
+	"text",
+	"textDirective"
+]);
+// node_modules/zwitch/index.js
+/**
+* @callback Handler
+*   Handle a value, with a certain ID field set to a certain value.
+*   The ID field is passed to `zwitch`, and it’s value is this function’s
+*   place on the `handlers` record.
+* @param {...any} parameters
+*   Arbitrary parameters passed to the zwitch.
+*   The first will be an object with a certain ID field set to a certain value.
+* @returns {any}
+*   Anything!
+*/
+/**
+* @callback UnknownHandler
+*   Handle values that do have a certain ID field, but it’s set to a value
+*   that is not listed in the `handlers` record.
+* @param {unknown} value
+*   An object with a certain ID field set to an unknown value.
+* @param {...any} rest
+*   Arbitrary parameters passed to the zwitch.
+* @returns {any}
+*   Anything!
+*/
+/**
+* @callback InvalidHandler
+*   Handle values that do not have a certain ID field.
+* @param {unknown} value
+*   Any unknown value.
+* @param {...any} rest
+*   Arbitrary parameters passed to the zwitch.
+* @returns {void|null|undefined|never}
+*   This should crash or return nothing.
+*/
+/**
+* @template {InvalidHandler} [Invalid=InvalidHandler]
+* @template {UnknownHandler} [Unknown=UnknownHandler]
+* @template {Record<string, Handler>} [Handlers=Record<string, Handler>]
+* @typedef Options
+*   Configuration (required).
+* @property {Invalid} [invalid]
+*   Handler to use for invalid values.
+* @property {Unknown} [unknown]
+*   Handler to use for unknown values.
+* @property {Handlers} [handlers]
+*   Handlers to use.
+*/
+const own$3 = {}.hasOwnProperty;
+/**
+* Handle values based on a field.
+*
+* @template {InvalidHandler} [Invalid=InvalidHandler]
+* @template {UnknownHandler} [Unknown=UnknownHandler]
+* @template {Record<string, Handler>} [Handlers=Record<string, Handler>]
+* @param {string} key
+*   Field to switch on.
+* @param {Options<Invalid, Unknown, Handlers>} [options]
+*   Configuration (required).
+* @returns {{unknown: Unknown, invalid: Invalid, handlers: Handlers, (...parameters: Parameters<Handlers[keyof Handlers]>): ReturnType<Handlers[keyof Handlers]>, (...parameters: Parameters<Unknown>): ReturnType<Unknown>}}
+*/
+function zwitch(key, options) {
+	const settings = options || {};
+	/**
+	* Handle one value.
+	*
+	* Based on the bound `key`, a respective handler will be called.
+	* If `value` is not an object, or doesn’t have a `key` property, the special
+	* “invalid” handler will be called.
+	* If `value` has an unknown `key`, the special “unknown” handler will be
+	* called.
+	*
+	* All arguments, and the context object, are passed through to the handler,
+	* and it’s result is returned.
+	*
+	* @this {unknown}
+	*   Any context object.
+	* @param {unknown} [value]
+	*   Any value.
+	* @param {...unknown} parameters
+	*   Arbitrary parameters passed to the zwitch.
+	* @property {Handler} invalid
+	*   Handle for values that do not have a certain ID field.
+	* @property {Handler} unknown
+	*   Handle values that do have a certain ID field, but it’s set to a value
+	*   that is not listed in the `handlers` record.
+	* @property {Handlers} handlers
+	*   Record of handlers.
+	* @returns {unknown}
+	*   Anything.
+	*/
+	function one(value, ...parameters) {
+		/** @type {Handler|undefined} */
+		let fn = one.invalid;
+		const handlers = one.handlers;
+		if (value && own$3.call(value, key)) {
+			const id = String(value[key]);
+			fn = own$3.call(handlers, id) ? handlers[id] : one.unknown;
+		}
+		if (fn) return fn.call(this, value, ...parameters);
+	}
+	one.handlers = settings.handlers || {};
+	one.invalid = settings.invalid;
+	one.unknown = settings.unknown;
+	return one;
+}
+// node_modules/mdast-util-to-markdown/lib/configure.js
+/**
+* @import {Options, State} from './types.js'
+*/
+const own$2 = {}.hasOwnProperty;
+/**
+* Configure a base state w/ an extension.
+*
+* @param {State} base
+*   Base state to configure.
+* @param {Options} extension
+*   Extension to apply.
+* @returns {State}
+*   Given `base`.
+*/
+function configure(base, extension) {
+	let index = -1;
+	/** @type {keyof Options} */
+	let key;
+	if (extension.extensions) while (++index < extension.extensions.length) configure(base, extension.extensions[index]);
+	for (key in extension) if (own$2.call(extension, key)) switch (key) {
+		case "extensions": break;
+		/* c8 ignore next 4 */
+		case "unsafe":
+			list$1(base[key], extension[key]);
+			break;
+		case "join":
+			list$1(base[key], extension[key]);
+			break;
+		case "handlers":
+			map$2(base[key], extension[key]);
+			break;
+		default: base.options[key] = extension[key];
+	}
+	return base;
+}
+/**
+* Merge arrays from the extension into the base state.
+*
+* @template T
+*   Kind.
+* @param {Array<T>} left
+*   List to merge into.
+* @param {Array<T> | null | undefined} right
+*   List to merge from.
+* @returns {undefined}
+*   Nothing.
+*/
+function list$1(left, right) {
+	if (right) left.push(...right);
+}
+/**
+* Merge objects from the extension into the base state.
+*
+* @template T
+*   Kind.
+* @param {Record<string, T>} left
+*   Object to merge into.
+* @param {Record<string, T> | null | undefined} right
+*   Object to merge from.
+* @returns {undefined}
+*   Nothing.
+*/
+function map$2(left, right) {
+	if (right) Object.assign(left, right);
+}
+// node_modules/mdast-util-to-markdown/lib/handle/blockquote.js
+/**
+* @import {Blockquote, Parents} from 'mdast'
+* @import {Info, Map, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Serialize a blockquote node.
+*
+* @param {Blockquote} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function blockquote(node, _, state, info) {
+	const exit = state.enter("blockquote");
+	const tracker = state.createTracker(info);
+	tracker.move("> ");
+	tracker.shift(2);
+	const value = state.indentLines(state.containerFlow(node, tracker.current()), map$1);
+	exit();
+	return value;
+}
+/**
+* Indent lines w/ blockquote markers.
+*
+* @type {Map}
+*/
+function map$1(line, _, blank) {
+	return ">" + (blank ? "" : " ") + line;
+}
+// node_modules/mdast-util-to-markdown/lib/util/pattern-in-scope.js
+/**
+* @import {ConstructName, Unsafe} from 'mdast-util-to-markdown'
+*/
+/**
+* Check if a pattern is in scope based on the current stack of constructs.
+*
+* @param {Array<ConstructName>} stack
+*   Current stack of constructs.
+* @param {Unsafe} pattern
+*   Pattern to check.
+* @returns {boolean}
+*   Whether the pattern is in scope.
+*/
+function patternInScope(stack, pattern) {
+	return listInScope(stack, pattern.inConstruct, true) && !listInScope(stack, pattern.notInConstruct, false);
+}
+/**
+* Check if any of the constructs in the list are present in the stack.
+*
+* @param {Array<ConstructName>} stack
+*   Current stack of constructs.
+* @param {Unsafe['inConstruct']} list
+*   List of constructs to check for in the stack.
+* @param {boolean} none
+*   Value to return if the list is empty or not provided.
+* @returns {boolean}
+*   Whether any of the constructs in the list are present in the stack.
+*/
+function listInScope(stack, list, none) {
+	if (typeof list === "string") list = [list];
+	if (!list || list.length === 0) return none;
+	let index = -1;
+	while (++index < list.length) if (stack.includes(list[index])) return true;
+	return false;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/break.js
+/**
+* @import {Break, Parents} from 'mdast'
+* @import {Info, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Serialize a break node.
+*
+* @param {Break} _
+*   Node to serialize.
+* @param {Parents | undefined} _1
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function hardBreak(_, _1, state, info) {
+	let index = -1;
+	while (++index < state.unsafe.length) {
+		const pattern = state.unsafe[index];
+		if (pattern.character === "\n" && !pattern.before && !pattern.after && patternInScope(state.stack, pattern)) return /[\t ]/.test(info.before) ? "" : " ";
+	}
+	return "\\\n";
+}
+// node_modules/longest-streak/index.js
+/**
+* Get the count of the longest repeating streak of `substring` in `value`.
+*
+* @param {string} value
+*   Content to search in.
+* @param {string} substring
+*   Substring to look for, typically one character.
+* @returns {number}
+*   Count of most frequent adjacent `substring`s in `value`.
+*/
+function longestStreak(value, substring) {
+	const source = String(value);
+	let index = source.indexOf(substring);
+	let expected = index;
+	let count = 0;
+	let max = 0;
+	if (typeof substring !== "string") throw new TypeError("Expected substring");
+	while (index !== -1) {
+		if (index === expected) {
+			if (++count > max) max = count;
+		} else count = 1;
+		expected = index + substring.length;
+		index = source.indexOf(substring, expected);
+	}
+	return max;
+}
+// node_modules/mdast-util-to-markdown/lib/util/format-code-as-indented.js
+/**
+* @import {State} from 'mdast-util-to-markdown'
+* @import {Code} from 'mdast'
+*/
+/**
+* Checks if a code block can be formatted as an indented code block.
+*
+* @param {Code} node
+*   Node to check.
+* @param {State} state
+*   Info passed around.
+* @returns {boolean}
+*   Whether the code can be formatted as an indented code block.
+*/
+function formatCodeAsIndented(node, state) {
+	return Boolean(state.options.fences === false && node.value && !node.lang && /[^\n\r ]/.test(node.value) && !/^[\t ]*(?:[\n\r]|$)|(?:^|[\n\r])[\t ]*$/.test(node.value));
+}
+// node_modules/mdast-util-to-markdown/lib/util/check-fence.js
+/**
+* @import {Options, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Checks the preferred fence option.
+*
+* @param {State} state
+*   Info passed around.
+* @returns {Exclude<Options['fence'], null | undefined>}
+*   Preferred fence marker.
+*/
+function checkFence(state) {
+	const marker = state.options.fence || "`";
+	if (marker !== "`" && marker !== "~") throw new Error("Cannot serialize code with `" + marker + "` for `options.fence`, expected `` ` `` or `~`");
+	return marker;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/code.js
+/**
+* @import {Info, Map, State} from 'mdast-util-to-markdown'
+* @import {Code, Parents} from 'mdast'
+*/
+/**
+* Serialize a code node.
+*
+* @param {Code} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function code$1(node, _, state, info) {
+	const marker = checkFence(state);
+	const raw = node.value || "";
+	if (formatCodeAsIndented(node, state)) {
+		const exit = state.enter("codeIndented");
+		const value = state.indentLines(raw, map);
+		exit();
+		return value;
+	}
+	const tracker = state.createTracker(info);
+	const sequence = marker.repeat(Math.max(longestStreak(raw, marker) + 1, 3));
+	const exit = state.enter("codeFenced");
+	const suffix = marker === "`" ? "GraveAccent" : "Tilde";
+	let value = tracker.move(sequence);
+	if (node.lang) {
+		const subexit = state.enter(`codeFencedLang${suffix}`);
+		value += tracker.move(state.safe(node.lang, {
+			before: value,
+			after: " ",
+			encode: ["`"],
+			...tracker.current()
+		}));
+		subexit();
+	}
+	if (node.lang && node.meta) {
+		const subexit = state.enter(`codeFencedMeta${suffix}`);
+		value += tracker.move(" ");
+		value += tracker.move(state.safe(node.meta, {
+			before: value,
+			after: "\n",
+			encode: ["`"],
+			...tracker.current()
+		}));
+		subexit();
+	}
+	value += tracker.move("\n");
+	if (raw) value += tracker.move(raw + "\n");
+	value += tracker.move(sequence);
+	exit();
+	return value;
+}
+/**
+* Indent lines w/ code indent.
+*
+* @type {Map}
+*/
+function map(line, _, blank) {
+	return (blank ? "" : "    ") + line;
+}
+// node_modules/mdast-util-to-markdown/lib/util/check-quote.js
+/**
+* @import {Options, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Checks the preferred quote option.
+*
+* @param {State} state
+*   Info passed around.
+* @returns {Exclude<Options['quote'], null | undefined>}
+*   Preferred quote.
+*/
+function checkQuote(state) {
+	const marker = state.options.quote || "\"";
+	if (marker !== "\"" && marker !== "'") throw new Error("Cannot serialize title with `" + marker + "` for `options.quote`, expected `\"`, or `'`");
+	return marker;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/definition.js
+/**
+* @import {Info, State} from 'mdast-util-to-markdown'
+* @import {Definition, Parents} from 'mdast'
+*/
+/**
+* Serialize a definition node.
+*
+* @param {Definition} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function definition(node, _, state, info) {
+	const quote = checkQuote(state);
+	const suffix = quote === "\"" ? "Quote" : "Apostrophe";
+	const exit = state.enter("definition");
+	let subexit = state.enter("label");
+	const tracker = state.createTracker(info);
+	let value = tracker.move("[");
+	value += tracker.move(state.safe(state.associationId(node), {
+		before: value,
+		after: "]",
+		...tracker.current()
+	}));
+	value += tracker.move("]: ");
+	subexit();
+	if (!node.url || /^<|[\0- \u007F]/.test(node.url)) {
+		subexit = state.enter("destinationLiteral");
+		value += tracker.move("<");
+		value += tracker.move(state.safe(node.url, {
+			before: value,
+			after: ">",
+			...tracker.current()
+		}));
+		value += tracker.move(">");
+	} else {
+		subexit = state.enter("destinationRaw");
+		value += tracker.move(state.safe(node.url, {
+			before: value,
+			after: node.title ? " " : "\n",
+			...tracker.current()
+		}));
+	}
+	subexit();
+	if (node.title) {
+		subexit = state.enter(`title${suffix}`);
+		value += tracker.move(" " + quote);
+		value += tracker.move(state.safe(node.title, {
+			before: value,
+			after: quote,
+			...tracker.current()
+		}));
+		value += tracker.move(quote);
+		subexit();
+	}
+	exit();
+	return value;
+}
+// node_modules/mdast-util-to-markdown/lib/util/check-emphasis.js
+/**
+* @import {Options, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Checks the preferred emphasis option.
+*
+* @param {State} state
+*   Info passed around.
+* @returns {Exclude<Options['emphasis'], null | undefined>}
+*   Preferred emphasis marker.
+*/
+function checkEmphasis(state) {
+	const marker = state.options.emphasis || "*";
+	if (marker !== "*" && marker !== "_") throw new Error("Cannot serialize emphasis with `" + marker + "` for `options.emphasis`, expected `*`, or `_`");
+	return marker;
+}
+// node_modules/mdast-util-to-markdown/lib/util/character.js
+/**
+* Get the first character of a value.
+*
+* Is aware of astral characters (such as emoji).
+*
+* @param {string} value
+*   Value.
+* @returns {string}
+*   First character; empty if `value` is empty.
+*/
+function firstCharacter(value) {
+	const code = value.codePointAt(0);
+	return code === void 0 ? "" : String.fromCodePoint(code);
+}
+/**
+* Get the last character of a value.
+*
+* Is aware of astral characters (such as emoji).
+*
+* @param {string} value
+*   Value.
+* @returns {string}
+*   Last character; empty if `value` is empty.
+*/
+function lastCharacter(value) {
+	const code = value.codePointAt(value.length - 2);
+	return code !== void 0 && code > 65535 ? value.slice(-2) : value.slice(-1);
+}
+// node_modules/mdast-util-to-markdown/lib/util/encode-character-reference.js
+/**
+* Encode a code point as a character reference.
+*
+* @param {number} code
+*   Code point to encode.
+* @returns {string}
+*   Encoded character reference.
+*/
+function encodeCharacterReference(code) {
+	return "&#x" + code.toString(16).toUpperCase() + ";";
+}
+// node_modules/mdast-util-to-markdown/lib/util/encode-info.js
+/**
+* @import {EncodeSides} from '../types.js'
+*/
+/**
+* Check whether to encode (as a character reference) the characters
+* surrounding an attention run.
+*
+* Which characters are around an attention run influence whether it works or
+* not.
+*
+* See <https://github.com/orgs/syntax-tree/discussions/60> for more info.
+* See this markdown in a particular renderer to see what works:
+*
+* ```markdown
+* |                         | A (letter inside) | B (punctuation inside) | C (whitespace inside) | D (nothing inside) |
+* | ----------------------- | ----------------- | ---------------------- | --------------------- | ------------------ |
+* | 1 (letter outside)      | x*y*z             | x*.*z                  | x* *z                 | x**z               |
+* | 2 (punctuation outside) | .*y*.             | .*.*.                  | .* *.                 | .**.               |
+* | 3 (whitespace outside)  | x *y* z           | x *.* z                | x * * z               | x ** z             |
+* | 4 (nothing outside)     | *x*               | *.*                    | * *                   | **                 |
+* ```
+*
+* @param {number} outside
+*   Code point on the outer side of the run.
+* @param {number} inside
+*   Code point on the inner side of the run.
+* @param {string} marker
+*   Marker of the run.
+*   Underscores are handled more strictly (they form less often) than
+*   asterisks.
+* @returns {EncodeSides}
+*   Whether to encode characters.
+*/
+function encodeInfo(outside, inside, marker) {
+	const outsideKind = classifyCharacter(outside);
+	const insideKind = classifyCharacter(inside);
+	if (outsideKind === void 0) return insideKind === void 0 ? marker === "_" ? {
+		inside: true,
+		outside: true
+	} : {
+		inside: false,
+		outside: false
+	} : insideKind === 1 ? {
+		inside: true,
+		outside: true
+	} : {
+		inside: false,
+		outside: true
+	};
+	if (outsideKind === 1) return insideKind === void 0 ? {
+		inside: false,
+		outside: false
+	} : insideKind === 1 ? {
+		inside: true,
+		outside: true
+	} : {
+		inside: false,
+		outside: false
+	};
+	return insideKind === void 0 ? {
+		inside: false,
+		outside: false
+	} : insideKind === 1 ? {
+		inside: true,
+		outside: false
+	} : {
+		inside: false,
+		outside: false
+	};
+}
+// node_modules/mdast-util-to-markdown/lib/util/html-kind.js
+/**
+* @typedef {1 | 2 | 3 | 4 | 5 | 6 | 7} Kind
+*   Kind of HTML (flow) element.
+*/
+/**
+* Infer the kind of HTML that `value` is.
+*
+* This works on valid trees as produced by `micromark`.
+* Kinds:
+*
+* 1. raw
+* 2. comment
+* 3. instruction
+* 4. declaration
+* 5. cdata
+* 6. block
+* 7. other
+*
+* See: <https://spec.commonmark.org/0.31.2/#html-blocks>.
+*
+* @param {string} value
+*   HTML.
+* @returns {Kind | undefined}
+*   Kind; `undefined` if unknown.
+*/
+function htmlKind(value) {
+	if (value.charCodeAt(0) !== 60) return;
+	const next = value.charCodeAt(1);
+	if (next === 33) {
+		const code = value.charCodeAt(2);
+		if (code === 45) return 2;
+		if (code === 91) return 5;
+		if (asciiAlpha(code)) return 4;
+		return;
+	}
+	if (next === 63) return 3;
+	const closing = next === 47;
+	const start = closing ? 2 : 1;
+	let end = start;
+	let code = value.charCodeAt(end);
+	if (!asciiAlpha(code)) return;
+	while (code === 45 || asciiAlphanumeric(code)) code = value.charCodeAt(++end);
+	const name = value.slice(start, end).toLowerCase();
+	if (!closing && code !== 47 && htmlRawNames.includes(name)) return 1;
+	return htmlBlockNames.includes(name) ? 6 : 7;
+}
+// node_modules/mdast-util-to-markdown/lib/util/container-phrasing.js
+/**
+* @import {Attention, Handle, Info, State, Tracker} from 'mdast-util-to-markdown'
+* @import {PhrasingParents} from '../types.js'
+*/
+/**
+* Markers for builtin attention (emphasis, strong) to whether they are stricter:
+* whether they cannot open and close inside words.
+*
+* Builtin runs pair following CommonMark rules for emphasis and strong:
+* they are split,
+* using one or two markers at a time,
+* with the rule of 3.
+* Other markers pair like GFM strikethrough:
+* whole runs pair with a run of the same size.
+*
+* @type {Map<string, boolean>}
+*/
+const builtins = /* @__PURE__ */ new Map([["*", false], ["_", true]]);
+/**
+* @typedef AttentionResult
+*   Attention, of which the sequence is chosen later.
+* @property {Array<Item>} children
+*   Serialized children.
+* @property {Array<string>} sequences
+*   Sequences that can be used, in order of preference.
+*/
+/**
+* @typedef Improvement
+*   Improvement of attention sequences.
+* @property {Map<AttentionResult, string>} chosen
+*   Chosen sequences for each attention.
+* @property {Array<Token>} tokens
+*   Tokens involved in the improvement.
+* @property {Mistake | undefined} mistake
+*   Mistake that led to this improvement, if any.
+*/
+/**
+* @typedef {AttentionResult | string} Item
+*   Serialized phrasing.
+*/
+/**
+* @typedef Mistake
+*   Sequence that does not form its attention.
+* @property {Array<AttentionResult>} attention
+*   Attention to try other sequences for.
+* @property {number} index
+*   Index of the token.
+*/
+/**
+* @typedef Run
+*   Sequences next to each other with the same marker.
+* @property {boolean} close
+*   Whether it can close.
+* @property {number} end
+*   Index after the last marker not used (to open).
+* @property {Array<Token>} markers
+*   Sequence of each marker.
+* @property {boolean} open
+*   Whether it can open.
+* @property {boolean} split
+*   Whether it can be split (built-in attention).
+* @property {number} start
+*   Index of the first marker not used (to close).
+* @property {Array<Token>} tokens
+*   Sequences.
+*/
+/**
+* @typedef Token
+*   Rendered phrasing.
+* @property {AttentionResult | undefined} attention
+*   Attention, if this is one of its sequences.
+* @property {string} value
+*   Value.
+*/
+/**
+* Get candidates for a mistake:
+* attention to try other sequences for,
+* later first.
+*
+* @param {Array<Token>} tokens
+*   Tokens.
+* @param {Array<Token>} involved
+*   Sequences involved in the mistake.
+* @param {Map<Token, Run>} runOf
+*   Run of each sequence.
+* @returns {Array<AttentionResult>}
+*   Candidates.
+*/
+function candidates(tokens, involved, runOf) {
+	/** @type {Set<AttentionResult | undefined>} */
+	const related = /* @__PURE__ */ new Set();
+	for (const token of tokens) {
+		const siblings = runOf.get(token);
+		if (siblings && token.attention && involved.some((d) => d.attention === token.attention)) for (const sibling of siblings.tokens) related.add(sibling.attention);
+	}
+	/** @type {Array<AttentionResult>} */
+	const ordered = [];
+	for (const token of tokens) if (token.attention && related.delete(token.attention)) ordered.push(token.attention);
+	ordered.reverse();
+	return ordered;
+}
+/**
+* Check whether sequences form their attention, like `micromark`.
+*
+* Sequences of `*` and `_` pair like emphasis and strong in CommonMark,
+* others like strikethrough in GFM.
+*
+* @param {Array<Token>} tokens
+*   Tokens.
+* @param {string} before
+*   Characters before.
+* @param {string} after
+*   Characters after.
+* @returns {Mistake | undefined}
+*   First mistake, if any.
+*/
+function check(tokens, before, after) {
+	/** @type {Array<Run>} */
+	const runs = [];
+	/** @type {Map<Token, Array<Token>>} */
+	const wrong = /* @__PURE__ */ new Map();
+	/** @type {Map<Token, Run>} */
+	const runOf = /* @__PURE__ */ new Map();
+	let index = 0;
+	while (index < tokens.length) {
+		if (!tokens[index].attention) {
+			index++;
+			continue;
+		}
+		const marker = tokens[index].value.charAt(0);
+		const strict = builtins.get(marker);
+		let end = index + 1;
+		while (end < tokens.length && tokens[end].attention && tokens[end].value.charAt(0) === marker) end++;
+		const head = index ? tokens[index - 1].value : before;
+		const previous = classifyCharacter(head.charCodeAt(head.length - 1));
+		const next = classifyCharacter((end < tokens.length ? tokens[end].value : after).charCodeAt(0));
+		const open = !next || next === 2 && Boolean(previous);
+		const close = !previous || previous === 2 && Boolean(next);
+		/** @type {Run} */
+		const run = {
+			tokens: tokens.slice(index, end),
+			markers: [],
+			start: 0,
+			end: 0,
+			open: strict ? open && (Boolean(previous) || !close) : open,
+			close: strict ? close && (Boolean(next) || !open) : close,
+			split: strict !== void 0
+		};
+		for (const token of run.tokens) {
+			wrong.set(token, [...run.tokens]);
+			runOf.set(token, run);
+			let size = token.value.length;
+			while (size--) run.markers.push(token);
+		}
+		run.end = run.markers.length;
+		runs.push(run);
+		index = end;
+	}
+	pair(runs, wrong);
+	index = -1;
+	while (++index < tokens.length) {
+		const involved = wrong.get(tokens[index]);
+		if (involved) return {
+			attention: candidates(tokens, involved, runOf),
+			index
+		};
+	}
+}
+/**
+* Serialize the children of a parent that contains phrasing children.
+*
+* @param {PhrasingParents} parent
+*   Parent of phrasing nodes.
+* @param {State} state
+*   Info passed around about the current state.
+* @param {Info} info
+*   Info on where we are in the document we are generating.
+* @returns {string}
+*   Serialized result.
+*/
+function containerPhrasing(parent, state, info) {
+	return serialize(phrasing(parent, state, info), info.before, info.after);
+}
+/**
+* Encode the first or last character of tokens as a character reference,
+* if it is text.
+*
+* @param {Array<Token>} tokens
+*   Tokens.
+* @param {boolean} start
+*   Whether to encode the first or last character.
+* @returns {undefined}
+*   Nothing.
+*/
+function encode(tokens, start) {
+	const token = tokens[start ? 0 : tokens.length - 1];
+	if (!token || token.attention) return;
+	const character = start ? firstCharacter(token.value) : lastCharacter(token.value);
+	const reference = encodeCharacterReference(character.codePointAt(0));
+	if (start) token.value = reference + token.value.slice(character.length);
+	else {
+		let value = token.value.slice(0, token.value.length - character.length);
+		let escapes = 0;
+		while (value.charCodeAt(value.length - 1 - escapes) === 92) escapes++;
+		if (escapes % 2) value += "\\";
+		token.value = value + reference;
+	}
+}
+/**
+* Try other sequences for the candidates of a mistake and use the first that
+* moves the mistake further.
+*
+* @param {Array<Item>} items
+*   Items.
+* @param {Map<AttentionResult, string>} chosen
+*   Sequences to use instead of preferred sequences.
+* @param {Mistake} mistake
+*   Mistake.
+* @param {string} before
+*   Characters before.
+* @param {string} after
+*   Characters after.
+* @returns {Improvement | undefined}
+*   Result if better.
+*/
+function improve(items, chosen, mistake, before, after) {
+	for (const attention of mistake.attention) {
+		const current = chosen.get(attention) || attention.sequences[0];
+		for (const sequence of attention.sequences) {
+			if (sequence === current) continue;
+			const trial = new Map(chosen);
+			trial.set(attention, sequence);
+			const tokens = render(items, trial, before, after);
+			const next = check(tokens, before, after);
+			if (!next || next.index > mistake.index) return {
+				chosen: trial,
+				mistake: next,
+				tokens
+			};
+		}
+	}
+}
+/**
+* Pair runs like `micromark` and mark sequences that do form their attention
+* as fine.
+*
+* Each pair uses markers from the end of an opener and the start of a closer.
+* It forms the intended attention if those markers are exactly the whole
+* opening and closing sequence of one attention.
+* Otherwise attention is mixed up:
+* either sequences of different attention pair,
+* part of a sequence is used (such as `**` of strong as `*`),
+* or several sequences are used together (such as `*` and `*` as `**`).
+* Then the sequences involved are recorded with each other.
+*
+* @param {Array<Run>} runs
+*   Runs.
+* @param {Map<Token, Array<Token>>} wrong
+*   Sequences that are wrong, with the sequences involved.
+* @returns {undefined}
+*   Nothing, `wrong` is changed.
+*/
+function pair(runs, wrong) {
+	/** @type {Map<string, Array<Run>>} */
+	const openersByMarker = /* @__PURE__ */ new Map();
+	for (const closer of runs) {
+		const marker = closer.tokens[0].value.charAt(0);
+		let openers = openersByMarker.get(marker);
+		if (!openers) {
+			openers = [];
+			openersByMarker.set(marker, openers);
+		}
+		let open = closer.close ? openers.length : 0;
+		while (open-- && closer.start < closer.end) {
+			const opener = openers[open];
+			const openerSize = opener.end - opener.start;
+			const closerSize = closer.end - closer.start;
+			if (closer.split ? (opener.close || closer.open) && closerSize % 3 && !((openerSize + closerSize) % 3) : openerSize !== opener.markers.length || openerSize !== closerSize) continue;
+			const size = closer.split ? openerSize > 1 && closerSize > 1 ? 2 : 1 : closerSize;
+			const opening = opener.markers.slice(opener.end - size, opener.end);
+			const closing = closer.markers.slice(closer.start, closer.start + size);
+			const openToken = opening[0];
+			const closeToken = closing[0];
+			if (openToken === opening[size - 1] && openToken.value.length === size && closeToken === closing[size - 1] && closeToken.value.length === size && openToken.attention === closeToken.attention) {
+				wrong.delete(openToken);
+				wrong.delete(closeToken);
+			} else {
+				const involved = [.../* @__PURE__ */ new Set([...opening, ...closing])];
+				for (const token of involved) {
+					const list = wrong.get(token);
+					if (list) list.push(...involved);
+				}
+			}
+			opener.end -= size;
+			closer.start += size;
+			if (opener.start === opener.end) openers.splice(open, 1);
+			open = openers.length;
+		}
+		if (closer.open && closer.start < closer.end) openers.push(closer);
+	}
+}
+/**
+* Get the sequences that can be used for attention, in order of preference.
+*
+* @param {string} type
+*   Node type.
+* @param {Array<string>} markers
+*   Markers.
+* @param {Array<number>} sizes
+*   Sizes.
+* @returns {Array<string>}
+*   Sequences.
+*/
+function attentionSequences(type, markers, sizes) {
+	if (markers.length === 0) throw new Error("Cannot serialize `" + type + "` as attention without markers, expected one or more markers");
+	if (sizes.length === 0) throw new Error("Cannot serialize `" + type + "` as attention without sizes, expected one or more sizes");
+	for (const size of sizes) if (!Number.isSafeInteger(size) || size < 1) throw new Error("Cannot serialize `" + type + "` as attention with `" + size + "` as size, expected positive integer");
+	/** @type {Array<string>} */
+	const sequences = [];
+	for (const marker of markers) {
+		if (marker.length !== 1) throw new Error("Cannot serialize `" + type + "` as attention with `" + marker + "` as marker, expected a single ascii character");
+		if (!asciiPunctuation(marker.charCodeAt(0))) throw new Error("Cannot serialize `" + type + "` as attention with `" + marker + "` as marker, expected ascii punctuation");
+		for (const size of sizes) sequences.push(marker.repeat(size));
+	}
+	return sequences;
+}
+/**
+* Serialize the children of a parent that contains phrasing children,
+* keeping attention separate,
+* so that its markers can be chosen later.
+*
+* @param {PhrasingParents} parent
+*   Parent of phrasing nodes.
+* @param {State} state
+*   Info passed around about the current state.
+* @param {Info} info
+*   Info on where we are in the document we are generating.
+* @returns {Array<Item>}
+*   Items.
+*/
+function phrasing(parent, state, info) {
+	const indexStack = state.indexStack;
+	const children = parent.children || [];
+	/** @type {Array<Item>} */
+	const results = [];
+	let index = -1;
+	let before = info.before;
+	indexStack.push(-1);
+	let tracker = state.createTracker(info);
+	while (++index < children.length) {
+		const child = children[index];
+		/** @type {string} */
+		let after;
+		indexStack[indexStack.length - 1] = index;
+		if (index + 1 < children.length) {
+			/** @type {Handle} */
+			let handle = state.handle.handlers[children[index + 1].type];
+			if (handle && handle.peek) handle = handle.peek;
+			after = handle ? firstCharacter(handle(children[index + 1], parent, state, {
+				before: "",
+				after: "",
+				...tracker.current()
+			})) : "";
+		} else after = info.after;
+		const previous = results[results.length - 1];
+		if (typeof previous === "string" && (before === "\r" || before === "\n") && child.type === "html" && htmlKind(child.value) !== 7) {
+			results[results.length - 1] = previous.replace(/(\r?\n|\r)$/, " ");
+			before = " ";
+			tracker = state.createTracker(info);
+			tracker.move(serialize(results, info.before, info.after));
+		}
+		/** @type {(Handle & {attention?: Attention | undefined}) | undefined} */
+		const handle = state.handle.handlers[child.type];
+		if (handle && handle.attention) {
+			const item = attentionItem(child, handle.attention, state, tracker);
+			if (!item) continue;
+			results.push(item);
+			before = lastCharacter(item.sequences[0]);
+		} else {
+			const value = state.handle(child, parent, state, {
+				...tracker.current(),
+				after,
+				before
+			});
+			if (!value) continue;
+			tracker.move(value);
+			results.push(value);
+			before = lastCharacter(value);
+		}
+	}
+	indexStack.pop();
+	return results;
+}
+/**
+* Serialize a node as attention,
+* with its sequence chosen later.
+*
+* @param {PhrasingParents} node
+*   Node.
+* @param {Attention} attention
+*   Attention of the node.
+* @param {State} state
+*   Info passed around about the current state.
+* @param {Tracker} tracker
+*   Tracker.
+* @returns {AttentionResult | undefined}
+*   Attention or nothing.
+*/
+function attentionItem(node, attention, state, tracker) {
+	const { construct, markers, sizes } = attention(node, state);
+	const sequences = attentionSequences(node.type, markers, sizes);
+	const sequence = sequences[0];
+	const exit = state.enter(construct);
+	const inside = state.createTracker(tracker.current());
+	inside.move(sequence);
+	const children = phrasing(node, state, {
+		...inside.current(),
+		before: sequence,
+		after: sequence
+	});
+	exit();
+	if (children.length === 0) return;
+	tracker.move(sequence);
+	tracker.move(serialize(children, sequence, sequence));
+	tracker.move(sequence);
+	return {
+		children,
+		sequences
+	};
+}
+/**
+* Fix mistakes one at a time.
+*
+* @param {Array<Item>} items
+*   Phrasing items.
+* @param {Map<AttentionResult, string>} chosen
+*   Sequences to start with.
+* @param {string} before
+*   Characters before.
+* @param {string} after
+*   Characters after.
+* @returns {Array<Token> | undefined}
+*   Tokens, if all mistakes could be fixed.
+*/
+function fix(items, chosen, before, after) {
+	let tokens = render(items, chosen, before, after);
+	let mistake = check(tokens, before, after);
+	while (mistake) {
+		const next = improve(items, chosen, mistake, before, after);
+		if (!next) return;
+		chosen = next.chosen;
+		tokens = next.tokens;
+		mistake = next.mistake;
+	}
+	return tokens;
+}
+/**
+* Guess sequences for attention so that few mistakes are left to fix because
+* each fix is slow.
+*
+* Prefers another marker when a sequence would touch one with the same marker
+* of a sibling or parent (`**a**` and `*b*` as `**a***b*`).
+* Except for an only child with a longer builtin sequence,
+* as that forms (`***a***`).
+*
+* @param {Array<Item>} items
+*   Phrasing items.
+* @param {Map<AttentionResult, string>} chosen
+*   Guesses that are not the preferred sequence.
+* @param {string} before
+*   Sequence of the parent or characters before.
+* @param {string} after
+*   Sequence of the parent or characters after.
+* @returns {undefined}
+*   Nothing.
+*/
+function guess(items, chosen, before, after) {
+	let previous = before;
+	let index = -1;
+	while (++index < items.length) {
+		const item = items[index];
+		if (typeof item === "string") {
+			previous = "";
+			continue;
+		}
+		const next = index === items.length - 1 ? after : "";
+		const sequence = item.sequences.find(function(value) {
+			const marker = value.charAt(0);
+			return marker !== previous.charAt(0) && marker !== next.charAt(0) || items.length === 1 && builtins.has(marker) && value.length > before.length;
+		}) || item.sequences[0];
+		if (sequence !== item.sequences[0]) chosen.set(item, sequence);
+		guess(item.children, chosen, sequence, sequence);
+		previous = sequence;
+	}
+}
+/**
+* Render items with sequences;
+* encoding characters around attention where needed.
+*
+* @param {Array<Item>} items
+*   Serialized phrasing.
+* @param {Map<AttentionResult, string>} chosen
+*   Sequences to use instead of preferred sequences.
+* @param {string} before
+*   Characters before.
+* @param {string} after
+*   Characters after.
+* @returns {Array<Token>}
+*   Tokens.
+*/
+function render(items, chosen, before, after) {
+	/** @type {Array<Token>} */
+	const tokens = [];
+	/** @type {string | undefined} */
+	let encodeAfter;
+	let previous = lastCharacter(before);
+	let index = -1;
+	while (++index < items.length) {
+		const item = items[index];
+		if (typeof item === "string") {
+			/** @type {Token} */
+			const token = {
+				value: item,
+				attention: void 0
+			};
+			if (encodeAfter && encodeAfter === firstCharacter(item)) encode([token], true);
+			encodeAfter = void 0;
+			tokens.push(token);
+			if (token.value) previous = lastCharacter(token.value);
+			continue;
+		}
+		const sequence = chosen.get(item) || item.sequences[0];
+		const marker = sequence.charAt(0);
+		const next = items[index + 1];
+		const outsideBefore = previous;
+		const outsideAfter = firstCharacter(next === void 0 ? after : typeof next === "string" ? next : chosen.get(next) || next.sequences[0]);
+		const inside = render(item.children, chosen, sequence, sequence);
+		const head = inside[0].value;
+		const open = encodeInfo(outsideBefore.charCodeAt(outsideBefore.length - 1), head.charCodeAt(0), marker);
+		if (open.inside) encode(inside, true);
+		const tail = lastCharacter(inside[inside.length - 1].value);
+		const close = encodeInfo(outsideAfter.charCodeAt(0), tail.charCodeAt(tail.length - 1), marker);
+		if (close.inside) encode(inside, false);
+		if (open.outside && outsideBefore !== "\n" && outsideBefore !== "\r") encode(tokens, false);
+		if (close.outside) encodeAfter = outsideAfter;
+		tokens.push({
+			value: sequence,
+			attention: item
+		}, ...inside, {
+			value: sequence,
+			attention: item
+		});
+		previous = sequence.charAt(sequence.length - 1);
+	}
+	return tokens;
+}
+/**
+* Serialize phrasing with attention.
+*
+* Whether attention forms depends on everything around it.
+* This checks that it does and tries other sequences if not.
+*
+* @param {Array<Item>} items
+*   Phrasing items.
+* @param {string} before
+*   Characters before.
+* @param {string} after
+*   Characters after.
+* @returns {string}
+*   Serialized markdown.
+*/
+function serialize(items, before, after) {
+	/** @type {Map<AttentionResult, string>} */
+	const guessed = /* @__PURE__ */ new Map();
+	guess(items, guessed, before, after);
+	const tokens = (guessed.size > 0 ? fix(items, guessed, before, after) : void 0) || fix(items, /* @__PURE__ */ new Map(), before, after) || render(items, /* @__PURE__ */ new Map(), before, after);
+	let result = "";
+	for (const token of tokens) result += token.value;
+	return result;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/emphasis.js
+/**
+* @import {AttentionInfo, Info, State} from 'mdast-util-to-markdown'
+* @import {Emphasis, Parents} from 'mdast'
+*/
+emphasis.attention = attention$1;
+emphasis.peek = peek$1;
+/**
+* Serialize an emphasis node.
+*
+* Attention is properly handled by `containerPhrasing`.
+*
+* @param {Emphasis} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function emphasis(node, _, state, info) {
+	const exit = state.enter("phrasing");
+	const item = attentionItem(node, attention$1, state, state.createTracker(info));
+	const value = item ? serialize([item], info.before, info.after) : "";
+	exit();
+	return value;
+}
+/**
+* Serialize an emphasis node as attention.
+*
+* @param {Emphasis} _
+*   Node to serialize.
+* @param {State} state
+*   Info passed around.
+* @returns {AttentionInfo}
+*   Info on how to serialize the node.
+*/
+function attention$1(_, state) {
+	return {
+		construct: "emphasis",
+		markers: checkEmphasis(state) === "*" ? ["*", "_"] : ["_", "*"],
+		sizes: [1]
+	};
+}
+/**
+* Peek at this node.
+*
+* @param {Emphasis} _
+*   Node to serialize.
+* @param {Parents | undefined} _1
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @returns {string}
+*   Start of the serialized markdown.
+*/
+function peek$1(_, _1, state) {
+	return state.options.emphasis || "*";
+}
+// node_modules/unist-util-visit-parents/lib/color.node.js
+/**
+* Color a string.
+*
+* @param {string} d
+*   Value.
+* @returns {string}
+*   Colored value.
+*/
+function color(d) {
+	return "\x1B[33m" + d + "\x1B[39m";
+}
+// node_modules/unist-util-visit-parents/lib/index.js
+/**
+* @import {Node as UnistNode, Parent as UnistParent} from 'unist'
+*/
+/**
+* @typedef {Exclude<import('unist-util-is').Test, undefined> | undefined} Test
+*   Test from `unist-util-is`.
+*
+*   Note: we have remove and add `undefined`, because otherwise when generating
+*   automatic `.d.ts` files, TS tries to flatten paths from a local perspective,
+*   which doesn’t work when publishing on npm.
+*/
+/**
+* @typedef {(
+*   Fn extends (value: any) => value is infer Thing
+*   ? Thing
+*   : Fallback
+* )} Predicate
+*   Get the value of a type guard `Fn`.
+* @template Fn
+*   Value; typically function that is a type guard (such as `(x): x is Y`).
+* @template Fallback
+*   Value to yield if `Fn` is not a type guard.
+*/
+/**
+* @typedef {(
+*   Check extends null | undefined // No test.
+*   ? Value
+*   : Value extends {type: Check} // String (type) test.
+*   ? Value
+*   : Value extends Check // Partial test.
+*   ? Value
+*   : Check extends Function // Function test.
+*   ? Predicate<Check, Value> extends Value
+*     ? Predicate<Check, Value>
+*     : never
+*   : never // Some other test?
+* )} MatchesOne
+*   Check whether a node matches a primitive check in the type system.
+* @template Value
+*   Value; typically unist `Node`.
+* @template Check
+*   Value; typically `unist-util-is`-compatible test, but not arrays.
+*/
+/**
+* @typedef {(
+*   Check extends ReadonlyArray<infer T>
+*   ? MatchesOne<Value, T>
+*   : Check extends Array<infer T>
+*   ? MatchesOne<Value, T>
+*   : MatchesOne<Value, Check>
+* )} Matches
+*   Check whether a node matches a check in the type system.
+* @template Value
+*   Value; typically unist `Node`.
+* @template Check
+*   Value; typically `unist-util-is`-compatible test.
+*/
+/**
+* @typedef {0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10} Uint
+*   Number; capped reasonably.
+*/
+/**
+* @typedef {I extends 0 ? 1 : I extends 1 ? 2 : I extends 2 ? 3 : I extends 3 ? 4 : I extends 4 ? 5 : I extends 5 ? 6 : I extends 6 ? 7 : I extends 7 ? 8 : I extends 8 ? 9 : 10} Increment
+*   Increment a number in the type system.
+* @template {Uint} [I=0]
+*   Index.
+*/
+/**
+* @typedef {(
+*   Node extends UnistParent
+*   ? Node extends {children: Array<infer Children>}
+*     ? Child extends Children ? Node : never
+*     : never
+*   : never
+* )} InternalParent
+*   Collect nodes that can be parents of `Child`.
+* @template {UnistNode} Node
+*   All node types in a tree.
+* @template {UnistNode} Child
+*   Node to search for.
+*/
+/**
+* @typedef {InternalParent<InclusiveDescendant<Tree>, Child>} Parent
+*   Collect nodes in `Tree` that can be parents of `Child`.
+* @template {UnistNode} Tree
+*   All node types in a tree.
+* @template {UnistNode} Child
+*   Node to search for.
+*/
+/**
+* @typedef {(
+*   Depth extends Max
+*   ? never
+*   :
+*     | InternalParent<Node, Child>
+*     | InternalAncestor<Node, InternalParent<Node, Child>, Max, Increment<Depth>>
+* )} InternalAncestor
+*   Collect nodes in `Tree` that can be ancestors of `Child`.
+* @template {UnistNode} Node
+*   All node types in a tree.
+* @template {UnistNode} Child
+*   Node to search for.
+* @template {Uint} [Max=10]
+*   Max; searches up to this depth.
+* @template {Uint} [Depth=0]
+*   Current depth.
+*/
+/**
+* @typedef {InternalAncestor<InclusiveDescendant<Tree>, Child>} Ancestor
+*   Collect nodes in `Tree` that can be ancestors of `Child`.
+* @template {UnistNode} Tree
+*   All node types in a tree.
+* @template {UnistNode} Child
+*   Node to search for.
+*/
+/**
+* @typedef {(
+*   Tree extends UnistParent
+*     ? Depth extends Max
+*       ? Tree
+*       : Tree | InclusiveDescendant<Tree['children'][number], Max, Increment<Depth>>
+*     : Tree
+* )} InclusiveDescendant
+*   Collect all (inclusive) descendants of `Tree`.
+*
+*   > 👉 **Note**: for performance reasons, this seems to be the fastest way to
+*   > recurse without actually running into an infinite loop, which the
+*   > previous version did.
+*   >
+*   > Practically, a max of `2` is typically enough assuming a `Root` is
+*   > passed, but it doesn’t improve performance.
+*   > It gets higher with `List > ListItem > Table > TableRow > TableCell`.
+*   > Using up to `10` doesn’t hurt or help either.
+* @template {UnistNode} Tree
+*   Tree type.
+* @template {Uint} [Max=10]
+*   Max; searches up to this depth.
+* @template {Uint} [Depth=0]
+*   Current depth.
+*/
+/**
+* @typedef {'skip' | boolean} Action
+*   Union of the action types.
+*
+* @typedef {number} Index
+*   Move to the sibling at `index` next (after node itself is completely
+*   traversed).
+*
+*   Useful if mutating the tree, such as removing the node the visitor is
+*   currently on, or any of its previous siblings.
+*   Results less than 0 or greater than or equal to `children.length` stop
+*   traversing the parent.
+*
+* @typedef {[(Action | null | undefined | void)?, (Index | null | undefined)?]} ActionTuple
+*   List with one or two values, the first an action, the second an index.
+*
+* @typedef {Action | ActionTuple | Index | null | undefined | void} VisitorResult
+*   Any value that can be returned from an enter visitor.
+*
+*   Like `VisitorResultExit`,
+*   but `SKIP` can also be returned,
+*   to not walk the children of the node,
+*   and `ActionTuple` can be used to combine an action with an index.
+*
+* @typedef {Index | boolean | null | undefined | void} VisitorResultExit
+*   Any value that can be returned from an exit visitor.
+*/
+/**
+* @callback Visitor
+*   Handle a node (matching `test`, if given) before its children.
+*
+*   Changes inside `node` are walked next.
+*   Replacing or removing it is easier in `exit`.
+*   When replacing or removing it here,
+*   return `SKIP` (as otherwise its old children are walked),
+*   or `[SKIP, index]` to continue with the node now at `index`.
+*   Changing next siblings (in walk order) is fine;
+*   changing previous siblings needs a new `Index`.
+*   Removing an ancestor or changing its previous siblings is not supported.
+* @param {Visited} node
+*   Found node.
+* @param {Array<VisitedParents>} ancestors
+*   Ancestors of `node`.
+* @param {number | undefined} index
+*   Index of `node` in its parent (the last of `ancestors`),
+*   or `undefined` for the tree itself.
+* @returns {VisitorResult}
+*   What to do next.
+*
+*   Like `VisitorExit`,
+*   but `SKIP` can also be returned,
+*   to not walk the children of `node`.
+*   Passing a tuple back (`ActionTuple`) only makes sense as `[SKIP, Index]`.
+* @template {UnistNode} [Visited=UnistNode]
+*   Visited node type.
+* @template {UnistParent} [VisitedParents=UnistParent]
+*   Ancestor type.
+*/
+/**
+* @callback VisitorExit
+*   Handle a node (matching `test`, if given) after its children.
+*
+*   Changes inside `node` are not walked,
+*   which makes this a good place to change `node` based on its children,
+*   or to replace or remove it.
+*   When removing `node` or changing previous siblings (in walk order),
+*   return a new `Index`.
+*   Removing an ancestor or changing its previous siblings is not supported.
+* @param {Visited} node
+*   Found node.
+* @param {Array<VisitedParents>} ancestors
+*   Ancestors of `node`.
+* @param {number | undefined} index
+*   Index of `node` in its parent (the last of `ancestors`),
+*   or `undefined` for the tree itself.
+* @returns {VisitorResultExit}
+*   What to do next.
+*
+*   `CONTINUE` (`true`, nothing) continues as normal,
+*   `EXIT` (`false`) stops traversing,
+*   and `Index` continues at that sibling.
+* @template {UnistNode} [Visited=UnistNode]
+*   Visited node type.
+* @template {UnistParent} [VisitedParents=UnistParent]
+*   Ancestor type.
+*/
+/**
+* @template {UnistNode} [Visited=UnistNode]
+*   Visited node type.
+* @template {UnistParent} [VisitedParents=UnistParent]
+*   Ancestor type.
+* @typedef Visitors
+*   Handle nodes when entering and exiting them.
+*   The `enter` visitor is optional while `exit` is required.
+*
+*   Pass an `enter` visitor directly to only handle nodes when entering them.
+*
+*   `enter` is called before children (if any) are walked and `exit` after that.
+*   `exit` is still called when `enter` returns `SKIP`.
+*   Both `enter` and `exit` are only called for nodes that match an optional `test`.
+* @property {Visitor<Visited, VisitedParents> | null | undefined} [enter]
+*   Handle a node before its children (optional).
+* @property {VisitorExit<Visited, VisitedParents>} exit
+*   Handle a node after its children.
+*/
+/**
+* @typedef {Visitor<Matches<InclusiveDescendant<Tree>, Check>, Ancestor<Tree, Matches<InclusiveDescendant<Tree>, Check>>>} BuildVisitor
+*   Build a typed `Visitor` function from a tree and a test.
+*
+*   It will infer which values are passed as `node` and which as `parents`.
+* @template {UnistNode} [Tree=UnistNode]
+*   Tree type.
+* @template {Test} [Check=Test]
+*   Test type.
+*/
+/**
+* @typedef {Visitors<Matches<InclusiveDescendant<Tree>, Check>, Ancestor<Tree, Matches<InclusiveDescendant<Tree>, Check>>>} BuildVisitors
+*   Build typed `Visitors` from a tree and a test.
+*
+*   It will infer which values are passed as `node` and which as `parents`.
+* @template {UnistNode} [Tree=UnistNode]
+*   Tree type.
+* @template {Test} [Check=Test]
+*   Test type.
+*/
+/** @type {Readonly<ActionTuple>} */
+const empty = [];
+/**
+* Visit nodes, with ancestral information.
+*
+* This algorithm performs *depth-first* *tree traversal* in *preorder*
+* (**NLR**) or if `reverse` is given,
+* in *reverse preorder* (**NRL**).
+* An `exit` visitor is called in *postorder* (**LRN**)
+* or if `reverse` is given, in *reverse postorder* (**RLN**).
+*
+* You can choose which nodes are visited by passing a `test`.
+* For complex tests, you should test yourself in a visitor, as it will be
+* faster and will have improved type information.
+*
+* Walking the tree is an intensive task.
+* Make use of the return values of the visitor when possible.
+* Instead of walking a tree multiple times, walk it once, use `unist-util-is`
+* to check if a node matches, and then perform different operations.
+*
+* You can change the tree.
+* Changes inside a node made when entering it are walked,
+* changes made when exiting it are not.
+* See `Visitor` and `VisitorExit` for more info.
+*
+* @overload
+* @param {Tree} tree
+*   Tree to traverse.
+* @param {Check} check
+*   `unist-util-is`-compatible test.
+* @param {BuildVisitor<Tree, Check>} enter
+*   Handle each node when entering it.
+* @param {boolean | null | undefined} [reverse]
+*   Walk children from last to first;
+*   for `enter`, reverse preorder (NRL) instead of preorder (NLR);
+*   for `exit`, reverse postorder (RLN) instead of postorder (LRN).
+* @returns {undefined}
+*   Nothing.
+*
+* @overload
+* @param {Tree} tree
+*   Tree to traverse.
+* @param {Check} check
+*   `unist-util-is`-compatible test.
+* @param {BuildVisitors<Tree, Check>} visitors
+*   Handle each node when exiting it, and optionally when entering it.
+* @param {boolean | null | undefined} [reverse]
+*   Walk children from last to first;
+*   for `enter`, reverse preorder (NRL) instead of preorder (NLR);
+*   for `exit`, reverse postorder (RLN) instead of postorder (LRN).
+* @returns {undefined}
+*   Nothing.
+*
+* @overload
+* @param {Tree} tree
+*   Tree to traverse.
+* @param {BuildVisitor<Tree>} enter
+*   Handle each node when entering it.
+* @param {boolean | null | undefined} [reverse]
+*   Walk children from last to first;
+*   for `enter`, reverse preorder (NRL) instead of preorder (NLR);
+*   for `exit`, reverse postorder (RLN) instead of postorder (LRN).
+* @returns {undefined}
+*   Nothing.
+*
+* @overload
+* @param {Tree} tree
+*   Tree to traverse.
+* @param {BuildVisitors<Tree>} visitors
+*   Handle each node when exiting it, and optionally when entering it.
+* @param {boolean | null | undefined} [reverse]
+*   Walk children from last to first;
+*   for `enter`, reverse preorder (NRL) instead of preorder (NLR);
+*   for `exit`, reverse postorder (RLN) instead of postorder (LRN).
+* @returns {undefined}
+*   Nothing.
+*
+* @param {UnistNode} tree
+*   Tree to traverse.
+* @param {Visitor | Visitors | Test} testOrEnterOrVisitors
+*   `unist-util-is`-compatible test, `enter`, or `visitors`.
+* @param {Visitor | Visitors | boolean | null | undefined} [enterOrVisitorsOrReverse]
+*   `enter`, `visitors`, or `reverse` after a test.
+* @param {boolean | null | undefined} [reverse]
+*   Walk children from last to first;
+*   for `enter`, reverse preorder (NRL) instead of preorder (NLR);
+*   for `exit`, reverse postorder (RLN) instead of postorder (LRN).
+* @returns {undefined}
+*   Nothing.
+*
+* @template {UnistNode} Tree
+*   Node type.
+* @template {Test} Check
+*   `unist-util-is`-compatible test.
+*/
+function visitParents(tree, testOrEnterOrVisitors, enterOrVisitorsOrReverse, reverse) {
+	if (!tree || typeof tree !== "object") throw new Error("Unexpected value `" + tree + "` for `tree`, expected node");
+	let preorder = true;
+	/** @type {Test} */
+	let check;
+	/** @type {Visitors | Visitor} */
+	let visitors;
+	/** @type {Visitor | null | undefined} */
+	let enter;
+	/** @type {VisitorExit | null | undefined} */
+	let exit;
+	if (typeof enterOrVisitorsOrReverse === "function" || enterOrVisitorsOrReverse && typeof enterOrVisitorsOrReverse === "object") {
+		check = testOrEnterOrVisitors;
+		visitors = enterOrVisitorsOrReverse;
+		if (reverse) preorder = false;
+	} else {
+		visitors = testOrEnterOrVisitors;
+		if (enterOrVisitorsOrReverse) preorder = false;
+	}
+	if (typeof visitors === "function") enter = visitors;
+	else if (visitors && typeof visitors === "object") {
+		if (visitors.enter === null || visitors.enter === void 0) {} else if (typeof visitors.enter === "function") enter = visitors.enter;
+		else throw new Error("Unexpected value `" + visitors.enter + "` for `visitors.enter`, expected optional visitor");
+		if (typeof visitors.exit === "function") exit = visitors.exit;
+		else throw new Error("Unexpected value `" + visitors.exit + "` for `visitors.exit`, expected visitor (pass a visitor directly if you only want an enter visitor)");
+	} else throw new Error("Unexpected value `" + visitors + "` for `enter` or `visitors`, expected visitor or object with visitors");
+	const is = convert(check);
+	const step = preorder ? 1 : -1;
+	factory(tree, void 0, [])();
+	/**
+	* Create a function to visit a node.
+	*
+	* @param {UnistNode} node
+	*   Node to visit.
+	* @param {number | undefined} index
+	*   Index of `node` in its parent.
+	* @param {Array<UnistParent>} parents
+	*   Ancestors of `node`.
+	* @returns {() => Readonly<ActionTuple>}
+	*   Visit `node`.
+	*/
+	function factory(node, index, parents) {
+		const value = node && typeof node === "object" ? node : {};
+		if (typeof value.type === "string") {
+			const name = typeof value.tagName === "string" ? value.tagName : typeof value.name === "string" ? value.name : void 0;
+			Object.defineProperty(visit, "name", { value: "node (" + color(node.type + (name ? "<" + name + ">" : "")) + ")" });
+		}
+		return visit;
+		function visit() {
+			const matches = !check || is(node, index, parents[parents.length - 1] || void 0);
+			/** @type {Readonly<ActionTuple>} */
+			let result = empty;
+			if (enter && matches) {
+				result = toResult(enter(node, parents, index));
+				if (result[0] === false) return result;
+			}
+			if ("children" in node && node.children) {
+				const nodeAsParent = node;
+				if (nodeAsParent.children && result[0] !== "skip") {
+					let offset = (preorder ? -1 : nodeAsParent.children.length) + step;
+					const grandparents = [...parents, nodeAsParent];
+					while (offset > -1 && offset < nodeAsParent.children.length) {
+						const subresult = factory(nodeAsParent.children[offset], offset, grandparents)();
+						if (subresult[0] === false) return subresult;
+						offset = typeof subresult[1] === "number" ? subresult[1] : offset + step;
+					}
+				}
+			}
+			if (exit && matches) {
+				const exitResult = toResult(exit(node, parents, index));
+				if (exitResult[0] === "skip") throw new Error("Unexpected value `" + exitResult[0] + "` from `exit`, expected `CONTINUE`, `EXIT`, index, or nothing");
+				if (exitResult[0] === false || typeof exitResult[1] === "number") return exitResult;
+			}
+			return result;
+		}
+	}
+}
+/**
+* Turn a return value into a clean result.
+*
+* @param {VisitorResult} value
+*   Valid return values from visitors.
+* @returns {Readonly<ActionTuple>}
+*   Clean result.
+*/
+function toResult(value) {
+	if (Array.isArray(value)) return value;
+	if (typeof value === "number") return [true, value];
+	return value === null || value === void 0 ? empty : [value];
+}
+// node_modules/unist-util-visit/lib/index.js
+/**
+* @import {Node as UnistNode, Parent as UnistParent} from 'unist'
+* @import {
+*   InclusiveDescendant,
+*   Matches,
+*   Visitors as ParentsVisitors,
+*   VisitorResult,
+*   VisitorResultExit
+* } from 'unist-util-visit-parents'
+*/
+/**
+* @typedef {Exclude<import('unist-util-is').Test, undefined> | undefined} Test
+*   Test from `unist-util-is`.
+*
+*   Note: we have remove and add `undefined`, because otherwise when generating
+*   automatic `.d.ts` files, TS tries to flatten paths from a local perspective,
+*   which doesn’t work when publishing on npm.
+*/
+/**
+* @typedef {(
+*   Node extends UnistParent
+*   ? Node extends {children: Array<infer Children>}
+*     ? Child extends Children ? Node : never
+*     : never
+*   : never
+* )} InternalParent
+*   Collect nodes that can be parents of `Child`.
+* @template {UnistNode} Node
+*   All node types in a tree.
+* @template {UnistNode} Child
+*   Node to search for.
+*/
+/**
+* @typedef {InternalParent<InclusiveDescendant<Tree>, Child>} Parent
+*   Collect nodes in `Tree` that can be parents of `Child`.
+* @template {UnistNode} Tree
+*   All node types in a tree.
+* @template {UnistNode} Child
+*   Node to search for.
+*/
+/**
+* @callback Visitor
+*   Handle a node (matching `test`, if given) before its children.
+*
+*   Like `Visitor` in `unist-util-visit-parents`,
+*   but with `index` and `parent` instead of `parents`.
+* @param {Visited} node
+*   Found node.
+* @param {Visited extends UnistNode ? number | undefined : never} index
+*   Index of `node` in `parent`,
+*   or `undefined` for the tree itself.
+* @param {Ancestor extends UnistParent ? Ancestor | undefined : never} parent
+*   Parent of `node`,
+*   or `undefined` for the tree itself.
+* @returns {VisitorResult}
+*   What to do next.
+* @template {UnistNode} [Visited=UnistNode]
+*   Visited node type.
+* @template {UnistParent} [Ancestor=UnistParent]
+*   Ancestor type.
+*/
+/**
+* @callback VisitorExit
+*   Handle a node (matching `test`, if given) after its children.
+*
+*   Like `VisitorExit` in `unist-util-visit-parents`,
+*   but with `index` and `parent` instead of `parents`.
+* @param {Visited} node
+*   Found node.
+* @param {Visited extends UnistNode ? number | undefined : never} index
+*   Index of `node` in `parent`,
+*   or `undefined` for the tree itself.
+* @param {Ancestor extends UnistParent ? Ancestor | undefined : never} parent
+*   Parent of `node`,
+*   or `undefined` for the tree itself.
+* @returns {VisitorResultExit}
+*   What to do next.
+* @template {UnistNode} [Visited=UnistNode]
+*   Visited node type.
+* @template {UnistParent} [Ancestor=UnistParent]
+*   Ancestor type.
+*/
+/**
+* @template {UnistNode} [Visited=UnistNode]
+*   Visited node type.
+* @template {UnistParent} [Ancestor=UnistParent]
+*   Ancestor type.
+* @typedef Visitors
+*   Handle nodes when entering and exiting them.
+*
+*   Like `Visitors` in `unist-util-visit-parents`.
+* @property {Visitor<Visited, Ancestor> | null | undefined} [enter]
+*   Handle a node before its children (optional).
+* @property {VisitorExit<Visited, Ancestor>} exit
+*   Handle a node after its children.
+*/
+/**
+* @typedef {Visitor<Visited, Parent<Ancestor, Visited>>} BuildVisitorFromMatch
+*   Build a typed `Visitor` function from a node and all possible parents.
+*
+*   It will infer which values are passed as `node` and which as `parent`.
+* @template {UnistNode} Visited
+*   Node type.
+* @template {UnistParent} Ancestor
+*   Parent type.
+*/
+/**
+* @typedef {(
+*   BuildVisitorFromMatch<
+*     Matches<Descendant, Check>,
+*     Extract<Descendant, UnistParent>
+*   >
+* )} BuildVisitorFromDescendants
+*   Build a typed `Visitor` function from a list of descendants and a test.
+*
+*   It will infer which values are passed as `node` and which as `parent`.
+* @template {UnistNode} Descendant
+*   Node type.
+* @template {Test} Check
+*   Test type.
+*/
+/**
+* @typedef {(
+*   BuildVisitorFromDescendants<
+*     InclusiveDescendant<Tree>,
+*     Check
+*   >
+* )} BuildVisitor
+*   Build a typed `Visitor` function from a tree and a test.
+*
+*   It will infer which values are passed as `node` and which as `parent`.
+* @template {UnistNode} [Tree=UnistNode]
+*   Node type.
+* @template {Test} [Check=Test]
+*   Test type.
+*/
+/**
+* @typedef {(
+*   Visitors<
+*     Matches<InclusiveDescendant<Tree>, Check>,
+*     Parent<
+*       Extract<InclusiveDescendant<Tree>, UnistParent>,
+*       Matches<InclusiveDescendant<Tree>, Check>
+*     >
+*   >
+* )} BuildVisitors
+*   Build typed `Visitors` from a tree and a test.
+*
+*   It will infer which values are passed as `node` and which as `parent`.
+* @template {UnistNode} [Tree=UnistNode]
+*   Node type.
+* @template {Test} [Check=Test]
+*   Test type.
+*/
+/**
+* Visit nodes.
+*
+* This algorithm performs *depth-first* *tree traversal* in *preorder*
+* (**NLR**) or if `reverse` is given,
+* in *reverse preorder* (**NRL**).
+* An `exit` visitor is called in *postorder* (**LRN**)
+* or if `reverse` is given, in *reverse postorder* (**RLN**).
+*
+* You can choose which nodes are visited by passing a `test`.
+* For complex tests, you should test yourself in a visitor, as it will be
+* faster and will have improved type information.
+*
+* Walking the tree is an intensive task.
+* Make use of the return values of the visitor when possible.
+* Instead of walking a tree multiple times, walk it once, use `unist-util-is`
+* to check if a node matches, and then perform different operations.
+*
+* You can change the tree.
+* Changes inside a node made when entering it are walked,
+* changes made when exiting it are not.
+* See `Visitor` and `VisitorExit` for more info.
+*
+* @overload
+* @param {Tree} tree
+*   Tree to traverse.
+* @param {Check} check
+*   `unist-util-is`-compatible test.
+* @param {BuildVisitor<Tree, Check> | BuildVisitors<Tree, Check>} visitors
+*   Handle each node when entering it,
+*   or `{enter, exit}` to also handle it when exiting it.
+* @param {boolean | null | undefined} [reverse]
+*   Walk children from last to first;
+*   for `enter`, reverse preorder (NRL) instead of preorder (NLR);
+*   for `exit`, reverse postorder (RLN) instead of postorder (LRN).
+* @returns {undefined}
+*   Nothing.
+*
+* @overload
+* @param {Tree} tree
+*   Tree to traverse.
+* @param {BuildVisitor<Tree> | BuildVisitors<Tree>} visitors
+*   Handle each node when entering it,
+*   or `{enter, exit}` to also handle it when exiting it.
+* @param {boolean | null | undefined} [reverse]
+*   Walk children from last to first;
+*   for `enter`, reverse preorder (NRL) instead of preorder (NLR);
+*   for `exit`, reverse postorder (RLN) instead of postorder (LRN).
+* @returns {undefined}
+*   Nothing.
+*
+* @param {UnistNode} tree
+*   Tree to traverse.
+* @param {Visitor | Visitors | Test} testOrEnterOrVisitors
+*   `unist-util-is`-compatible test, `enter`, or `visitors`.
+* @param {Visitor | Visitors | boolean | null | undefined} [enterOrVisitorsOrReverse]
+*   `enter`, `visitors`, or `reverse` after a test.
+* @param {boolean | null | undefined} [maybeReverse]
+*   Walk children from last to first;
+*   for `enter`, reverse preorder (NRL) instead of preorder (NLR);
+*   for `exit`, reverse postorder (RLN) instead of postorder (LRN).
+* @returns {undefined}
+*   Nothing.
+*
+* @template {UnistNode} Tree
+*   Node type.
+* @template {Test} Check
+*   `unist-util-is`-compatible test.
+*/
+function visit(tree, testOrEnterOrVisitors, enterOrVisitorsOrReverse, maybeReverse) {
+	/** @type {Test} */
+	let check;
+	/** @type {Visitor | Visitors} */
+	let visitors;
+	/** @type {boolean | null | undefined} */
+	let reverse;
+	if (typeof enterOrVisitorsOrReverse === "function" || enterOrVisitorsOrReverse && typeof enterOrVisitorsOrReverse === "object") {
+		check = testOrEnterOrVisitors;
+		visitors = enterOrVisitorsOrReverse;
+		reverse = maybeReverse;
+	} else {
+		visitors = testOrEnterOrVisitors;
+		reverse = enterOrVisitorsOrReverse;
+	}
+	if (typeof visitors === "function") visitParents(tree, check, wrap(visitors), reverse);
+	else visitParents(tree, check, wrapVisitors(visitors), reverse);
+}
+/**
+* Turn `visit` visitors into `visitParents` visitors.
+*
+* @param {Visitors} visitors
+*   Visitors for `visit`.
+* @returns {ParentsVisitors}
+*   Visitors for `visitParents`.
+*/
+function wrapVisitors(visitors) {
+	if (!visitors || typeof visitors !== "object") return visitors;
+	return {
+		enter: typeof visitors.enter === "function" ? wrap(visitors.enter) : visitors.enter,
+		exit: typeof visitors.exit === "function" ? wrap(visitors.exit) : visitors.exit
+	};
+}
+/**
+* Turn a `visit` visitor into a `visitParents` one.
+*
+* @template {VisitorResult} Result
+*   Result type.
+* @param {(node: UnistNode, index: number | undefined, parent: UnistParent | undefined) => Result} visitor
+*   Visitor for `visit`.
+* @returns {(node: UnistNode, parents: Array<UnistParent>, index: number | undefined) => Result}
+*   Visitor for `visitParents`.
+*/
+function wrap(visitor) {
+	return overload;
+	/**
+	* Call `visitor` with `index` and `parent` instead of `parents`.
+	*
+	* @param {UnistNode} node
+	*   Visited node.
+	* @param {Array<UnistParent>} parents
+	*   Ancestors of `node`.
+	* @param {number | undefined} index
+	*   Index of `node` in its parent.
+	* @returns {Result}
+	*   What to do next.
+	*/
+	function overload(node, parents, index) {
+		return visitor(node, index, parents[parents.length - 1]);
+	}
+}
+// node_modules/mdast-util-to-markdown/lib/util/format-heading-as-setext.js
+/**
+* @import {State} from 'mdast-util-to-markdown'
+* @import {Heading} from 'mdast'
+*/
+/**
+* Checks if a heading can be formatted as a setext heading.
+*
+* @param {Heading} node
+*   Node to check.
+* @param {State} state
+*   Info passed around.
+* @returns {boolean}
+*   Whether the heading can be formatted as a setext heading.
+*/
+function formatHeadingAsSetext(node, state) {
+	let literalWithBreak = false;
+	visit(node, function(node) {
+		if ("value" in node && /\r?\n|\r/.test(node.value) || node.type === "break") {
+			literalWithBreak = true;
+			return false;
+		}
+	});
+	return Boolean((!node.depth || node.depth < 3) && toString(node) && (state.options.setext || literalWithBreak));
+}
+// node_modules/mdast-util-to-markdown/lib/handle/heading.js
+/**
+* @import {Info, State} from 'mdast-util-to-markdown'
+* @import {Heading, Parents} from 'mdast'
+*/
+/**
+* Serialize a heading node.
+*
+* @param {Heading} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function heading(node, _, state, info) {
+	const rank = Math.max(Math.min(6, node.depth || 1), 1);
+	const tracker = state.createTracker(info);
+	if (formatHeadingAsSetext(node, state)) {
+		const exit = state.enter("headingSetext");
+		const subexit = state.enter("phrasing");
+		const value = state.containerPhrasing(node, {
+			...tracker.current(),
+			before: "\n",
+			after: "\n"
+		});
+		subexit();
+		exit();
+		return value + "\n" + (rank === 1 ? "=" : "-").repeat(value.length - (Math.max(value.lastIndexOf("\r"), value.lastIndexOf("\n")) + 1));
+	}
+	const sequence = "#".repeat(rank);
+	const exit = state.enter("headingAtx");
+	const subexit = state.enter("phrasing");
+	tracker.move(sequence + " ");
+	let value = state.containerPhrasing(node, {
+		before: "# ",
+		after: "\n",
+		...tracker.current()
+	});
+	const head = value.charCodeAt(0);
+	if (head === 9 || head === 32) value = encodeCharacterReference(head) + value.slice(1);
+	value = value ? sequence + " " + value : sequence;
+	if (state.options.closeAtx) value += " " + sequence;
+	subexit();
+	exit();
+	return value;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/html.js
+/**
+* @import {Html} from 'mdast'
+*/
+html.peek = htmlPeek;
+/**
+* Serialize an HTML node.
+*
+* @param {Html} node
+*   Node to serialize.
+* @returns {string}
+*   Serialized markdown.
+*/
+function html(node) {
+	return node.value || "";
+}
+/**
+* Peek at this node.
+*
+* @returns {string}
+*   Start of the serialized markdown.
+*/
+function htmlPeek() {
+	return "<";
+}
+// node_modules/mdast-util-to-markdown/lib/handle/image.js
+/**
+* @import {Info, State} from 'mdast-util-to-markdown'
+* @import {Image, Parents} from 'mdast'
+*/
+image.peek = imagePeek;
+/**
+* Serialize an image node.
+*
+* @param {Image} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function image(node, _, state, info) {
+	const quote = checkQuote(state);
+	const suffix = quote === "\"" ? "Quote" : "Apostrophe";
+	const exit = state.enter("image");
+	let subexit = state.enter("label");
+	const tracker = state.createTracker(info);
+	let value = tracker.move("![");
+	value += tracker.move(state.safe(node.alt, {
+		before: value,
+		after: "]",
+		...tracker.current()
+	}));
+	value += tracker.move("](");
+	subexit();
+	if (!node.url && node.title || /^<|[\0- \u007F]/.test(node.url)) {
+		subexit = state.enter("destinationLiteral");
+		value += tracker.move("<");
+		value += tracker.move(state.safe(node.url, {
+			before: value,
+			after: ">",
+			...tracker.current()
+		}));
+		value += tracker.move(">");
+	} else {
+		subexit = state.enter("destinationRaw");
+		value += tracker.move(state.safe(node.url, {
+			before: value,
+			after: node.title ? " " : ")",
+			...tracker.current()
+		}));
+	}
+	subexit();
+	if (node.title) {
+		subexit = state.enter(`title${suffix}`);
+		value += tracker.move(" " + quote);
+		value += tracker.move(state.safe(node.title, {
+			before: value,
+			after: quote,
+			...tracker.current()
+		}));
+		value += tracker.move(quote);
+		subexit();
+	}
+	value += tracker.move(")");
+	exit();
+	return value;
+}
+/**
+* Peek at this node.
+*
+* @returns {string}
+*   Start of the serialized markdown.
+*/
+function imagePeek() {
+	return "!";
+}
+// node_modules/mdast-util-to-markdown/lib/handle/image-reference.js
+/**
+* @import {Info, State} from 'mdast-util-to-markdown'
+* @import {ImageReference, Parents} from 'mdast'
+*/
+imageReference.peek = imageReferencePeek;
+/**
+* Serialize an image reference node.
+*
+* @param {ImageReference} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function imageReference(node, _, state, info) {
+	const type = node.referenceType;
+	const exit = state.enter("imageReference");
+	let subexit = state.enter("label");
+	const tracker = state.createTracker(info);
+	let value = tracker.move("![");
+	const alt = state.safe(node.alt, {
+		before: value,
+		after: "]",
+		...tracker.current()
+	});
+	value += tracker.move(alt + "][");
+	subexit();
+	const stack = state.stack;
+	state.stack = stack.filter(function(d) {
+		return d !== "phrasing";
+	});
+	subexit = state.enter("reference");
+	const reference = state.safe(state.associationId(node), {
+		before: value,
+		after: "]",
+		...tracker.current()
+	});
+	subexit();
+	state.stack = stack;
+	exit();
+	if (type === "full" || !alt || alt !== reference) value += tracker.move(reference + "]");
+	else if (type === "shortcut") value = value.slice(0, -1);
+	else value += tracker.move("]");
+	return value;
+}
+/**
+* Peek at this node.
+*
+* @returns {string}
+*   Start of the serialized markdown.
+*/
+function imageReferencePeek() {
+	return "!";
+}
+// node_modules/mdast-util-to-markdown/lib/handle/inline-code.js
+/**
+* @import {State} from 'mdast-util-to-markdown'
+* @import {InlineCode, Parents} from 'mdast'
+*/
+inlineCode.peek = inlineCodePeek;
+/**
+* Serialize an inline code node.
+*
+* @param {InlineCode} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @returns {string}
+*   Serialized markdown.
+*/
+function inlineCode(node, _, state) {
+	let value = node.value || "";
+	let sequence = "`";
+	let index = -1;
+	while (new RegExp("(^|[^`])" + sequence + "([^`]|$)").test(value)) sequence += "`";
+	if (/[^\n\r ]/.test(value) && (/^[\n\r ]/.test(value) && /[\n\r ]$/.test(value) || /^`|`$/.test(value))) value = " " + value + " ";
+	while (++index < state.unsafe.length) {
+		const pattern = state.unsafe[index];
+		const expression = state.compilePattern(pattern);
+		if (!pattern.atBreak) continue;
+		/** @type {RegExpExecArray | null} */
+		let match;
+		while (match = expression.exec(value)) {
+			let position = match.index;
+			if (value.charCodeAt(position) === 10 && value.charCodeAt(position - 1) === 13) position--;
+			value = value.slice(0, position) + " " + value.slice(match.index + 1);
+		}
+	}
+	return sequence + value + sequence;
+}
+/**
+* Peek at this node.
+*
+* @returns {string}
+*   Start of the serialized markdown.
+*/
+function inlineCodePeek() {
+	return "`";
+}
+// node_modules/mdast-util-to-markdown/lib/util/format-link-as-autolink.js
+/**
+* @import {State} from 'mdast-util-to-markdown'
+* @import {Link} from 'mdast'
+*/
+/**
+* Checks if a link can be formatted as an autolink.
+*
+* @param {Link} node
+*   Node to check.
+* @param {State} state
+*   Info passed around.
+* @returns {boolean}
+*   Whether the link can be formatted as an autolink.
+*/
+function formatLinkAsAutolink(node, state) {
+	const raw = toString(node);
+	return Boolean(!state.options.resourceLink && node.url && !node.title && node.children && node.children.length === 1 && node.children[0].type === "text" && (raw === node.url || "mailto:" + raw === node.url) && /^[a-z][+\-.a-z]+:/i.test(node.url) && !/[\0- <>\u007F]/.test(node.url));
+}
+// node_modules/mdast-util-to-markdown/lib/handle/link.js
+/**
+* @import {Info, State} from 'mdast-util-to-markdown'
+* @import {Link, Parents} from 'mdast'
+* @import {Exit} from '../types.js'
+*/
+link.peek = linkPeek;
+/**
+* Serialize a link node.
+*
+* @param {Link} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function link(node, _, state, info) {
+	const quote = checkQuote(state);
+	const suffix = quote === "\"" ? "Quote" : "Apostrophe";
+	const tracker = state.createTracker(info);
+	if (formatLinkAsAutolink(node, state)) {
+		const stack = state.stack;
+		state.stack = stack.filter(function(d) {
+			return d !== "phrasing";
+		});
+		const exit = state.enter("autolink");
+		let value = tracker.move("<");
+		value += tracker.move(state.containerPhrasing(node, {
+			before: value,
+			after: ">",
+			...tracker.current()
+		}));
+		value += tracker.move(">");
+		exit();
+		state.stack = stack;
+		return value;
+	}
+	const exit = state.enter("link");
+	let subexit = state.enter("label");
+	let value = tracker.move("[");
+	const text = state.containerPhrasing(node, {
+		before: value,
+		after: "](",
+		...tracker.current()
+	});
+	value += tracker.move(text);
+	subexit();
+	value += tracker.move("](");
+	const enclose = /^<|[\0- \u007F]/.test(node.url);
+	const last = info.before.charAt(info.before.length - 1);
+	let title = node.title || void 0;
+	if (!title && !enclose && (last === "\n" || last === "\r")) {
+		let index = 0;
+		while (index < text.length && text.charCodeAt(index) !== 93) index += text.charCodeAt(index) === 92 ? 2 : 1;
+		if (text.charCodeAt(index + 1) === 58) title = "";
+	}
+	if (!node.url && typeof title === "string" || enclose) {
+		subexit = state.enter("destinationLiteral");
+		value += tracker.move("<");
+		value += tracker.move(state.safe(node.url, {
+			before: value,
+			after: ">",
+			...tracker.current()
+		}));
+		value += tracker.move(">");
+	} else {
+		subexit = state.enter("destinationRaw");
+		value += tracker.move(state.safe(node.url, {
+			before: value,
+			after: typeof title === "string" ? " " : ")",
+			...tracker.current()
+		}));
+	}
+	subexit();
+	if (typeof title === "string") {
+		subexit = state.enter(`title${suffix}`);
+		value += tracker.move(" " + quote);
+		value += tracker.move(state.safe(title, {
+			before: value,
+			after: quote,
+			...tracker.current()
+		}));
+		value += tracker.move(quote);
+		subexit();
+	}
+	value += tracker.move(")");
+	exit();
+	return value;
+}
+/**
+* Peek at this node.
+*
+* @param {Link} node
+*   Node to peek at.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @returns {string}
+*   Start of the serialized markdown.
+*/
+function linkPeek(node, _, state) {
+	return formatLinkAsAutolink(node, state) ? "<" : "[";
+}
+// node_modules/mdast-util-to-markdown/lib/handle/link-reference.js
+/**
+* @import {Info, State} from 'mdast-util-to-markdown'
+* @import {LinkReference, Parents} from 'mdast'
+*/
+linkReference.peek = linkReferencePeek;
+/**
+* Serialize a link reference node.
+*
+* @param {LinkReference} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function linkReference(node, _, state, info) {
+	const type = node.referenceType;
+	const exit = state.enter("linkReference");
+	let subexit = state.enter("label");
+	const tracker = state.createTracker(info);
+	let value = tracker.move("[");
+	const text = state.containerPhrasing(node, {
+		before: value,
+		after: "]",
+		...tracker.current()
+	});
+	value += tracker.move(text + "][");
+	subexit();
+	const stack = state.stack;
+	state.stack = stack.filter(function(d) {
+		return d !== "phrasing";
+	});
+	subexit = state.enter("reference");
+	const reference = state.safe(state.associationId(node), {
+		before: value,
+		after: "]",
+		...tracker.current()
+	});
+	subexit();
+	state.stack = stack;
+	exit();
+	if (type === "full" || !text || text !== reference) value += tracker.move(reference + "]");
+	else if (type === "shortcut") value = value.slice(0, -1);
+	else value += tracker.move("]");
+	return value;
+}
+/**
+* Peek at this node.
+*
+* @returns {string}
+*   Start of the serialized markdown.
+*/
+function linkReferencePeek() {
+	return "[";
+}
+// node_modules/mdast-util-to-markdown/lib/util/check-bullet.js
+/**
+* @import {Options, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Checks the preferred list bullet option.
+*
+* @param {State} state
+*   Info passed around.
+* @returns {Exclude<Options['bullet'], null | undefined>}
+*   Preferred list bullet.
+*/
+function checkBullet(state) {
+	const marker = state.options.bullet || "*";
+	if (marker !== "*" && marker !== "+" && marker !== "-") throw new Error("Cannot serialize items with `" + marker + "` for `options.bullet`, expected `*`, `+`, or `-`");
+	return marker;
+}
+// node_modules/mdast-util-to-markdown/lib/util/check-bullet-other.js
+/**
+* @import {Options, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Checks the preferred alternate list bullet option.
+*
+* @param {State} state
+*   Info passed around.
+* @returns {Exclude<Options['bullet'], null | undefined>}
+*   Preferred alternate list bullet.
+*/
+function checkBulletOther(state) {
+	const bullet = checkBullet(state);
+	const bulletOther = state.options.bulletOther;
+	if (!bulletOther) return bullet === "*" ? "-" : "*";
+	if (bulletOther !== "*" && bulletOther !== "+" && bulletOther !== "-") throw new Error("Cannot serialize items with `" + bulletOther + "` for `options.bulletOther`, expected `*`, `+`, or `-`");
+	if (bulletOther === bullet) throw new Error("Expected `bullet` (`" + bullet + "`) and `bulletOther` (`" + bulletOther + "`) to be different");
+	return bulletOther;
+}
+// node_modules/mdast-util-to-markdown/lib/util/check-bullet-ordered.js
+/**
+* @import {Options, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Checks the preferred ordered list bullet option.
+*
+* @param {State} state
+*   Info passed around.
+* @returns {Exclude<Options['bulletOrdered'], null | undefined>}
+*   Preferred ordered list bullet.
+*/
+function checkBulletOrdered(state) {
+	const marker = state.options.bulletOrdered || ".";
+	if (marker !== "." && marker !== ")") throw new Error("Cannot serialize items with `" + marker + "` for `options.bulletOrdered`, expected `.` or `)`");
+	return marker;
+}
+// node_modules/mdast-util-to-markdown/lib/util/check-rule.js
+/**
+* @import {Options, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Checks the preferred rule option.
+*
+* @param {State} state
+*   Info passed around.
+* @returns {Exclude<Options['rule'], null | undefined>}
+*   Preferred rule marker.
+*/
+function checkRule(state) {
+	const marker = state.options.rule || "*";
+	if (marker !== "*" && marker !== "-" && marker !== "_") throw new Error("Cannot serialize rules with `" + marker + "` for `options.rule`, expected `*`, `-`, or `_`");
+	return marker;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/list.js
+/**
+* @import {Info, State} from 'mdast-util-to-markdown'
+* @import {List, Parents} from 'mdast'
+*/
+/**
+* Serialize a list node.
+*
+* @param {List} node
+*   Node to serialize.
+* @param {Parents | undefined} parent
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function list(node, parent, state, info) {
+	const exit = state.enter("list");
+	const bulletCurrent = state.bulletCurrent;
+	/** @type {string} */
+	let bullet = node.ordered ? checkBulletOrdered(state) : checkBullet(state);
+	/** @type {string} */
+	const bulletOther = node.ordered ? bullet === "." ? ")" : "." : checkBulletOther(state);
+	let useDifferentMarker = parent && state.bulletLastUsed ? bullet === state.bulletLastUsed : false;
+	if (!node.ordered) {
+		const firstListItem = node.children ? node.children[0] : void 0;
+		if ((bullet === "*" || bullet === "-") && firstListItem && (!firstListItem.children || !firstListItem.children[0]) && state.stack[state.stack.length - 1] === "list" && state.stack[state.stack.length - 2] === "listItem" && state.stack[state.stack.length - 3] === "list" && state.stack[state.stack.length - 4] === "listItem" && state.indexStack[state.indexStack.length - 1] === 0 && state.indexStack[state.indexStack.length - 2] === 0 && state.indexStack[state.indexStack.length - 3] === 0) useDifferentMarker = true;
+		if (checkRule(state) === bullet && firstListItem) {
+			let index = -1;
+			while (++index < node.children.length) {
+				const item = node.children[index];
+				if (item && item.type === "listItem" && item.children && item.children[0] && item.children[0].type === "thematicBreak") {
+					useDifferentMarker = true;
+					break;
+				}
+			}
+		}
+	}
+	if (useDifferentMarker) bullet = bulletOther;
+	state.bulletCurrent = bullet;
+	const value = state.containerFlow(node, info);
+	state.bulletLastUsed = bullet;
+	state.bulletCurrent = bulletCurrent;
+	exit();
+	return value;
+}
+// node_modules/mdast-util-to-markdown/lib/util/check-list-item-indent.js
+/**
+* @import {Options, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Checks the preferred list item indent option.
+*
+* @param {State} state
+*   Info passed around.
+* @returns {Exclude<Options['listItemIndent'], null | undefined>}
+*   Preferred list item indent.
+*/
+function checkListItemIndent(state) {
+	const style = state.options.listItemIndent || "one";
+	if (style !== "tab" && style !== "one" && style !== "mixed") throw new Error("Cannot serialize items with `" + style + "` for `options.listItemIndent`, expected `tab`, `one`, or `mixed`");
+	return style;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/list-item.js
+/**
+* @import {Info, Map, State} from 'mdast-util-to-markdown'
+* @import {ListItem, Parents} from 'mdast'
+*/
+/**
+* Serialize a list item node.
+*
+* @param {ListItem} node
+*   Node to serialize.
+* @param {Parents | undefined} parent
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function listItem(node, parent, state, info) {
+	const listItemIndent = checkListItemIndent(state);
+	let bullet = state.bulletCurrent || checkBullet(state);
+	if (parent && parent.type === "list" && parent.ordered) bullet = (typeof parent.start === "number" && parent.start > -1 ? parent.start : 1) + (state.options.incrementListMarker === false ? 0 : parent.children.indexOf(node)) + bullet;
+	let size = bullet.length + 1;
+	if (listItemIndent === "tab" || listItemIndent === "mixed" && (parent && parent.type === "list" && parent.spread || node.spread)) size = Math.ceil(size / 4) * 4;
+	const tracker = state.createTracker(info);
+	tracker.move(bullet + " ".repeat(size - bullet.length));
+	tracker.shift(size);
+	const exit = state.enter("listItem");
+	const value = state.indentLines(state.containerFlow(node, tracker.current()), map);
+	exit();
+	return value;
+	/**
+	* Indent lines of the list item.
+	*
+	* @type {Map}
+	*/
+	function map(line, index, blank) {
+		if (index) return (blank ? "" : " ".repeat(size)) + line;
+		return (blank ? bullet : bullet + " ".repeat(size - bullet.length)) + line;
+	}
+}
+// node_modules/mdast-util-to-markdown/lib/handle/paragraph.js
+/**
+* @import {Info, State} from 'mdast-util-to-markdown'
+* @import {Paragraph, Parents} from 'mdast'
+*/
+/**
+* Serialize a paragraph node.
+*
+* @param {Paragraph} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function paragraph(node, _, state, info) {
+	const exit = state.enter("paragraph");
+	const subexit = state.enter("phrasing");
+	const value = state.containerPhrasing(node, info);
+	subexit();
+	exit();
+	return value;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/root.js
+/**
+* @import {Info, State} from 'mdast-util-to-markdown'
+* @import {Parents, Root} from 'mdast'
+*/
+/**
+* Serialize a root node.
+*
+* @param {Root} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function root(node, _, state, info) {
+	if (!node.children.some(function(d) {
+		return phrasing$1(d);
+	})) return state.containerFlow(node, info);
+	const exit = state.enter("phrasing");
+	const value = state.containerPhrasing(node, info);
+	exit();
+	return value;
+}
+// node_modules/mdast-util-to-markdown/lib/util/check-strong.js
+/**
+* @import {Options, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Checks the preferred strong option.
+*
+* @param {State} state
+*   Info passed around.
+* @returns {Exclude<Options['strong'], null | undefined>}
+*   Preferred strong marker.
+*/
+function checkStrong(state) {
+	const marker = state.options.strong || "*";
+	if (marker !== "*" && marker !== "_") throw new Error("Cannot serialize strong with `" + marker + "` for `options.strong`, expected `*`, or `_`");
+	return marker;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/strong.js
+/**
+* @import {AttentionInfo, Info, State} from 'mdast-util-to-markdown'
+* @import {Parents, Strong} from 'mdast'
+*/
+strong.attention = attention;
+strong.peek = peek;
+/**
+* Serialize a strong node.
+*
+* Attention is properly handled by `containerPhrasing`.
+*
+* @param {Strong} node
+*   Node to serialize.
+* @param {Parents | undefined} _
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function strong(node, _, state, info) {
+	const exit = state.enter("phrasing");
+	const item = attentionItem(node, attention, state, state.createTracker(info));
+	const value = item ? serialize([item], info.before, info.after) : "";
+	exit();
+	return value;
+}
+/**
+* Serialize a strong node as attention.
+*
+* @param {Strong} _
+*   Node to serialize.
+* @param {State} state
+*   Info passed around.
+* @returns {AttentionInfo}
+*   Info on how to serialize the node.
+*/
+function attention(_, state) {
+	return {
+		construct: "strong",
+		markers: checkStrong(state) === "*" ? ["*", "_"] : ["_", "*"],
+		sizes: [2]
+	};
+}
+/**
+* Peek at this node.
+*
+* @param {Strong} _
+*   Node to serialize.
+* @param {Parents | undefined} _1
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @returns {string}
+*   Start of the serialized markdown.
+*/
+function peek(_, _1, state) {
+	return state.options.strong || "*";
+}
+// node_modules/mdast-util-to-markdown/lib/handle/text.js
+/**
+* @import {Info, State} from 'mdast-util-to-markdown'
+* @import {Parents, Text} from 'mdast'
+*/
+/**
+* Serialize a text node.
+*
+* @param {Text} node
+*   Node to serialize.
+* @param {Parents | undefined} parent
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @param {Info} info
+*   Info on surrounding context.
+* @returns {string}
+*   Serialized markdown.
+*/
+function text(node, parent, state, info) {
+	/* c8 ignore next -- parent always passed */
+	const siblings = parent ? parent.children : [];
+	const index = state.indexStack[state.indexStack.length - 1];
+	return state.safe(node.value, {
+		...info,
+		afterNode: siblings[index + 1],
+		beforeNode: siblings[index - 1]
+	});
+}
+// node_modules/mdast-util-to-markdown/lib/util/check-rule-repetition.js
+/**
+* @import {Options, State} from 'mdast-util-to-markdown'
+*/
+/**
+* Checks the preferred rule repetition option.
+*
+* @param {State} state
+*   Info passed around.
+* @returns {Exclude<Options['ruleRepetition'], null | undefined>}
+*   Preferred rule repetition.
+*/
+function checkRuleRepetition(state) {
+	const repetition = state.options.ruleRepetition || 3;
+	if (repetition < 3) throw new Error("Cannot serialize rules with repetition `" + repetition + "` for `options.ruleRepetition`, expected `3` or more");
+	return repetition;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/thematic-break.js
+/**
+* @import {State} from 'mdast-util-to-markdown'
+* @import {Parents, ThematicBreak} from 'mdast'
+*/
+/**
+* Serialize a thematic break node.
+*
+* @param {ThematicBreak} _
+*   Node to serialize.
+* @param {Parents | undefined} _1
+*   Parent node.
+* @param {State} state
+*   Info passed around.
+* @returns {string}
+*   Serialized markdown.
+*/
+function thematicBreak(_, _1, state) {
+	const value = (checkRule(state) + (state.options.ruleSpaces ? " " : "")).repeat(checkRuleRepetition(state));
+	return state.options.ruleSpaces ? value.slice(0, -1) : value;
+}
+// node_modules/mdast-util-to-markdown/lib/handle/index.js
+/**
+* Default (CommonMark) handlers.
+*/
+const handle = {
+	blockquote,
+	break: hardBreak,
+	code: code$1,
+	definition,
+	emphasis,
+	hardBreak,
+	heading,
+	html,
+	image,
+	imageReference,
+	inlineCode,
+	link,
+	linkReference,
+	list,
+	listItem,
+	paragraph,
+	root,
+	strong,
+	text,
+	thematicBreak
+};
+// node_modules/mdast-util-to-markdown/lib/join.js
+/**
+* @import {Join} from 'mdast-util-to-markdown'
+*/
+/** @type {Array<Join>} */
+const join = [joinDefaults];
+/**
+* Default join function.
+*
+* @type {Join}
+*/
+function joinDefaults(left, right, parent, state) {
+	if (right.type === "code" && formatCodeAsIndented(right, state) && (left.type === "list" || left.type === right.type && formatCodeAsIndented(left, state))) return false;
+	if ("spread" in parent && typeof parent.spread === "boolean") {
+		if (parent.spread) return 1;
+		if (left.type === "html") {
+			const kind = htmlKind(left.value);
+			if (kind === void 0 || kind === 6 || kind === 7) return 1;
+		}
+		if (left.type === "blockquote" && right.type === "blockquote") return 1;
+		if ((left.type === "definition" || left.type === "paragraph") && right.type === "list" && (right.ordered && typeof right.start === "number" && right.start !== 1 || right.children.length > 0 && right.children[0].children.length === 0)) return 1;
+		if (left.type === "paragraph" && right.type === "thematicBreak" && checkRule(state) === "-" && !state.options.ruleSpaces) return 1;
+		let tail = left;
+		while ((tail.type === "blockquote" || tail.type === "list" || tail.type === "listItem") && tail.children.length > 0) tail = tail.children[tail.children.length - 1];
+		if (tail.type !== "definition" && tail.type !== "paragraph") return 0;
+		if (right.type === "code" && formatCodeAsIndented(right, state)) return 1;
+		if (right.type === "html") {
+			const kind = htmlKind(right.value);
+			if (kind === void 0 || kind === 7) return 1;
+		}
+		if ((left.type === "paragraph" || left !== tail) && (right.type === "definition" || right.type === "heading" && formatHeadingAsSetext(right, state) || right.type === "paragraph")) return 1;
+		return 0;
+	}
+}
+// node_modules/mdast-util-to-markdown/lib/unsafe.js
+/**
+* @import {ConstructName, Unsafe} from 'mdast-util-to-markdown'
+*/
+/**
+* List of constructs that occur in phrasing (paragraphs, headings), but cannot
+* contain things like attention (emphasis, strong), images, or links.
+* So they sort of cancel each other out.
+* Note: could use a better name.
+*
+* @type {Array<ConstructName>}
+*/
+const fullPhrasingSpans = [
+	"autolink",
+	"destinationLiteral",
+	"destinationRaw",
+	"reference",
+	"titleQuote",
+	"titleApostrophe"
+];
+/** @type {Array<Unsafe>} */
+const unsafe = [
+	{
+		character: "	",
+		after: "[\\r\\n]",
+		inConstruct: "phrasing"
+	},
+	{
+		character: "	",
+		before: "[\\r\\n]",
+		inConstruct: "phrasing"
+	},
+	{
+		character: "	",
+		inConstruct: ["codeFencedLangGraveAccent", "codeFencedLangTilde"]
+	},
+	{
+		character: "\r",
+		inConstruct: [
+			"codeFencedLangGraveAccent",
+			"codeFencedLangTilde",
+			"codeFencedMetaGraveAccent",
+			"codeFencedMetaTilde",
+			"destinationLiteral",
+			"headingAtx"
+		]
+	},
+	{
+		character: "\n",
+		inConstruct: [
+			"codeFencedLangGraveAccent",
+			"codeFencedLangTilde",
+			"codeFencedMetaGraveAccent",
+			"codeFencedMetaTilde",
+			"destinationLiteral",
+			"headingAtx"
+		]
+	},
+	{
+		character: "\r",
+		before: "[\\r\\n]",
+		inConstruct: "phrasing"
+	},
+	{
+		character: "\r",
+		after: "\\r",
+		inConstruct: "phrasing"
+	},
+	{
+		character: "\n",
+		before: "\\n",
+		inConstruct: "phrasing"
+	},
+	{
+		character: "\n",
+		after: "[\\r\\n]",
+		inConstruct: "phrasing"
+	},
+	{
+		character: " ",
+		after: "[\\r\\n]",
+		inConstruct: "phrasing"
+	},
+	{
+		character: " ",
+		before: "[\\r\\n]",
+		inConstruct: "phrasing"
+	},
+	{
+		character: " ",
+		inConstruct: ["codeFencedLangGraveAccent", "codeFencedLangTilde"]
+	},
+	{
+		character: "!",
+		after: "\\[",
+		inConstruct: "phrasing",
+		notInConstruct: fullPhrasingSpans
+	},
+	{
+		character: "\"",
+		inConstruct: "titleQuote"
+	},
+	{
+		atBreak: true,
+		character: "#"
+	},
+	{
+		character: "#",
+		inConstruct: "headingAtx",
+		after: "(?:[\r\n]|$)"
+	},
+	{
+		character: "&",
+		after: "[#A-Za-z]",
+		inConstruct: [
+			"codeFencedLangGraveAccent",
+			"codeFencedLangTilde",
+			"codeFencedMetaGraveAccent",
+			"codeFencedMetaTilde",
+			"destinationLiteral",
+			"destinationRaw",
+			"phrasing",
+			"titleApostrophe",
+			"titleQuote"
+		]
+	},
+	{
+		character: "'",
+		inConstruct: "titleApostrophe"
+	},
+	{
+		character: "(",
+		inConstruct: "destinationRaw"
+	},
+	{
+		before: "\\]",
+		character: "(",
+		inConstruct: "phrasing",
+		notInConstruct: fullPhrasingSpans
+	},
+	{
+		atBreak: true,
+		before: "\\d+",
+		character: ")"
+	},
+	{
+		character: ")",
+		inConstruct: "destinationRaw"
+	},
+	{
+		atBreak: true,
+		character: "*",
+		after: "(?:[ 	\r\n*])"
+	},
+	{
+		character: "*",
+		inConstruct: "phrasing",
+		notInConstruct: fullPhrasingSpans
+	},
+	{
+		atBreak: true,
+		character: "+",
+		after: "(?:[ 	\r\n])"
+	},
+	{
+		atBreak: true,
+		character: "-",
+		after: "(?:[ 	\r\n-])"
+	},
+	{
+		atBreak: true,
+		before: "\\d+",
+		character: ".",
+		after: "(?:[ 	\r\n]|$)"
+	},
+	{
+		atBreak: true,
+		character: "<",
+		after: "[!/?A-Za-z]"
+	},
+	{
+		character: "<",
+		after: "[!/?A-Za-z]",
+		inConstruct: "phrasing",
+		notInConstruct: fullPhrasingSpans
+	},
+	{
+		character: "<",
+		inConstruct: "destinationLiteral"
+	},
+	{
+		character: "<",
+		before: "[( ]",
+		inConstruct: "destinationRaw"
+	},
+	{
+		atBreak: true,
+		character: "="
+	},
+	{
+		atBreak: true,
+		character: ">"
+	},
+	{
+		character: ">",
+		inConstruct: "destinationLiteral"
+	},
+	{
+		atBreak: true,
+		character: "["
+	},
+	{
+		character: "[",
+		inConstruct: "phrasing",
+		notInConstruct: fullPhrasingSpans
+	},
+	{
+		character: "[",
+		inConstruct: ["label", "reference"]
+	},
+	{
+		character: "\\",
+		after: "[\\r\\n]",
+		inConstruct: "phrasing"
+	},
+	{
+		character: "]",
+		inConstruct: ["label", "reference"]
+	},
+	{
+		atBreak: true,
+		character: "_"
+	},
+	{
+		character: "_",
+		inConstruct: "phrasing",
+		notInConstruct: fullPhrasingSpans
+	},
+	{
+		atBreak: true,
+		character: "`"
+	},
+	{
+		character: "`",
+		inConstruct: ["codeFencedLangGraveAccent", "codeFencedMetaGraveAccent"]
+	},
+	{
+		character: "`",
+		inConstruct: "phrasing",
+		notInConstruct: fullPhrasingSpans
+	},
+	{
+		atBreak: true,
+		character: "~"
+	},
+	{
+		character: "<",
+		inConstruct: "autolink"
+	},
+	{
+		character: ">",
+		inConstruct: "autolink"
+	},
+	{
+		character: "",
+		inConstruct: "autolink"
+	}
+];
+let code = -1;
+while (++code < 33) unsafe.push({
+	character: String.fromCharCode(code),
+	inConstruct: "autolink"
+});
+// node_modules/mdast-util-to-markdown/lib/util/association.js
+/**
+* @import {AssociationId} from '../types.js'
+*/
+/**
+* Get an identifier from an association to match it to others.
+*
+* Associations are nodes that match to something else through an ID:
+* <https://github.com/syntax-tree/mdast#association>.
+*
+* The `label` of an association is the string value: character escapes and
+* references work, and casing is intact.
+* The `identifier` is used to match one association to another:
+* controversially, character escapes and references don’t work in this
+* matching: `&copy;` does not match `©`, and `\+` does not match `+`.
+*
+* But casing is ignored (and whitespace) is trimmed and collapsed: ` A\nb`
+* matches `a b`.
+* So, we do prefer the label when figuring out how we’re going to serialize:
+* it has whitespace, casing, and we can ignore most useless character
+* escapes and all character references.
+*
+* @type {AssociationId}
+*/
+function association(node) {
+	if (node.label || !node.identifier) return node.label || "";
+	return decodeString(node.identifier);
+}
+// node_modules/mdast-util-to-markdown/lib/util/compile-pattern.js
+/**
+* @import {CompilePattern} from '../types.js'
+*/
+/**
+* Compiles a pattern object into a regular expression.
+*
+* @type {CompilePattern}
+*/
+function compilePattern(pattern) {
+	if (!pattern._compiled) {
+		const before = (pattern.atBreak ? "[\\r\\n][\\t ]*" : "") + (pattern.before ? "(?:" + pattern.before + ")" : "");
+		pattern._compiled = new RegExp((pattern.beforeNode ? "^" : before ? "(" + before + ")" : "") + (/[$()*+.?[\\\]^{|}]/.test(pattern.character) ? "\\" : "") + pattern.character + (pattern.afterNode ? "$" : pattern.after ? "(?:" + pattern.after + ")" : ""), pattern.unicode ? "gu" : "g");
+	}
+	return pattern._compiled;
+}
+// node_modules/mdast-util-to-markdown/lib/util/container-flow.js
+/**
+* @import {State} from 'mdast-util-to-markdown'
+* @import {FlowChildren, FlowParents, TrackFields} from '../types.js'
+*/
+/**
+* Serialize the children of a parent that contains flow children.
+*
+* @param {FlowParents} parent
+*   Parent of flow nodes.
+* @param {State} state
+*   Info passed around about the current state.
+* @param {TrackFields} info
+*   Info on where we are in the document we are generating.
+* @returns {string}
+*   Serialized children, joined by (blank) lines.
+*/
+function containerFlow(parent, state, info) {
+	const indexStack = state.indexStack;
+	const children = parent.children || [];
+	const tracker = state.createTracker(info);
+	/** @type {Array<string>} */
+	const results = [];
+	let index = -1;
+	indexStack.push(-1);
+	while (++index < children.length) {
+		const child = children[index];
+		indexStack[indexStack.length - 1] = index;
+		results.push(tracker.move(state.handle(child, parent, state, {
+			before: "\n",
+			after: "\n",
+			...tracker.current()
+		})));
+		if (child.type !== "list") state.bulletLastUsed = void 0;
+		if (index < children.length - 1) results.push(tracker.move(between(child, children[index + 1], parent, state)));
+	}
+	indexStack.pop();
+	return results.join("");
+}
+/**
+* Determine the markdown to insert between two flow nodes.
+*
+* @param {FlowChildren} left
+*   Left flow node.
+* @param {FlowChildren} right
+*   Right flow node.
+* @param {FlowParents} parent
+*   Parent of the flow nodes.
+* @param {State} state
+*   Info passed around.
+* @returns {string}
+*   Markdown to insert between the two flow nodes.
+*/
+function between(left, right, parent, state) {
+	let index = state.join.length;
+	while (index--) {
+		const result = state.join[index](left, right, parent, state);
+		if (result === true || result === 1) break;
+		if (typeof result === "number") return "\n".repeat(1 + result);
+		if (result === false) return "\n\n<!---->\n\n";
+	}
+	return "\n\n";
+}
+// node_modules/mdast-util-to-markdown/lib/util/indent-lines.js
+/**
+* @import {IndentLines} from '../types.js'
+*/
+const eol = /\r?\n|\r/g;
+/**
+* Indents each line.
+*
+* @type {IndentLines}
+*/
+function indentLines(value, map) {
+	/** @type {Array<string>} */
+	const result = [];
+	let start = 0;
+	let line = 0;
+	/** @type {RegExpExecArray | null} */
+	let match;
+	while (match = eol.exec(value)) {
+		one(value.slice(start, match.index));
+		result.push(match[0]);
+		start = match.index + match[0].length;
+		line++;
+	}
+	one(value.slice(start));
+	return result.join("");
+	/**
+	* Indents a single line.
+	*
+	* @param {string} value
+	*   Line.
+	*/
+	function one(value) {
+		result.push(map(value, line, !value));
+	}
+}
+// node_modules/mdast-util-to-markdown/lib/util/safe.js
+/**
+* @import {Nodes} from 'mdast'
+* @import {SafeConfig, State, Unsafe} from 'mdast-util-to-markdown'
+*/
+const own$1 = {}.hasOwnProperty;
+/**
+* Make a string safe for embedding in markdown constructs.
+*
+* In markdown, almost all punctuation characters can, in certain cases,
+* result in something.
+* Whether they do is highly subjective to where they happen and in what
+* they happen.
+*
+* To solve this, `mdast-util-to-markdown` tracks:
+*
+* * characters before and after something;
+* * what “constructs” we are in.
+*
+* This information is then used by this function to escape or encode
+* special characters.
+*
+* @param {State} state
+*   Info passed around about the current state.
+* @param {string | null | undefined} input
+*   Raw value to make safe.
+* @param {SafeConfig} config
+*   Configuration.
+* @returns {string}
+*   Serialized markdown safe for embedding.
+*/
+function safe(state, input, config) {
+	const value = (config.before || "") + (input || "") + (config.after || "");
+	/** @type {Array<number>} */
+	const positions = [];
+	/** @type {Array<string>} */
+	const result = [];
+	/** @type {Record<number, {before: boolean, after: boolean}>} */
+	const infos = {};
+	const percentEncode = state.stack.includes("autolink");
+	const offset = config.before ? config.before.length : 0;
+	const end = value.length - (config.after ? config.after.length : 0);
+	let index = -1;
+	while (++index < state.unsafe.length) {
+		const pattern = state.unsafe[index];
+		if (!patternInScope(state.stack, pattern) || !nodeInScope(pattern.beforeNode, config.beforeNode) || !nodeInScope(pattern.afterNode, config.afterNode)) continue;
+		const expression = state.compilePattern(pattern);
+		const from = pattern.beforeNode ? offset : 0;
+		const subject = value.slice(from, pattern.afterNode ? end : void 0);
+		/** @type {RegExpExecArray | null} */
+		let match;
+		while (match = expression.exec(subject)) {
+			const before = Boolean(pattern.before || pattern.atBreak);
+			const after = Boolean(pattern.after);
+			const position = from + match.index + (before ? match[1].length : 0);
+			if (own$1.call(infos, position)) {
+				if (infos[position].before && !before) infos[position].before = false;
+				if (infos[position].after && !after) infos[position].after = false;
+			} else {
+				positions.push(position);
+				infos[position] = {
+					before,
+					after
+				};
+			}
+		}
+	}
+	positions.sort(numerical);
+	let start = offset;
+	index = -1;
+	while (++index < positions.length) {
+		const position = positions[index];
+		if (position < start || position >= end) continue;
+		if (value.charAt(position) === "_" && position > 0 && classifyCharacter(value.charCodeAt(position - 1)) === void 0 && !own$1.call(infos, position - 1) && !(position - 1 === offset && /[*_]/.test(value.charAt(offset - 1)))) {
+			let sequenceEnd = position + 1;
+			while (sequenceEnd < end && value.charAt(sequenceEnd) === "_") sequenceEnd++;
+			const skip = sequenceEnd - position - 1;
+			if (positions[index + skip] === sequenceEnd - 1 && sequenceEnd < value.length && classifyCharacter(value.charCodeAt(sequenceEnd)) === void 0 && !own$1.call(infos, sequenceEnd) && !(sequenceEnd === end - 1 && /[*_]/.test(value.charAt(end)))) {
+				index += skip;
+				continue;
+			}
+		}
+		if (position + 1 < end && positions[index + 1] === position + 1 && infos[position].after && !infos[position + 1].before && !infos[position + 1].after || position - 1 >= offset && positions[index - 1] === position - 1 && infos[position].before && !infos[position - 1].before && !infos[position - 1].after) continue;
+		if (start !== position) {
+			const slice = value.slice(start, position);
+			result.push(percentEncode ? slice : escapeBackslashes(slice, "\\"));
+		}
+		start = position + 1;
+		if (percentEncode) result.push("%" + value.charCodeAt(position).toString(16).toUpperCase().padStart(2, "0"));
+		else if (/[!-/:-@[-`{-~]/.test(value.charAt(position)) && (!config.encode || !config.encode.includes(value.charAt(position)))) result.push("\\" + value.charAt(position));
+		else result.push(encodeCharacterReference(value.charCodeAt(position)));
+	}
+	const rest = value.slice(start, end);
+	result.push(percentEncode ? rest : escapeBackslashes(rest, config.after));
+	return result.join("");
+}
+/**
+* Check if a node matches the node types of a pattern.
+*
+* @param {Array<Nodes['type']> | Nodes['type'] | null | undefined} types
+*   Node types.
+* @param {Nodes | undefined} node
+*   Node.
+* @returns {boolean}
+*   Whether `node` matches `types`.
+*/
+function nodeInScope(types, node) {
+	if (!types) return true;
+	if (!node) return false;
+	return typeof types === "string" ? types === node.type : types.includes(node.type);
+}
+/**
+* Compare two numbers.
+*
+* @param {number} a
+*   Number.
+* @param {number} b
+*   Other number.
+* @returns {number}
+*   Result.
+*/
+function numerical(a, b) {
+	return a - b;
+}
+/**
+* Escape backslashes in a string, considering characters that follow.
+*
+* @param {string} value
+*   Value.
+* @param {string} after
+*   Characters that follow the value.
+* @returns {string}
+*   Escaped string.
+*/
+function escapeBackslashes(value, after) {
+	const expression = /\\(?=[!-/:-@[-`{-~])/g;
+	/** @type {Array<number>} */
+	const positions = [];
+	/** @type {Array<string>} */
+	const results = [];
+	const whole = value + after;
+	let index = -1;
+	let start = 0;
+	/** @type {RegExpExecArray | null} */
+	let match;
+	while (match = expression.exec(whole)) positions.push(match.index);
+	while (++index < positions.length) {
+		if (start !== positions[index]) results.push(value.slice(start, positions[index]));
+		results.push("\\");
+		start = positions[index];
+	}
+	results.push(value.slice(start));
+	return results.join("");
+}
+// node_modules/mdast-util-to-markdown/lib/util/track.js
+/**
+* @import {CreateTracker, TrackCurrent, TrackMove, TrackShift} from '../types.js'
+*/
+/**
+* Track positional info in the output.
+*
+* @type {CreateTracker}
+*/
+function track(config) {
+	/* c8 ignore next 5 */
+	const options = config || {};
+	const now = options.now || {};
+	let lineShift = options.lineShift || 0;
+	let line = now.line || 1;
+	let column = now.column || 1;
+	return {
+		move,
+		current,
+		shift
+	};
+	/**
+	* Get the current tracked info.
+	*
+	* @type {TrackCurrent}
+	*/
+	function current() {
+		return {
+			now: {
+				line,
+				column
+			},
+			lineShift
+		};
+	}
+	/**
+	* Define an increased line shift (the typical indent for lines).
+	*
+	* @type {TrackShift}
+	*/
+	function shift(value) {
+		lineShift += value;
+	}
+	/**
+	* Move past some generated markdown.
+	*
+	* @type {TrackMove}
+	*/
+	function move(input) {
+		const value = input || "";
+		const chunks = value.split(/\r?\n|\r/g);
+		const tail = chunks[chunks.length - 1];
+		line += chunks.length - 1;
+		column = chunks.length === 1 ? column + tail.length : 1 + tail.length + lineShift;
+		return value;
+	}
+}
+// node_modules/mdast-util-to-markdown/lib/index.js
+/**
+* @import {Info, Join, Options, SafeConfig, State} from 'mdast-util-to-markdown'
+* @import {Nodes} from 'mdast'
+* @import {Enter, FlowParents, PhrasingParents, TrackFields} from './types.js'
+*/
+/**
+* Turn an mdast syntax tree into markdown.
+*
+* @param {Nodes} tree
+*   Tree to serialize.
+* @param {Options | null | undefined} [options]
+*   Configuration (optional).
+* @returns {string}
+*   Serialized markdown representing `tree`.
+*/
+function toMarkdown(tree, options) {
+	const settings = options || {};
+	/** @type {State} */
+	const state = {
+		associationId: association,
+		bulletCurrent: void 0,
+		bulletLastUsed: void 0,
+		containerPhrasing: containerPhrasingBound,
+		containerFlow: containerFlowBound,
+		createTracker: track,
+		compilePattern,
+		enter,
+		handlers: { ...handle },
+		handle: void 0,
+		indentLines,
+		indexStack: [],
+		join: [...join],
+		options: {},
+		safe: safeBound,
+		stack: [],
+		unsafe: [...unsafe]
+	};
+	configure(state, settings);
+	if (state.options.tightDefinitions) state.join.push(joinDefinition);
+	state.handle = zwitch("type", {
+		invalid,
+		unknown,
+		handlers: state.handlers
+	});
+	let result = state.handle(phrasing$1(tree) ? {
+		type: "root",
+		children: [tree]
+	} : tree, void 0, state, {
+		before: "\n",
+		after: "\n",
+		now: {
+			line: 1,
+			column: 1
+		},
+		lineShift: 0
+	});
+	if (result && result.charCodeAt(result.length - 1) !== 10 && result.charCodeAt(result.length - 1) !== 13) result += "\n";
+	return result;
+	/**
+	* Enter a construct.
+	*
+	* @type {Enter}
+	*/
+	function enter(name) {
+		state.stack.push(name);
+		return exit;
+		/**
+		* Exit a construct.
+		*
+		* @returns {undefined}
+		*   Nothing.
+		*/
+		function exit() {
+			state.stack.pop();
+		}
+	}
+}
+/**
+* Handle an invalid value that cannot be processed.
+*
+* @param {unknown} value
+*   Value.
+* @returns {never}
+*   Never.
+* @throws {Error}
+*   Always.
+*/
+function invalid(value) {
+	throw new Error("Cannot handle value `" + value + "`, expected node");
+}
+/**
+* Handle an unknown node.
+*
+* @param {unknown} value
+*   Value.
+* @returns {never}
+*   Never.
+* @throws {Error}
+*   Always.
+*/
+function unknown(value) {
+	throw new Error("Cannot handle unknown node `" + value.type + "`");
+}
+/**
+* Join function for `tightDefinitions` option.
+*
+* @type {Join}
+*/
+function joinDefinition(left, right) {
+	if (left.type === "definition" && left.type === right.type) return 0;
+}
+/**
+* Serialize the children of a parent that contains phrasing children.
+*
+* These children will be joined flush together.
+*
+* @this {State}
+*   Info passed around about the current state.
+* @param {PhrasingParents} parent
+*   Parent of flow nodes.
+* @param {Info} info
+*   Info on where we are in the document we are generating.
+* @returns {string}
+*   Serialized children, joined together.
+*/
+function containerPhrasingBound(parent, info) {
+	return containerPhrasing(parent, this, info);
+}
+/**
+* Serialize the children of a parent that contains flow children.
+*
+* These children will typically be joined by blank lines.
+* What they are joined by exactly is defined by `Join` functions.
+*
+* @this {State}
+*   Info passed around about the current state.
+* @param {FlowParents} parent
+*   Parent of flow nodes.
+* @param {TrackFields} info
+*   Info on where we are in the document we are generating.
+* @returns {string}
+*   Serialized children, joined by (blank) lines.
+*/
+function containerFlowBound(parent, info) {
+	return containerFlow(parent, this, info);
+}
+/**
+* Make a string safe for embedding in markdown constructs.
+*
+* In markdown, almost all punctuation characters can, in certain cases,
+* result in something.
+* Whether they do is highly subjective to where they happen and in what
+* they happen.
+*
+* To solve this, `mdast-util-to-markdown` tracks:
+*
+* * Characters before and after something;
+* * What “constructs” we are in.
+*
+* This information is then used by this function to escape or encode
+* special characters.
+*
+* @this {State}
+*   Info passed around about the current state.
+* @param {string | null | undefined} value
+*   Raw value to make safe.
+* @param {SafeConfig} config
+*   Configuration.
+* @returns {string}
+*   Serialized markdown safe for embedding.
+*/
+function safeBound(value, config) {
+	return safe(this, value, config);
+}
+// src/sync/markdown-links.js
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const WINDOWS_DRIVE = /^[a-z]:/i;
+function walk(node, visit) {
+	visit(node);
+	for (const child of node.children ?? []) walk(child, visit);
+}
+/**
+* @typedef {object} Destination
+* @property {number} start Offset of the link or image in the Markdown.
+* @property {number} end Offset after the link or image.
+* @property {string} url The destination, resolved through its definition
+*   for a reference such as `![Alt][label]`.
+* @property {object} node The syntax tree node, written as an inline link or
+*   image when it is rewritten.
+*/
+/**
+* Finds the links or images of a Markdown document.
+*
+* Text that only looks like a link, such as code, is skipped. A reference
+* uses the first definition of its label.
+* @param {string} markdown
+* @param {"link"|"image"} kind
+* @returns {Destination[]}
+*/
+function markdownDestinations(markdown, kind) {
+	const root = fromMarkdown(markdown);
+	const definitions = /* @__PURE__ */ new Map();
+	walk(root, (node) => {
+		if (node.type === "definition" && !definitions.has(node.identifier)) definitions.set(node.identifier, node);
+	});
+	const destinations = [];
+	walk(root, (node) => {
+		const target = node.type === kind ? node : node.type === `${kind}Reference` ? definitions.get(node.identifier) : void 0;
+		if (target) destinations.push({
+			start: node.position.start.offset,
+			end: node.position.end.offset,
+			url: target.url,
+			node: {
+				...node,
+				type: kind,
+				title: target.title
+			}
+		});
+	});
+	return destinations;
+}
+/**
+* Replaces the URLs of the given destinations and keeps the rest as written.
+*
+* A rewritten reference becomes inline, so other references to the same
+* definition keep their URL.
+* @param {string} markdown
+* @param {(Destination & {url: string})[]} replacements Destinations from
+*   markdownDestinations with their new URL.
+*/
+function rewriteDestinations(markdown, replacements) {
+	const lastFirst = [...replacements].sort((a, b) => b.start - a.start);
+	let result = markdown;
+	for (const { start, end, node, url } of lastFirst) {
+		const replacement = toMarkdown({
+			type: "root",
+			children: [{
+				type: "paragraph",
+				children: [{
+					...node,
+					url
+				}]
+			}]
+		}).trimEnd();
+		result = result.slice(0, start) + replacement + result.slice(end);
+	}
+	return result;
+}
+/**
+* Resolves a relative Markdown URL to a path next to the Markdown file.
+*
+* Returns `undefined` for URLs with a scheme and for anything that decodes
+* to an absolute, Windows or NUL path.
+* @param {string} file Absolute path of the Markdown file.
+* @param {string} url
+* @returns {string|undefined}
+*/
+function relativeDestination(file, url) {
+	const raw = url.split(/[?#]/, 1)[0];
+	if (!raw || URL_SCHEME.test(raw)) return;
+	let path;
+	try {
+		path = decodeURIComponent(raw);
+	} catch {
+		return;
+	}
+	if (WINDOWS_DRIVE.test(path) || isAbsolute(path) || path.includes("\\") || path.includes("\0")) return;
+	return resolve(dirname(file), path);
+}
+// src/sync/image-files.js
+/**
+* Image formats the sync uploads, by file extension.
+*/
+const IMAGE_TYPES = Object.freeze({
+	jpg: "image/jpeg",
+	jpeg: "image/jpeg",
+	png: "image/png",
+	gif: "image/gif",
+	webp: "image/webp",
+	avif: "image/avif"
+});
+const MAX_IMAGE_KIB = 5e4;
+const OPEN_FLAGS = constants$1.O_RDONLY | constants$1.O_NOFOLLOW | constants$1.O_NONBLOCK;
+function sha256(value) {
+	return createHash("sha256").update(value).digest("hex");
+}
+function isGitMetadata(source) {
+	return source.split("/").some((segment) => segment.toLowerCase() === ".git");
+}
+/**
+* @typedef {object} LocalImage
+* @property {string} source Repository-relative path of the image file.
+* @property {string} key Hash of the source path, which identifies the image.
+* @property {string} hash Hash of the file contents.
+* @property {string} extension
+* @property {Buffer} bytes
+*/
+/**
+* Reads and validates an image file for upload.
+*
+* Rejects files outside the workspace or in Git metadata, anything but a
+* regular file within the size limit, and content that does not match the
+* extension.
+* @param {string} path Absolute path of the image.
+* @param {string} workspace Real path of the workspace.
+* @param {string} extension Lowercase extension, a key of IMAGE_TYPES.
+* @returns {Promise<LocalImage>}
+*/
+async function readImage(path, workspace, extension) {
+	const canonical = isWithin(workspace, path) && await realpath(path);
+	if (!canonical || !isWithin(workspace, canonical)) throw new Error("image resolves outside the workspace");
+	const source = relative(workspace, canonical).split(sep$1).join("/");
+	if (isGitMetadata(source)) throw new Error("image resolves inside Git metadata");
+	const file = await open$1(canonical, OPEN_FLAGS);
+	try {
+		const info = await file.stat();
+		if (!info.isFile() || info.size > MAX_IMAGE_KIB * 1024) throw new Error(`image must be a regular file no larger than ${MAX_IMAGE_KIB} KiB`);
+		const bytes = await file.readFile();
+		if ((await fileTypeFromBuffer(bytes))?.mime !== IMAGE_TYPES[extension]) throw new Error("file contents do not match the image format");
+		return {
+			source,
+			key: sha256(source),
+			hash: sha256(bytes),
+			extension,
+			bytes
+		};
+	} finally {
+		await file.close();
+	}
+}
+function imageExtension(path) {
+	const extension = extname(path).slice(1).toLowerCase();
+	return Object.hasOwn(IMAGE_TYPES, extension) ? extension : void 0;
+}
+/**
+* Reads the local images that a page links to.
+*
+* Only relative links to supported formats count. Each file is read once.
+* @param {string} markdown
+* @param {string} file Absolute path of the Markdown file.
+* @param {string} workspace Real path of the workspace.
+* @returns {Promise<(ReturnType<typeof markdownDestinations>[number] & {image: LocalImage})[]>}
+*/
+async function localImages(markdown, file, workspace) {
+	const images = /* @__PURE__ */ new Map();
+	const references = [];
+	for (const destination of markdownDestinations(markdown, "image")) {
+		const path = relativeDestination(file, destination.url);
+		const extension = path && imageExtension(path);
+		if (!extension) continue;
+		try {
+			if (!images.has(path)) images.set(path, await readImage(path, workspace, extension));
+		} catch (error) {
+			throw new Error(`Could not read image "${destination.url}": ${error.message}`);
+		}
+		references.push({
+			...destination,
+			image: images.get(path)
+		});
+	}
+	return references;
+}
+// src/sync/images.js
+const DRY_RUN_URL = "https://bookstack.invalid/dry-run/";
+/**
+* @typedef {object} Upload
+* @property {{id: number, key: string, hash: string, extension: string}} record
+*   The ledger entry of the upload.
+* @property {object} image The gallery image from BookStack.
+*/
+/**
+* Returns the upload records of a page that this repository tracks.
+*/
+function recordedUploads(existing, repoTag) {
+	return existing && ownsTracking(readTracking(existing), repoTag) ? imageRecords(existing.tags) : /* @__PURE__ */ new Map();
+}
+/**
+* Loads the recorded uploads that still exist unchanged in the page gallery.
+* @returns {Promise<Map<number, Upload>>}
+*/
+async function loadUploads(client, pageId, records) {
+	if (records.size === 0) return /* @__PURE__ */ new Map();
+	const gallery = await client.list(`/image-gallery?filter%5Buploaded_to%5D=${pageId}`);
+	const images = new Map(gallery.map((image) => [image.id, image]));
+	const uploads = /* @__PURE__ */ new Map();
+	for (const [id, record] of records) if (isRecordedUpload(images.get(id), record, pageId)) uploads.set(id, {
+		record,
+		image: images.get(id)
+	});
+	return uploads;
+}
+/**
+* Uploads a local image to the page gallery.
+*
+* A dry run uploads nothing and returns a placeholder URL.
+* @returns {Promise<Upload|{image: {url: string}}>}
+*/
+async function uploadImage({ client, pageId, perform, dryRun }, local) {
+	const name = imageName(local);
+	const body = new FormData();
+	body.set("type", "gallery");
+	body.set("name", name);
+	body.set("uploaded_to", String(pageId));
+	body.set("image", new Blob([local.bytes], { type: IMAGE_TYPES[local.extension] }), name);
+	const image = await perform({
+		status: "created",
+		kind: "image",
+		source: local.source,
+		name
+	}, () => client.request("POST", "/image-gallery", { body }));
+	if (dryRun) return { image: { url: `${DRY_RUN_URL}${name}` } };
+	const { key, hash, extension } = local;
+	const record = {
+		id: image?.id,
+		key,
+		hash,
+		extension
+	};
+	if (!Number.isSafeInteger(record.id) || !isRecordedUpload(image, record, pageId)) throw new Error(`BookStack did not return a valid gallery image for "${local.source}"`);
+	return {
+		record,
+		image
+	};
+}
+function findUpload(uploads, local) {
+	return [...uploads.values()].find(({ record }) => record.key === local.key && record.hash === local.hash);
+}
+/**
+* Links every local image to an upload and rewrites the Markdown.
+*
+* An unchanged upload of the same file is reused. Otherwise the file is
+* uploaded, at most once per page.
+* @returns {Promise<string>} The Markdown with the rewritten links.
+*/
+async function bindImages(context, markdown, references) {
+	const urls = /* @__PURE__ */ new Map();
+	for (const { image: local } of references) {
+		if (urls.has(local.key)) continue;
+		const upload = findUpload(context.uploads, local) ?? await uploadImage(context, local);
+		if (upload.record) context.uploads.set(upload.record.id, upload);
+		urls.set(local.key, upload.image.url);
+	}
+	return rewriteDestinations(markdown, references.map(({ image, ...link }) => ({
+		...link,
+		url: urls.get(image.key)
+	})));
+}
+/**
+* Returns the uploads that the synced Markdown no longer links to.
+*/
+function unusedUploads(uploads, markdown) {
+	return [...uploads.values()].filter(({ image }) => !markdown.includes(image.url)).map(({ record }) => record);
+}
+/**
+* Syncs a page and uploads the local images it links to.
+*
+* The page links to the uploads, and `sync-asset` tags record them. A new
+* page is created first, because uploads must belong to a page.
+* @param {object} options The options of syncPage, plus the ones below.
+* @param {string} options.file Absolute path of the Markdown file.
+* @param {string} options.workspace Real path of the workspace.
+* @param {boolean} options.dryRun
+* @returns {Promise<{status: string, id: number|string, markdown?: string, unusedImages?: object[]}>}
+*   The sync result, the synced Markdown and the records of uploads the page
+*   no longer uses.
+*/
+async function syncPageWithImages(options) {
+	const { client, inventory, page, file, workspace, repoTag } = options;
+	const references = await localImages(page.markdown, file, workspace);
+	let match = await findPage(options);
+	const records = recordedUploads(match.existing, repoTag);
+	if (references.length === 0 && records.size === 0) return syncPage({
+		...options,
+		match
+	});
+	const created = match.existing === void 0;
+	if (created) {
+		const { id } = await syncPage({
+			...options,
+			match
+		});
+		match = {
+			existing: inventory.pages.find((entry) => entry.id === id),
+			adopted: false
+		};
+	}
+	const pageId = match.existing.id;
+	const context = {
+		...options,
+		pageId,
+		uploads: await loadUploads(client, pageId, records)
+	};
+	const markdown = await bindImages(context, page.markdown, references);
+	const result = await syncPage({
+		...options,
+		page: {
+			...page,
+			markdown
+		},
+		match,
+		assetTags: [...context.uploads.values()].map(({ record }) => imageTag(record))
+	});
+	return {
+		...result,
+		status: created ? "created" : result.status,
+		unusedImages: unusedUploads(context.uploads, markdown),
+		markdown
+	};
+}
+// src/sync/inventory.js
+const SEARCH_PAGE_SIZE = 100;
+/**
+* Fetches every page and chapter with a source tag across all books, using
+* the page/count pagination of the BookStack search endpoint.
+* @param {{request: Function}} client
+* @returns {Promise<object[]>} Search results with `type`, `book_id` and `tags`.
+*/
+async function findTrackedContent(client) {
+	const items = [];
+	let result;
+	let page = 0;
+	do {
+		page++;
+		result = await client.request("GET", "/search", { query: {
+			query: `[${TRACKING_TAGS.source}]`,
+			count: SEARCH_PAGE_SIZE,
+			page
+		} });
+		if (!Array.isArray(result?.data) || !Number.isSafeInteger(result.total) || result.total < 0) throw new Error("Invalid BookStack tracking search response");
+		items.push(...result.data);
+	} while (result.data.length > 0 && items.length < result.total);
+	return items;
+}
+/**
+* Lists the pages and chapters of one book. Book contents do not include
+* tags, so the tags of tracked items are taken from the search results.
+* Every page gets a `chapter_id`, which is `null` at the book level.
+* @param {{request: Function}} client
+* @param {number} bookId
+* @param {object[]} tracked Results of findTrackedContent.
+* @returns {Promise<{bookId: number, pages: object[], chapters: object[]}>}
+*/
+async function loadBookInventory(client, bookId, tracked) {
+	const book = await client.request("GET", `/books/${bookId}`);
+	if (!Array.isArray(book?.contents)) throw new Error(`Invalid BookStack contents for book ${bookId}`);
+	const tagsByKey = new Map(tracked.filter((item) => item.book_id === bookId).map((item) => [`${item.type}:${item.id}`, item.tags]));
+	function withTags(entity, type) {
+		const tags = tagsByKey.get(`${type}:${entity.id}`);
+		return tags === void 0 ? entity : {
+			...entity,
+			tags
+		};
+	}
+	const pages = [];
+	const chapters = [];
+	for (const item of book.contents) {
+		if (item.type === "page") pages.push(withTags({
+			...item,
+			chapter_id: null
+		}, "page"));
+		if (item.type === "chapter") {
+			if (!Array.isArray(item.pages)) throw new Error(`Invalid BookStack contents for chapter ${item.id}`);
+			chapters.push(withTags(item, "chapter"));
+			for (const page of item.pages) pages.push(withTags({
+				...page,
+				chapter_id: item.id
+			}, "page"));
+		}
+	}
+	return {
+		bookId,
+		pages,
+		chapters
+	};
 }
 // node_modules/fault/index.js
 var import_format = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
@@ -43789,6 +53389,11 @@ function createTargetRun(target, workspace) {
 		inventory: void 0,
 		/** @type {Function|undefined} */
 		perform: void 0,
+		/**
+		* Unused uploads per synced page, deleted during cleanup.
+		* @type {{pageId: number, source: string, unusedImages: object[], markdown: string}[]}
+		*/
+		imageCleanup: [],
 		/** Whether the files are parsed and the layout is planned. */
 		get ready() {
 			return run.layout !== void 0;
@@ -43905,7 +53510,8 @@ async function prepareTarget(context, run, targets) {
 			run.pages.set(file, {
 				...page,
 				file: source,
-				source
+				source,
+				path: file
 			});
 		} catch (error) {
 			run.fail("page", source, error);
@@ -43963,7 +53569,9 @@ async function connectTargets({ client, dryRun }, runs) {
 		run.inventory = inventories.get(bookId);
 		run.perform = createWriteController({
 			dryRun,
-			onOperation: (operation) => run.record(operation)
+			onOperation: ({ internal, ...operation }) => {
+				if (!internal) run.record(operation);
+			}
 		});
 	} catch (error) {
 		run.failAll(error);
@@ -43984,20 +53592,52 @@ function syncOptions(context, run) {
 	};
 }
 /**
+* Wraps a write hook so that page writes are not recorded.
+*
+* A page with images can be written several times, so syncPages records
+* only its final result.
+* @param {Function} perform
+*/
+function withoutPageRecords(perform) {
+	return (operation, write) => perform({
+		...operation,
+		internal: operation.kind === "page"
+	}, write);
+}
+/**
 * Syncs files as pages at the book level, or inside `chapterId` when given.
+*
+* Uploads that a page no longer uses are kept for cleanup.
 * @param {SyncContext} context
 * @param {TargetRun} run
 * @param {string[]} files Absolute paths.
 * @param {number|string} [chapterId]
 */
 async function syncPages(context, run, files, chapterId) {
+	const options = syncOptions(context, run);
 	for (const page of run.syncablePages(files)) try {
-		const result = await syncPage({
-			...syncOptions(context, run),
+		const result = await syncPageWithImages({
+			...options,
+			perform: withoutPageRecords(options.perform),
 			page,
+			file: page.path,
+			workspace: context.workspace,
+			dryRun: context.dryRun,
 			chapterId
 		});
-		run.recordSkip("page", page, result);
+		run.record({
+			status: result.status,
+			kind: "page",
+			source: page.source,
+			name: page.name,
+			id: result.id
+		});
+		if (result.unusedImages?.length) run.imageCleanup.push({
+			pageId: result.id,
+			source: page.source,
+			unusedImages: result.unusedImages,
+			markdown: result.markdown
+		});
 	} catch (error) {
 		run.fail("page", page.source, error);
 	}
@@ -44057,13 +53697,32 @@ function activeIdsByBook(runs) {
 	return ids;
 }
 /**
-* Deletes the orphans of every synced target.
+* Deletes the uploads that the pages of a target no longer use.
+*
+* Like orphan cleanup, this needs `delete-orphans` and a target without
+* failures.
+* @param {SyncContext} context
+* @param {TargetRun} run
+*/
+async function deleteTargetImages(context, run) {
+	if (!context.deleteOrphans || run.failed) return;
+	for (const plan of run.imageCleanup) await deleteUnusedImages({
+		...plan,
+		client: context.client,
+		repoTag: context.repoTag,
+		perform: run.perform,
+		dryRun: context.dryRun
+	});
+}
+/**
+* Deletes unused uploads and orphans of every synced target.
 * @param {SyncContext} context
 * @param {TargetRun[]} runs
 */
 async function cleanupTargets(context, runs) {
 	const activeIds = activeIdsByBook(runs);
 	for (const run of runs) try {
+		await deleteTargetImages(context, run);
 		await cleanupTarget({
 			...syncOptions(context, run),
 			workspace: context.workspace,

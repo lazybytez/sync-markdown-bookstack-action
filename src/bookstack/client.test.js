@@ -356,3 +356,15 @@ test("retries when the connection closes while reading the response body", async
     expect(sleep.mock.calls).toEqual([[1000]]);
     expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+test("passes a multipart body through so fetch sets the boundary", async () => {
+    const { client, fetch } = setup();
+    const body = new FormData();
+    body.set("type", "gallery");
+    fetch.mockResolvedValueOnce(Response.json({ id: 1 }));
+
+    await client.request("POST", "/image-gallery", { body });
+    const [, options] = fetch.mock.calls[0];
+    expect(options.body).toBe(body);
+    expect(options.headers).not.toHaveProperty("Content-Type");
+});

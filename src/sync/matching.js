@@ -1,4 +1,9 @@
-import { hasRepository, readTracking, TRACKING_TAGS } from "./tracking.js";
+import {
+    checkTrackingInputs,
+    hasRepository,
+    readTracking,
+    TRACKING_TAGS,
+} from "./tracking.js";
 
 function singleMatch(matches, kind, name) {
     if (matches.length > 1) {
@@ -132,4 +137,34 @@ export async function findExisting(options) {
     }
     const adoptable = await findAdoptable(options);
     return { existing: adoptable, adopted: adoptable !== undefined };
+}
+
+/**
+ * Finds the page of a file before its images are uploaded, so the uploads
+ * belong to the page that the sync then updates.
+ * @param {object} options
+ * @param {{request: Function}} options.client
+ * @param {{pages: object[]}} options.inventory From loadBookInventory.
+ * @param {{source: string, name: string, id?: string, tags: object[]}} options.page
+ * @param {string|false} options.repoTag
+ * @param {(message: string) => void} [options.warn]
+ * @returns {Promise<{existing?: object, adopted: boolean}>}
+ */
+export async function findPage({
+    client,
+    inventory,
+    page,
+    repoTag,
+    warn = () => {},
+}) {
+    checkTrackingInputs(page);
+    return findExisting({
+        client,
+        entries: inventory.pages,
+        kind: "page",
+        endpoint: "/pages",
+        item: page,
+        repoTag,
+        warn,
+    });
 }

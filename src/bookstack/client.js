@@ -119,7 +119,9 @@ export function createBookStackClient({
             headers: { ...authHeaders },
             redirect: "manual",
         };
-        if (body !== undefined) {
+        if (body instanceof FormData) {
+            options.body = body;
+        } else if (body !== undefined) {
             options.headers["Content-Type"] = "application/json";
             try {
                 options.body = JSON.stringify(body);

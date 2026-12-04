@@ -83,6 +83,11 @@ export function createTargetRun(target, workspace) {
         inventory: undefined,
         /** @type {Function|undefined} */
         perform: undefined,
+        /**
+         * Unused uploads per synced page, deleted during cleanup.
+         * @type {{pageId: number, source: string, unusedImages: object[], markdown: string}[]}
+         */
+        imageCleanup: [],
 
         /** Whether the files are parsed and the layout is planned. */
         get ready() {

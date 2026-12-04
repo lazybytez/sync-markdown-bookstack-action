@@ -114,13 +114,19 @@ Install the dependencies first.
 
 ## Tracking and migration behavior
 
-The action uses `sync-source` for the repository-relative file or directory path, `sync-hash` to skip unchanged content, and `sync-repo` to identify the repository. Pages with a frontmatter ID also get `sync-id`. These names are reserved.
+The action uses `sync-source` for the repository-relative file or directory path, `sync-hash` to skip unchanged content, and `sync-repo` to identify the repository. Pages with a frontmatter ID also get `sync-id`, and pages with uploaded images get one `sync-asset` tag per image. These names are reserved.
 
 On the first v2 run, a unique page with the same name and without tracking tags in the target book is adopted. This preserves the page history and links for content originally created by v1. Multiple eligible matches fail the file and report the page IDs.
 
 Content tracked by another repository is never changed. If such a page has the same source path, the action reports a warning and creates a page of its own, so several repositories can sync into one book.
 
 A stable `id` preserves a page when its file moves or is renamed within the same book, including moves between chapters. The source path is updated on the page. Adding an `id` to a file that was synced before keeps its existing page.
+
+## Images
+
+Images linked with a relative path, such as `![Setup](img/setup.png)`, are uploaded to the image gallery of their page, and the link is replaced with the URL of the upload. The action supports JPEG, PNG, GIF, WebP and AVIF files up to 50000 KiB inside the repository, and the file content must match its extension. Images with an absolute URL and other formats stay as written.
+
+An unchanged image is not uploaded again. A changed image is uploaded as a new image, and with `delete-orphans` the previous upload is deleted once the page no longer uses it. Images uploaded by hand are never deleted. BookStack does not report whether another page shows an image, so do not link an uploaded image from other pages.
 
 ## Cleanup and dry runs
 
@@ -193,7 +199,6 @@ Preview the first run with `dry-run` to see what will be adopted or reorganized.
 - Moving a file without an `id` creates a new page. Moving a file to another book always creates a new page there.
 - Renaming a directory creates a new chapter. BookStack supports a single level of chapters, and destination books must already exist.
 - Sync replaces manual tags on managed pages and chapters with the configured tags and the action's tracking tags.
-- Local image files stay in the repository, so use image URLs available to BookStack readers.
 - Sync runs from repository to BookStack. Changes made in BookStack do not update the source files.
 
 ## Development

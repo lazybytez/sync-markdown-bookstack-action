@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -415,4 +416,59 @@ test("logs a file name with a line break on one line", async () => {
     expect(actions.info).toHaveBeenCalledExactlyOnceWith(
         "created page docs/x\\n::warning::injected.md",
     );
+});
+
+test.each([
+    ["keeps it without delete-orphans", "false", false, []],
+    [
+        "deletes it with delete-orphans",
+        "true",
+        false,
+        ["DELETE /api/image-gallery/39"],
+    ],
+    ["keeps it when another file in the target failed", "true", true, []],
+])("%s", async (_label, deleteOrphans, otherFails, deletes) => {
+    await file("docs/guide.md", "# Guide\n\nNo image any more");
+    if (otherFails) {
+        await file("docs/broken.md", "---\npriority: 1.5\n---\nBroken");
+    }
+    const key = createHash("sha256").update("docs/img/old.png").digest("hex");
+    const page = {
+        ...trackedPage(2, "docs/guide.md"),
+        name: "Guide",
+        markdown: "No image any more",
+    };
+    page.tags.push({
+        name: "sync-asset",
+        value: `i1:39:${key}:${"a".repeat(64)}:png`,
+    });
+    const image = {
+        id: 39,
+        name: `sync-${key.slice(0, 32)}.png`,
+        type: "gallery",
+        uploaded_to: 2,
+        url: "https://bookstack.example/uploads/old.png",
+    };
+    const { actions, fetch, run } = setup(
+        "targets: [{path: docs, book-id: 12}]",
+        (route) =>
+            ({
+                "GET /api/search": { data: [page], total: 1 },
+                "GET /api/books/12": { contents: [page] },
+                "GET /api/image-gallery": { data: [image], total: 1 },
+                "PUT /api/pages/2": { id: 2 },
+                "GET /api/pages/2": page,
+                "GET /api/image-gallery/39": image,
+                "DELETE /api/image-gallery/39": new Response(null, {
+                    status: 204,
+                }),
+            })[route],
+        { "delete-orphans": deleteOrphans },
+    );
+
+    await run();
+    expect(
+        writeRoutes(fetch).filter((route) => route.startsWith("DELETE")),
+    ).toEqual(deletes);
+    expect(actions.setFailed).toHaveBeenCalledTimes(otherFails ? 1 : 0);
 });

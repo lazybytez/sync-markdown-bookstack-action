@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { ASSET_TAG } from "./image-ledger.js";
 
 /**
  * BookStack tag names that link a page or chapter to its repository source.
@@ -9,7 +10,7 @@ export const TRACKING_TAGS = Object.freeze({
     repo: "sync-repo",
     id: "sync-id",
 });
-const RESERVED_TAGS = Object.values(TRACKING_TAGS);
+const RESERVED_TAGS = [...Object.values(TRACKING_TAGS), ASSET_TAG];
 
 const trackingFields = new Map(
     Object.entries(TRACKING_TAGS).map(([field, name]) => [name, field]),
@@ -86,7 +87,8 @@ export function checkTrackingInputs(item) {
  * Builds the complete tag list for a page or chapter. It holds the user's tags
  * plus the source, a hash of the content, the repository and the stable ID. The
  * hash changes with the content, so comparing tags detects every change.
- * @param {{source: string, id?: string, tags: {name: string, value: string}[]}} item
+ * The `sync-asset` tags of uploaded images (`item.assetTags`) come last.
+ * @param {{source: string, id?: string, tags: {name: string, value: string}[], assetTags?: {name: string, value: string}[]}} item
  * @param {object} content The fields sent to BookStack.
  * @param {string|false} repoTag
  */
@@ -106,5 +108,5 @@ export function trackedTags(item, content, repoTag) {
     if (item.id !== undefined) {
         tags.push({ name: TRACKING_TAGS.id, value: item.id });
     }
-    return tags;
+    return [...tags, ...(item.assetTags ?? [])];
 }

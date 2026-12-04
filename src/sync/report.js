@@ -64,15 +64,18 @@ function allOperations(targets) {
 
 /**
  * Counts operations per status plus their total, for the outputs and the
- * summary table.
- * @param {{status: string}[]} operations
+ * summary table. Image uploads are logged but not counted, because the
+ * counts describe pages, chapters and targets.
+ * @param {{status: string, kind: string}[]} operations
  * @returns {Record<string, number>}
  */
 function countOperations(operations) {
     const counts = Object.fromEntries(COLUMNS.map((column) => [column, 0]));
-    for (const { status } of operations) {
-        counts[status]++;
-        counts.total++;
+    for (const { status, kind } of operations) {
+        if (kind !== "image") {
+            counts[status]++;
+            counts.total++;
+        }
     }
     return counts;
 }
