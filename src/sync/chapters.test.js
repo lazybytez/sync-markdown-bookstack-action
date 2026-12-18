@@ -1,7 +1,9 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { selectTargetFiles } from "../config/target-files.js";
+import { loadTargets } from "../config/targets.js";
 import {
     createChapter,
     planTargetLayout,
@@ -17,16 +19,28 @@ afterEach(async () => {
 });
 
 test("groups deep files under first-level chapters and excludes nested targets", async () => {
-    for (const path of ["02-operations/deep", "guides", "decisions", "empty"]) {
-        await mkdir(join(cwd, path), { recursive: true });
-    }
     const root = join(cwd, "index.md");
     const guide = join(cwd, "guides", "intro.md");
     const operation = join(cwd, "02-operations", "deep", "deploy.md");
-    const target = { path: cwd, bookId: 12, files: [root, guide, operation] };
-    const nested = { path: join(cwd, "decisions"), bookId: 34, files: [] };
+    const decision = join(cwd, "decisions", "001.md");
+    for (const file of [root, guide, operation, decision]) {
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, "# Page\n");
+    }
+    await mkdir(join(cwd, "empty"));
+    const [target] = await selectTargetFiles(
+        await loadTargets({
+            cwd,
+            config: `targets:
+  - path: .
+    book-id: 12
+  - path: decisions
+    book-id: 34
+`,
+        }),
+    );
 
-    await expect(planTargetLayout(target, [target, nested])).resolves.toEqual({
+    await expect(planTargetLayout(target)).resolves.toEqual({
         files: [root],
         chapters: [
             { directory: join(cwd, "02-operations"), files: [operation] },
@@ -35,13 +49,26 @@ test("groups deep files under first-level chapters and excludes nested targets",
     });
 });
 
+test("orders chapters by directory name regardless of case", async () => {
+    const names = ["alpha", "Beta", "gamma"];
+    for (const name of names) {
+        await mkdir(join(cwd, name));
+    }
+    const files = names.map((name) => join(cwd, name, "page.md"));
+
+    const { chapters } = await planTargetLayout({ path: cwd, files });
+    expect(chapters.map(({ directory }) => directory)).toEqual(
+        names.map((name) => join(cwd, name)),
+    );
+});
+
 test("does not plan chapters for directories without selected pages", async () => {
     await mkdir(join(cwd, "images"));
     await writeFile(join(cwd, "images", "diagram.png"), "");
     await writeFile(join(cwd, "images", "chapter.yaml"), "name: Images\n");
     const target = { path: cwd, bookId: 12, files: [] };
 
-    await expect(planTargetLayout(target, [target])).resolves.toEqual({
+    await expect(planTargetLayout(target)).resolves.toEqual({
         files: [],
         chapters: [],
     });
@@ -51,10 +78,10 @@ test("chapter and single-file book targets use one flat file list", async () => 
     const file = join(cwd, "index.md");
     await writeFile(file, "Hello");
     await expect(
-        planTargetLayout({ path: cwd, chapterId: 2, files: [file] }, []),
+        planTargetLayout({ path: cwd, chapterId: 2, files: [file] }),
     ).resolves.toEqual({ files: [file], chapters: [] });
     await expect(
-        planTargetLayout({ path: file, bookId: 2, files: [file] }, []),
+        planTargetLayout({ path: file, bookId: 2, files: [file] }),
     ).resolves.toEqual({ files: [file], chapters: [] });
 });
 
@@ -109,6 +136,12 @@ test("rejects chapter.yaml that links outside the chapter directory", async () =
     await expect(readChapterMetadata(chapter)).rejects.toThrow(
         "chapter metadata must be a regular file inside the chapter directory",
     );
+});
+
+test("reports a chapter.yaml that cannot be resolved", async () => {
+    await symlink(join(cwd, "chapter.yaml"), join(cwd, "chapter.yaml"));
+
+    await expect(readChapterMetadata(cwd)).rejects.toThrow("ELOOP");
 });
 
 test("rejects a directory named chapter.yaml", async () => {

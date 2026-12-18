@@ -41,11 +41,10 @@ async function prepareTargets(context, configuration) {
             resolvedPath ??
             resolve(context.workspace, relative(configuration.cwd, path)),
     );
-    const resolved = targets.filter(({ resolvedPath }) => resolvedPath);
     return Promise.all(
         targets.map(async (target) => {
             const run = createTargetRun(target, context.workspace);
-            await prepareTarget(context, run, resolved);
+            await prepareTarget(context, run);
             return run;
         }),
     );
@@ -57,14 +56,13 @@ async function prepareTargets(context, configuration) {
  * A layout error fails the whole target, a parse error only its file.
  * @param {SyncContext} context
  * @param {TargetRun} run
- * @param {object[]} targets All targets that resolved to a path.
  */
-async function prepareTarget(context, run, targets) {
+async function prepareTarget(context, run) {
     try {
         if (run.target.error) {
             throw run.target.error;
         }
-        run.layout = await planTargetLayout(run.target, targets);
+        run.layout = await planTargetLayout(run.target);
     } catch (error) {
         run.fail("target", run.report.path, error);
         return;

@@ -11,7 +11,7 @@ import {
     priorityOrDefault,
 } from "./metadata.js";
 
-const FRONTMATTER_KEYS = ["id", "title", "priority", "tags"];
+const FRONTMATTER_KEYS = Object.freeze(["id", "title", "priority", "tags"]);
 const LEADING_BLANK_LINES = /^(?:[ \t]*\n)+/;
 const OPENING_FENCE = /^---[ \t]*(?:\n|$)/;
 
