@@ -165,6 +165,11 @@ test.each([
         'target 1 (path "docs"): include must be a list of non-empty glob strings',
     ],
     [
+        "an include key without a value",
+        "path: docs\n      book-id: 1\n      include:",
+        'target 1 (path "docs"): include must be a list of non-empty glob strings',
+    ],
+    [
         "an empty exclude glob",
         "path: docs\n      book-id: 1\n      exclude: ['']",
         'target 1 (path "docs"): exclude must be a list of non-empty glob strings',

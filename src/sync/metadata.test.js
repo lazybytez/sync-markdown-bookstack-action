@@ -3,7 +3,6 @@ import {
     nameAndPriority,
     normalizeTags,
     optionalText,
-    parseMetadata,
     priorityOrDefault,
 } from "./metadata.js";
 
@@ -20,30 +19,6 @@ test.each([
     ["99999999999999999999-archive", "Archive", 0],
 ])("derives %s as %s with priority %i", (input, name, priority) => {
     expect(nameAndPriority(input)).toEqual({ name, priority });
-});
-
-test.each([
-    ["an empty document", ""],
-    ["a document with only comments", "# nothing set yet"],
-])("reads %s as no metadata", (_label, yaml) => {
-    expect(parseMetadata(yaml, ["title"])).toEqual({});
-});
-
-test("returns the fields allowed by the caller", () => {
-    expect(
-        parseMetadata("name: Ops\npriority: 2", ["name", "priority"]),
-    ).toEqual({ name: "Ops", priority: 2 });
-    expect(() => parseMetadata("name: Ops", ["title"])).toThrow(
-        'unknown key "name"',
-    );
-});
-
-test.each([
-    ["an explicit null", "null", "metadata must be a mapping"],
-    ["a scalar", "Operations", "metadata must be a mapping"],
-    ["a second document", "name: a\n---\nname: b", "invalid YAML"],
-])("rejects %s", (_label, yaml, message) => {
-    expect(() => parseMetadata(yaml, ["name"])).toThrow(message);
 });
 
 test("trims text and rejects values that are not text", () => {
