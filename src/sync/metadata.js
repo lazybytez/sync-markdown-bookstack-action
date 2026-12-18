@@ -1,30 +1,3 @@
-import { parseDocument } from "yaml";
-
-/**
- * Parses a YAML mapping and rejects fields outside the supplied schema.
- * @param {string} yaml
- * @param {string[]} keys
- */
-export function parseMetadata(yaml, keys) {
-    const document = parseDocument(yaml);
-    if (document.errors.length) {
-        throw new Error(`invalid YAML: ${document.errors[0].message}`);
-    }
-    const value = document.toJS();
-    if (value === null && document.contents === null) {
-        return {};
-    }
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-        throw new Error("metadata must be a mapping");
-    }
-    for (const key of Object.keys(value)) {
-        if (!keys.includes(key)) {
-            throw new Error(`unknown key "${key}"`);
-        }
-    }
-    return value;
-}
-
 /**
  * Derives a display name and priority from a file stem or directory name.
  * @param {string} name

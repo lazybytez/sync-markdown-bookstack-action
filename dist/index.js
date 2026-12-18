@@ -18433,6 +18433,17 @@ function createBookStackClient({ baseUrl, tokenId, tokenSecret, fetch = globalTh
 		list
 	};
 }
+// src/config/workspace.js
+/**
+* Checks whether an absolute path is the root or a descendant of it.
+*
+* @param {string} root
+* @param {string} file
+*/
+function isWithin(root, file) {
+	const path = relative(root, file);
+	return path !== ".." && !path.startsWith(`..${sep$1}`) && !isAbsolute(path);
+}
 // node_modules/yaml/dist/nodes/identity.js
 var require_identity = /* @__PURE__ */ __commonJSMin(((exports) => {
 	const ALIAS = Symbol.for("yaml.alias");
@@ -24969,7 +24980,7 @@ var require_public_api = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.parseDocument = parseDocument;
 	exports.stringify = stringify;
 }));
-// src/config/workspace.js
+// src/config/yaml.js
 var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
 	var composer = require_composer();
 	var Document = require_Document();
@@ -25017,33 +25028,76 @@ var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.visitAsync = visit.visitAsync;
 })))();
 /**
-* Checks whether an absolute path is the root or a descendant of it.
-*
-* @param {string} root
-* @param {string} file
+* Checks whether a value is a plain mapping, not `null` or a list.
+* @param {unknown} value
+* @returns {value is Record<string, unknown>}
 */
-function isWithin(root, file) {
-	const path = relative(root, file);
-	return path !== ".." && !path.startsWith(`..${sep$1}`) && !isAbsolute(path);
+function isMapping(value) {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+/**
+* Throws if a mapping has a key outside the allowed ones.
+* @param {Record<string, unknown>} mapping
+* @param {readonly string[]} allowed
+*/
+function rejectUnknownKeys(mapping, allowed) {
+	const unknown = Object.keys(mapping).find((key) => !allowed.includes(key));
+	if (unknown !== void 0) throw new Error(`unknown key ${JSON.stringify(unknown)}`);
+}
+function toValue(document) {
+	try {
+		if (document.errors.length > 0) throw document.errors[0];
+		return document.toJS();
+	} catch (error) {
+		throw new Error(`invalid YAML: ${error.message}`);
+	}
+}
+/**
+* Parses a YAML document that must be a mapping with only the allowed keys.
+*
+* An empty document counts as an empty mapping.
+* @param {string} yaml
+* @param {object} options
+* @param {readonly string[]} options.keys Allowed top-level keys.
+* @param {string} options.name Name of the document in errors, such as
+*   `config`.
+* @returns {Record<string, unknown>}
+*/
+function parseYamlMapping(yaml, { keys, name }) {
+	const document = (0, import_dist.parseDocument)(yaml);
+	const value = toValue(document);
+	if (document.contents === null) return {};
+	if (!isMapping(value)) throw new Error(`${name} must be a mapping`);
+	rejectUnknownKeys(value, keys);
+	return value;
 }
 // src/config/targets.js
-const CONFIG_KEYS = ["targets", "repo-tag"];
-const TARGET_KEYS = [
+const CONFIG_KEYS = Object.freeze(["targets", "repo-tag"]);
+const TARGET_KEYS = Object.freeze([
 	"path",
 	"book-id",
 	"chapter-id",
 	"include",
 	"exclude"
-];
-function isMapping(value) {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
-}
+]);
+const DEFAULT_CONFIG_FILE = "bookstack.yaml";
+/**
+* @typedef {object} Target
+* @property {string} path Absolute path of the target.
+* @property {number} [bookId]
+* @property {number} [chapterId]
+* @property {string[]} [include]
+* @property {string[]} [exclude]
+*/
+/**
+* @typedef {object} Configuration
+* @property {Target[]} targets
+* @property {string} source Where the configuration came from, for messages.
+* @property {string} cwd Directory that target paths are relative to.
+* @property {string|false} [repoTag]
+*/
 function isNonBlank(value) {
 	return typeof value === "string" && value.trim() !== "";
-}
-function rejectUnknownKeys(value, allowed, label) {
-	const unknownKey = Object.keys(value).find((key) => !allowed.includes(key));
-	if (unknownKey !== void 0) throw new Error(`${label}: unknown key ${JSON.stringify(unknownKey)}`);
 }
 function readGlobs(target, key, label) {
 	if (!Object.hasOwn(target, key)) return;
@@ -25051,76 +25105,117 @@ function readGlobs(target, key, label) {
 	if (!Array.isArray(globs) || !globs.every(isNonBlank)) throw new Error(`${label}: ${key} must be a list of non-empty glob strings`);
 	return globs;
 }
+/**
+* Reads a book or chapter ID. Digits in a string are accepted as well,
+* because YAML users often quote numbers.
+*/
 function readId(target, key, label) {
 	const input = target[key];
 	const id = typeof input === "string" && /^\d+$/.test(input) ? Number(input) : input;
 	if (!Number.isSafeInteger(id) || id < 1) throw new Error(`${label}: ${key} must be a positive integer`);
 	return id;
 }
-function readTarget(target, index, cwd, source) {
-	const name = `${source}: target ${index + 1}`;
-	if (!isMapping(target)) throw new Error(`${name} must be a mapping`);
-	const label = isNonBlank(target.path) ? `${name} (path ${JSON.stringify(target.path)})` : name;
-	rejectUnknownKeys(target, TARGET_KEYS, label);
-	if (!isNonBlank(target.path)) throw new Error(`${label}: path must be a non-empty string`);
+function readDestination(target, label) {
 	const hasBook = Object.hasOwn(target, "book-id");
 	if (hasBook === Object.hasOwn(target, "chapter-id")) throw new Error(`${label}: set exactly one of book-id or chapter-id`);
+	return hasBook ? { bookId: readId(target, "book-id", label) } : { chapterId: readId(target, "chapter-id", label) };
+}
+function targetLabel$1(target, number, source) {
+	const name = `${source}: target ${number}`;
+	return isNonBlank(target?.path) ? `${name} (path ${JSON.stringify(target.path)})` : name;
+}
+/**
+* Validates one entry of `targets` and resolves its path against `cwd`.
+* @returns {Target}
+*/
+function readTarget(target, number, cwd, source) {
+	const label = targetLabel$1(target, number, source);
+	if (!isMapping(target)) throw new Error(`${label} must be a mapping`);
+	try {
+		rejectUnknownKeys(target, TARGET_KEYS);
+	} catch (error) {
+		throw new Error(`${label}: ${error.message}`);
+	}
+	if (!isNonBlank(target.path)) throw new Error(`${label}: path must be a non-empty string`);
 	return {
 		path: resolve(cwd, target.path),
-		...hasBook ? { bookId: readId(target, "book-id", label) } : { chapterId: readId(target, "chapter-id", label) },
+		...readDestination(target, label),
 		include: readGlobs(target, "include", label),
 		exclude: readGlobs(target, "exclude", label)
 	};
 }
+/**
+* Reads all targets and rejects two targets with the same path.
+* @returns {Target[]}
+*/
+function readTargets(entries, cwd, source) {
+	if (!Array.isArray(entries) || entries.length === 0) throw new Error(`${source}: targets must be a non-empty list`);
+	const targets = [];
+	for (const [index, entry] of entries.entries()) {
+		const target = readTarget(entry, index + 1, cwd, source);
+		const duplicate = targets.findIndex(({ path }) => path === target.path);
+		if (duplicate !== -1) throw new Error(`${source}: target ${index + 1} (path ${JSON.stringify(entry.path)}) has the same path as target ${duplicate + 1}`);
+		targets.push(target);
+	}
+	return targets;
+}
+function readRepoTag(config, source) {
+	const repoTag = config["repo-tag"];
+	if (repoTag === void 0 || repoTag === false) return repoTag;
+	if (!isNonBlank(repoTag)) throw new Error(`${source}: repo-tag must be false or a non-empty string`);
+	return repoTag.trim();
+}
+/**
+* Parses and validates a configuration document.
+* @returns {Configuration}
+*/
 function parseConfig(yaml, source, cwd) {
 	let config;
 	try {
-		const document = (0, import_dist.parseDocument)(yaml);
-		if (document.errors.length > 0) throw document.errors[0];
-		config = document.toJS();
+		config = parseYamlMapping(yaml, {
+			keys: CONFIG_KEYS,
+			name: "config"
+		});
 	} catch (error) {
-		throw new Error(`${source}: invalid YAML: ${error.message}`);
+		throw new Error(`${source}: ${error.message}`);
 	}
-	if (!isMapping(config)) throw new Error(`${source}: config must be a mapping`);
-	rejectUnknownKeys(config, CONFIG_KEYS, source);
-	const repoTag = config["repo-tag"];
-	if (repoTag !== void 0 && repoTag !== false && !isNonBlank(repoTag)) throw new Error(`${source}: repo-tag must be false or a non-empty string`);
-	if (!Array.isArray(config.targets) || config.targets.length === 0) throw new Error(`${source}: targets must be a non-empty list`);
-	const targets = [];
-	for (const [index, value] of config.targets.entries()) {
-		const target = readTarget(value, index, cwd, source);
-		const duplicate = targets.findIndex(({ path }) => path === target.path);
-		if (duplicate !== -1) throw new Error(`${source}: target ${index + 1} (path ${JSON.stringify(value.path)}) has the same path as target ${duplicate + 1}`);
-		targets.push(target);
-	}
+	const repoTag = readRepoTag(config, source);
 	return {
-		targets,
+		targets: readTargets(config.targets, cwd, source),
 		source,
 		cwd,
-		repoTag: typeof repoTag === "string" ? repoTag.trim() : repoTag
+		repoTag
 	};
 }
 /**
-* Loads v2 sync targets from the action inputs. Target paths are relative to cwd.
-*
+* Reads a configuration file, which must be a regular file inside the
+* workspace.
+* @param {string} path Absolute path of the file.
+* @param {string} cwd
+*/
+async function readConfigFile(path, cwd) {
+	try {
+		const file = await realpath(path);
+		if (!isWithin(await realpath(cwd), file)) throw new Error("resolves outside the workspace");
+		if (!(await stat$1(file)).isFile()) throw new Error("must be a regular file");
+		return await readFile(file, "utf8");
+	} catch (error) {
+		throw new Error(`Could not read config file "${path}": ${error.code ?? error.message}`);
+	}
+}
+/**
+* Loads the sync configuration from the `config` input, or else from the
+* `config-file` input or `bookstack.yaml`.
 * @param {{config?: string, configFile?: string, cwd?: string}} [options]
+* @returns {Promise<Configuration>}
 */
 async function loadTargets({ config = getInput("config", { trimWhitespace: false }), configFile = getInput("config-file"), cwd = process.cwd() } = {}) {
 	if (config.trim()) {
 		if (configFile) throw new Error("Set either config or config-file, not both");
 		return parseConfig(config, "config input", cwd);
 	}
-	const path = resolve(cwd, configFile || "bookstack.yaml");
-	let yaml;
-	try {
-		const file = await realpath(path);
-		if (!isWithin(await realpath(cwd), file)) throw new Error("resolves outside the workspace");
-		if (!(await stat$1(file)).isFile()) throw new Error("must be a regular file");
-		yaml = await readFile(file, "utf8");
-	} catch (error) {
-		throw new Error(`Could not read config file "${path}": ${error.code ?? error.message}`);
-	}
-	return parseConfig(yaml, `config file "${path}"`, cwd);
+	const path = resolve(cwd, configFile || DEFAULT_CONFIG_FILE);
+	return parseConfig(await readConfigFile(path, cwd), `config file "${path}"`, cwd);
 }
 // src/sync/report.js
 const SUMMARY_TITLE = "BookStack Sync";
@@ -31475,25 +31570,68 @@ const glob = Object.assign(glob_, {
 });
 glob.glob = glob;
 // src/config/target-files.js
-const DEFAULT_INCLUDE = ["**/*.md"];
-async function resolveTarget(target, label, workspace) {
-	let path;
-	let info;
+const DEFAULT_INCLUDE = Object.freeze(["**/*.md"]);
+/**
+* @typedef {object} TargetEntry A target with its resolved path.
+* @property {import("./targets.js").Target} target
+* @property {string} [path] Real path, missing when it could not be resolved.
+* @property {boolean} [directory]
+* @property {Error} [error]
+*/
+async function accessTarget(target, label) {
 	try {
-		path = await realpath(target.path);
-		info = await stat$1(path);
+		const path = await realpath(target.path);
+		return {
+			path,
+			info: await stat$1(path)
+		};
 	} catch (error) {
 		throw new Error(`${label}: Could not access target path "${target.path}" (${error.code})`);
 	}
-	if (!isWithin(workspace, path)) throw new Error(`${label}: target path "${target.path}" resolves outside the workspace`);
-	if (!info.isDirectory() && !info.isFile()) throw new Error(`${label}: target path "${target.path}" must be a directory or regular file`);
-	if (info.isFile() && (target.include !== void 0 || target.exclude !== void 0)) throw new Error(`${label}: target path "${target.path}" is a file, so include and exclude do not apply`);
+}
+function hasFilters(target) {
+	return target.include !== void 0 || target.exclude !== void 0;
+}
+/**
+* Resolves a target path and checks that it is a directory or regular file
+* inside the workspace.
+* @returns {Promise<TargetEntry>}
+*/
+async function resolveTarget(target, label, workspace) {
+	const { path, info } = await accessTarget(target, label);
+	const quoted = `target path "${target.path}"`;
+	if (!isWithin(workspace, path)) throw new Error(`${label}: ${quoted} resolves outside the workspace`);
+	if (!info.isDirectory() && !info.isFile()) throw new Error(`${label}: ${quoted} must be a directory or regular file`);
+	if (info.isFile() && hasFilters(target)) throw new Error(`${label}: ${quoted} is a file, so include and exclude do not apply`);
 	return {
 		target,
 		path,
 		directory: info.isDirectory()
 	};
 }
+/**
+* Resolves every target. A target that fails keeps its error instead of
+* failing the others.
+* @returns {Promise<TargetEntry[]>}
+*/
+function resolveTargets(targets, source, workspace) {
+	return Promise.all(targets.map(async (target, index) => {
+		const label = `${source}: target ${index + 1}`;
+		try {
+			return await resolveTarget(target, label, workspace);
+		} catch (error) {
+			return {
+				target,
+				error
+			};
+		}
+	}));
+}
+/**
+* Marks both targets with an error when two of them resolve to the same path,
+* for example through a symlink.
+* @param {TargetEntry[]} entries
+*/
 function markSharedPaths(entries, source) {
 	for (const [index, entry] of entries.entries()) {
 		if (entry.path === void 0) continue;
@@ -31505,9 +31643,19 @@ function markSharedPaths(entries, source) {
 		}
 	}
 }
+/**
+* Returns the entry that owns a file, which is the first entry containing it
+* in a list sorted from the most specific path to the least specific. A file
+* target contains only itself.
+*/
 function ownerOf(file, mostSpecificFirst) {
-	return mostSpecificFirst.find(({ path, directory }) => directory ? isWithin(path, file) : path === file);
+	return mostSpecificFirst.find(({ path }) => isWithin(path, file));
 }
+/**
+* Lists the regular files a target matches, before ownership is applied.
+* @param {TargetEntry} entry
+* @returns {Promise<string[]>}
+*/
 async function candidateFiles({ target, path, directory }) {
 	if (!directory) return [path];
 	return (await glob(target.include ?? DEFAULT_INCLUDE, {
@@ -31542,27 +31690,17 @@ async function selectFiles(entry, mostSpecificFirst) {
 	}
 }
 /**
-* Selects absolute file paths for each configured target in configuration order.
-* The most specific path owns a file even when its filters omit that file.
-* With `continueOnError`, a broken target is returned with its `error` instead
-* of failing the whole selection.
+* Selects absolute file paths for each configured target in configuration
+* order.
 *
-* @param {Awaited<ReturnType<import("./targets.js").loadTargets>>} configuration
+* The most specific path owns a file even when its filters omit that file.
+* With `continueOnError`, a broken target is returned with its `error`
+* instead of failing the whole selection.
+* @param {import("./targets.js").Configuration} configuration
 * @param {{continueOnError?: boolean}} [options]
 */
 async function selectTargetFiles({ targets, source, cwd }, { continueOnError = false } = {}) {
-	const workspace = await realpath(cwd);
-	const entries = await Promise.all(targets.map(async (target, index) => {
-		const label = `${source}: target ${index + 1}`;
-		try {
-			return await resolveTarget(target, label, workspace);
-		} catch (error) {
-			return {
-				target,
-				error
-			};
-		}
-	}));
+	const entries = await resolveTargets(targets, source, await realpath(cwd));
 	markSharedPaths(entries, source);
 	const mostSpecificFirst = entries.filter(({ path }) => path !== void 0).sort((left, right) => right.path.length - left.path.length);
 	const results = await Promise.all(entries.map((entry) => selectFiles(entry, mostSpecificFirst)));
@@ -31571,20 +31709,6 @@ async function selectTargetFiles({ targets, source, cwd }, { continueOnError = f
 	return results;
 }
 // src/sync/metadata.js
-/**
-* Parses a YAML mapping and rejects fields outside the supplied schema.
-* @param {string} yaml
-* @param {string[]} keys
-*/
-function parseMetadata(yaml, keys) {
-	const document = (0, import_dist.parseDocument)(yaml);
-	if (document.errors.length) throw new Error(`invalid YAML: ${document.errors[0].message}`);
-	const value = document.toJS();
-	if (value === null && document.contents === null) return {};
-	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("metadata must be a mapping");
-	for (const key of Object.keys(value)) if (!keys.includes(key)) throw new Error(`unknown key "${key}"`);
-	return value;
-}
 /**
 * Derives a display name and priority from a file stem or directory name.
 * @param {string} name
@@ -31701,7 +31825,10 @@ async function readChapterYaml(directory, file) {
 async function readChapterMetadata(directory) {
 	const file = join(directory, "chapter.yaml");
 	try {
-		const metadata = parseMetadata(await readChapterYaml(await realpath(directory), file), CHAPTER_KEYS);
+		const metadata = parseYamlMapping(await readChapterYaml(await realpath(directory), file), {
+			keys: CHAPTER_KEYS,
+			name: "metadata"
+		});
 		const defaults = nameAndPriority(basename(directory));
 		if (metadata.description !== void 0 && typeof metadata.description !== "string") throw new Error("description must be a string");
 		return {
@@ -43725,7 +43852,10 @@ function optionalId(value) {
 function readFrontmatter(tree, markdown) {
 	const [first] = tree.children;
 	if (first?.type === "yaml") return {
-		metadata: parseMetadata(first.value, FRONTMATTER_KEYS),
+		metadata: parseYamlMapping(first.value, {
+			keys: FRONTMATTER_KEYS,
+			name: "metadata"
+		}),
 		start: first.position.end.offset
 	};
 	if (OPENING_FENCE.test(markdown)) throw new Error("frontmatter has no closing delimiter");

@@ -3,11 +3,11 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
 import { toString as plainText } from "mdast-util-to-string";
 import { frontmatter } from "micromark-extension-frontmatter";
+import { parseYamlMapping } from "../config/yaml.js";
 import {
     nameAndPriority,
     normalizeTags,
     optionalText,
-    parseMetadata,
     priorityOrDefault,
 } from "./metadata.js";
 
@@ -30,7 +30,10 @@ function readFrontmatter(tree, markdown) {
     const [first] = tree.children;
     if (first?.type === "yaml") {
         return {
-            metadata: parseMetadata(first.value, FRONTMATTER_KEYS),
+            metadata: parseYamlMapping(first.value, {
+                keys: FRONTMATTER_KEYS,
+                name: "metadata",
+            }),
             start: first.position.end.offset,
         };
     }
