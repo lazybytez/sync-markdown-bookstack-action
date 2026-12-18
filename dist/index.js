@@ -18322,6 +18322,20 @@ async function sendOnce(transport, url, init) {
 		};
 	}
 }
+function isRateLimited(result) {
+	return !result.failed && result.response.status === 429;
+}
+function retryAfterOf(result) {
+	return isRateLimited(result) ? result.response.headers.get("Retry-After") : void 0;
+}
+/**
+* Ends the retries after the last attempt. A network error is thrown, while a
+* rate limited response is returned so that its error can be reported.
+*/
+function lastResult(result, failure) {
+	if (result.failed) throw failure(`network error after ${MAX_ATTEMPTS} attempts`, result.status);
+	return result;
+}
 /**
 * Sends a request and retries network errors and HTTP 429.
 *
@@ -18331,22 +18345,17 @@ async function sendOnce(transport, url, init) {
 * @param {URL} url
 * @param {RequestInit} init
 * @param {(detail: string, status?: number) => Error} failure
+* @returns {Promise<{response: Response, text: string}>}
 */
 async function sendWithRetries(transport, url, init, failure) {
 	const retryable = IDEMPOTENT_METHODS.has(init.method.toUpperCase());
-	let lastStatus;
-	for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+	for (let attempt = 1;; attempt++) {
 		const result = await sendOnce(transport, url, init);
-		const lastAttempt = attempt === MAX_ATTEMPTS;
 		if (result.failed && !retryable) throw failure("network error, write outcome unknown", result.status);
-		if (!result.failed && (result.response.status !== 429 || lastAttempt)) return result;
-		lastStatus = result.status;
-		if (!lastAttempt) {
-			const retryAfter = result.failed ? void 0 : result.response.headers.get("Retry-After");
-			await transport.sleep(retryDelay(attempt, retryAfter));
-		}
+		if (!result.failed && !isRateLimited(result)) return result;
+		if (attempt === MAX_ATTEMPTS) return lastResult(result, failure);
+		await transport.sleep(retryDelay(attempt, retryAfterOf(result)));
 	}
-	throw failure(`network error after ${MAX_ATTEMPTS} attempts`, lastStatus);
 }
 function parseBody(text, invalid) {
 	if (!text) return;
@@ -18367,8 +18376,34 @@ function readResponse(response, text, failure) {
 	const message = result?.error?.message;
 	throw failure(typeof message === "string" && message ? message : fallback, response.status);
 }
-function isListPage(page) {
-	return Array.isArray(page?.data) && Number.isSafeInteger(page.total) && page.total >= 0;
+/**
+* Checks whether a response is one page of a BookStack listing or search,
+* with its items in `data` and the number of all items in `total`.
+* @param {unknown} response
+*/
+function isPagedResponse(response) {
+	return Array.isArray(response?.data) && Number.isSafeInteger(response.total) && response.total >= 0;
+}
+/**
+* Fetches all items of a listing endpoint, page by page.
+* @param {(method: string, path: string, options?: object) => Promise<unknown>} request
+* @param {string} path
+* @param {number} count Items per page.
+* @returns {Promise<object[]>}
+*/
+async function listAll(request, path, count) {
+	if (!Number.isSafeInteger(count) || count < 1) throw requestError("GET", path, "page count must be a positive integer");
+	const items = [];
+	let page;
+	do {
+		page = await request("GET", path, { query: {
+			count,
+			offset: items.length
+		} });
+		if (!isPagedResponse(page)) throw requestError("GET", path, "invalid BookStack list response");
+		items.push(...page.data);
+	} while (page.data.length > 0 && items.length < page.total);
+	return items;
 }
 /**
 * Creates a client for the JSON API of a BookStack installation.
@@ -18414,19 +18449,8 @@ function createBookStackClient({ baseUrl, tokenId, tokenSecret, fetch = globalTh
 	* @param {{count?: number}} [options] Items per page.
 	* @returns {Promise<object[]>}
 	*/
-	async function list(path, { count = DEFAULT_PAGE_SIZE } = {}) {
-		if (!Number.isSafeInteger(count) || count < 1) throw requestError("GET", path, "page count must be a positive integer");
-		const items = [];
-		let page;
-		do {
-			page = await request("GET", path, { query: {
-				count,
-				offset: items.length
-			} });
-			if (!isListPage(page)) throw requestError("GET", path, "invalid BookStack list response");
-			items.push(...page.data);
-		} while (page.data.length > 0 && items.length < page.total);
-		return items;
+	function list(path, { count = DEFAULT_PAGE_SIZE } = {}) {
+		return listAll(request, path, count);
 	}
 	return {
 		request,
