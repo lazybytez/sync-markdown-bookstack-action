@@ -1,13 +1,7 @@
+import { STATUS } from "./operations.js";
+
 const SUMMARY_TITLE = "BookStack Sync";
-const STATUSES = Object.freeze([
-    "created",
-    "updated",
-    "adopted",
-    "deleted",
-    "skipped",
-    "failed",
-]);
-const COLUMNS = Object.freeze([...STATUSES, "total"]);
+const COLUMNS = Object.freeze([...Object.values(STATUS), "total"]);
 const HTML_ESCAPES = Object.freeze({
     "&": "&amp;",
     "<": "&lt;",
@@ -91,7 +85,7 @@ async function logTarget(actions, target, dryRun) {
         }
 
         for (const operation of target.operations) {
-            if (operation.status === "failed") {
+            if (operation.status === STATUS.failed) {
                 actions.error(operation.reason, { file: operation.source });
             } else {
                 actions.info(singleLine(`${prefix}${describe(operation)}`));
@@ -131,7 +125,7 @@ function countsTable(targets, totals) {
  */
 function failureItems({ targets, error }) {
     const failures = allOperations(targets)
-        .filter(({ status }) => status === "failed")
+        .filter(({ status }) => status === STATUS.failed)
         .map(({ source, reason }) => `${source}: ${reason}`);
     const items = error ? [error.message, ...failures] : failures;
 
@@ -143,7 +137,10 @@ function failureItems({ targets, error }) {
  */
 function plannedChanges(targets) {
     const items = allOperations(targets)
-        .filter(({ status }) => status !== "failed" && status !== "skipped")
+        .filter(
+            ({ status }) =>
+                status !== STATUS.failed && status !== STATUS.skipped,
+        )
         .map((operation) => `<li>${escapeHtml(describe(operation))}</li>`);
 
     return items.length

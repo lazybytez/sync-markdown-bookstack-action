@@ -25228,12 +25228,15 @@ async function readConfigFile(path, cwd) {
 	}
 }
 /**
-* Loads the sync configuration from the `config` input, or else from the
-* `config-file` input or `bookstack.yaml`.
-* @param {{config?: string, configFile?: string, cwd?: string}} [options]
+* Loads the sync configuration from inline YAML, or else from a config file
+* or `bookstack.yaml`.
+* @param {object} [options]
+* @param {string} [options.config] Inline YAML, from the `config` input.
+* @param {string} [options.configFile] Path from the `config-file` input.
+* @param {string} [options.cwd] Directory that paths are relative to.
 * @returns {Promise<Configuration>}
 */
-async function loadTargets({ config = getInput("config", { trimWhitespace: false }), configFile = getInput("config-file"), cwd = process.cwd() } = {}) {
+async function loadTargets({ config = "", configFile = "", cwd = process.cwd() } = {}) {
 	if (config.trim()) {
 		if (configFile) throw new Error("Set either config or config-file, not both");
 		return parseConfig(config, "config input", cwd);
@@ -25241,17 +25244,37 @@ async function loadTargets({ config = getInput("config", { trimWhitespace: false
 	const path = resolve(cwd, configFile || DEFAULT_CONFIG_FILE);
 	return parseConfig(await readConfigFile(path, cwd), `config file "${path}"`, cwd);
 }
+// src/sync/operations.js
+/**
+* Kinds of item an operation applies to. Pages and chapters use the type
+* names of the BookStack API.
+*/
+const KIND = Object.freeze({
+	target: "target",
+	chapter: "chapter",
+	page: "page"
+});
+/**
+* Outcomes of an operation, in the order the report lists them.
+*/
+const STATUS = Object.freeze({
+	created: "created",
+	updated: "updated",
+	adopted: "adopted",
+	deleted: "deleted",
+	skipped: "skipped",
+	failed: "failed"
+});
+/**
+* API paths of the BookStack entities a sync writes.
+*/
+const ENDPOINTS = Object.freeze({
+	[KIND.chapter]: "/chapters",
+	[KIND.page]: "/pages"
+});
 // src/sync/report.js
 const SUMMARY_TITLE = "BookStack Sync";
-const STATUSES = Object.freeze([
-	"created",
-	"updated",
-	"adopted",
-	"deleted",
-	"skipped",
-	"failed"
-]);
-const COLUMNS = Object.freeze([...STATUSES, "total"]);
+const COLUMNS = Object.freeze([...Object.values(STATUS), "total"]);
 const HTML_ESCAPES = Object.freeze({
 	"&": "&amp;",
 	"<": "&lt;",
@@ -25318,7 +25341,7 @@ async function logTarget(actions, target, dryRun) {
 	const prefix = dryRun ? "Dry run: " : "";
 	await actions.group(targetLabel(target), async () => {
 		for (const warning of target.warnings) actions.warning(warning, { file: target.path });
-		for (const operation of target.operations) if (operation.status === "failed") actions.error(operation.reason, { file: operation.source });
+		for (const operation of target.operations) if (operation.status === STATUS.failed) actions.error(operation.reason, { file: operation.source });
 		else actions.info(singleLine(`${prefix}${describe(operation)}`));
 	});
 }
@@ -25346,14 +25369,14 @@ function countsTable(targets, totals) {
 * the whole sync.
 */
 function failureItems({ targets, error }) {
-	const failures = allOperations(targets).filter(({ status }) => status === "failed").map(({ source, reason }) => `${source}: ${reason}`);
+	const failures = allOperations(targets).filter(({ status }) => status === STATUS.failed).map(({ source, reason }) => `${source}: ${reason}`);
 	return (error ? [error.message, ...failures] : failures).map(escapeHtml);
 }
 /**
 * Builds the HTML list of changes a dry run would make.
 */
 function plannedChanges(targets) {
-	const items = allOperations(targets).filter(({ status }) => status !== "failed" && status !== "skipped").map((operation) => `<li>${escapeHtml(describe(operation))}</li>`);
+	const items = allOperations(targets).filter(({ status }) => status !== STATUS.failed && status !== STATUS.skipped).map((operation) => `<li>${escapeHtml(describe(operation))}</li>`);
 	return items.length ? `<ul>${items.join("")}</ul>` : "<p>No changes planned.</p>";
 }
 /**
@@ -31802,34 +31825,6 @@ function normalizeTags(tags = []) {
 	if (!Array.isArray(tags)) throw new Error("tags must be a list");
 	return tags.map(normalizeTag);
 }
-// src/sync/operations.js
-/**
-* Kinds of item an operation applies to. Pages and chapters use the type
-* names of the BookStack API.
-*/
-const KIND = Object.freeze({
-	target: "target",
-	chapter: "chapter",
-	page: "page"
-});
-/**
-* Outcomes of an operation, in the order the report lists them.
-*/
-const STATUS = Object.freeze({
-	created: "created",
-	updated: "updated",
-	adopted: "adopted",
-	deleted: "deleted",
-	skipped: "skipped",
-	failed: "failed"
-});
-/**
-* API paths of the BookStack entities a sync writes.
-*/
-const ENDPOINTS$1 = Object.freeze({
-	[KIND.chapter]: "/chapters",
-	[KIND.page]: "/pages"
-});
 // src/sync/chapters.js
 const CHAPTER_FILE = "chapter.yaml";
 const CHAPTER_KEYS = Object.freeze([
@@ -31935,7 +31930,7 @@ async function readChapterMetadata(directory) {
 * @param {object} metadata Fields of the chapter, such as `name` and `tags`.
 */
 async function createChapter(client, bookId, metadata) {
-	return client.request("POST", ENDPOINTS$1.chapter, { body: {
+	return client.request("POST", ENDPOINTS.chapter, { body: {
 		...metadata,
 		book_id: bookId
 	} });
@@ -32036,17 +32031,13 @@ function trackedTags(item, content, repoTag) {
 	return tags;
 }
 // src/sync/cleanup.js
-const ENDPOINTS = Object.freeze({
-	page: "/pages",
-	chapter: "/chapters"
-});
 /**
 * @typedef {object} CleanupContext
 * @property {{request: Function}} client
 * @property {{bookId: number, pages: object[], chapters: object[]}} inventory
 *   The target book, from loadBookInventory. Deleted items are removed from it.
 * @property {number} [chapterId] Set for a chapter target.
-* @property {string} repoTag
+* @property {string|false} repoTag
 * @property {Set<string>} activeIds Stable IDs that files of this run still use.
 * @property {{workspace: string, root: string, targetPaths: string[]}} scope
 *   The workspace, the target path and the paths of all targets.
@@ -32055,6 +32046,7 @@ const ENDPOINTS = Object.freeze({
 */
 /**
 * Checks that a source tag holds a normalized path inside the repository.
+*
 * The tag can be edited in BookStack, so an absolute, non-normalized,
 * parent-relative or Windows path never counts as a missing file.
 * @param {string} source
@@ -32094,11 +32086,13 @@ async function isOrphan(entity, { repoTag, activeIds, scope }) {
 	return Number.isSafeInteger(entity.id) && ownsTracking(tracking, repoTag) && !activeIds.has(tracking.id) && await sourceIsMissing(tracking.source, scope);
 }
 /**
-* Reads a page or chapter again right before deleting it, because it may have
-* been moved or retagged since the inventory was loaded. Returns the current
-* version only if it is still an orphan in the target book.
+* Reads a page or chapter again right before deleting it.
+*
+* It may have been moved or retagged since the inventory was loaded, so the
+* current version is returned only if it is still an orphan in the target
+* book.
 * @param {CleanupContext} context
-* @param {"page"|"chapter"} kind
+* @param {string} kind `KIND.page` or `KIND.chapter`.
 * @param {object} entity
 */
 async function reloadOrphan(context, kind, entity) {
@@ -32110,18 +32104,18 @@ async function reloadOrphan(context, kind, entity) {
 * Deletes a page or chapter through `perform` and removes it from the
 * inventory.
 * @param {CleanupContext} context
-* @param {"page"|"chapter"} kind
+* @param {string} kind `KIND.page` or `KIND.chapter`.
 * @param {object} entity
 */
 async function deleteEntity({ client, inventory, perform }, kind, entity) {
 	await perform({
-		status: "deleted",
+		status: STATUS.deleted,
 		kind,
 		source: readTracking(entity).source,
 		name: entity.name,
 		id: entity.id
 	}, () => client.request("DELETE", `${ENDPOINTS[kind]}/${entity.id}`));
-	const entries = kind === "page" ? inventory.pages : inventory.chapters;
+	const entries = kind === KIND.page ? inventory.pages : inventory.chapters;
 	entries.splice(entries.indexOf(entity), 1);
 }
 /**
@@ -32136,9 +32130,9 @@ async function deleteOrphanPages(context) {
 	const deleted = /* @__PURE__ */ new Set();
 	for (const page of [...inventory.pages]) {
 		if (!inTarget(page) || !await isOrphan(page, context)) continue;
-		const current = await reloadOrphan(context, "page", page);
+		const current = await reloadOrphan(context, KIND.page, page);
 		if (current && inTarget(current)) {
-			await deleteEntity(context, "page", page);
+			await deleteEntity(context, KIND.page, page);
 			deleted.add(page.id);
 		}
 	}
@@ -32156,14 +32150,14 @@ function describePages(pages) {
 async function deleteOrphanChapters(context, deletedPages) {
 	for (const chapter of [...context.inventory.chapters]) {
 		if (!await isOrphan(chapter, context)) continue;
-		const current = await reloadOrphan(context, "chapter", chapter);
+		const current = await reloadOrphan(context, KIND.chapter, chapter);
 		if (!Array.isArray(current?.pages)) continue;
 		const remaining = current.pages.filter(({ id }) => !deletedPages.has(id));
 		if (remaining.length > 0) {
 			context.warn(`Keeping chapter "${chapter.name}" (${chapter.id}) because it still contains ${describePages(remaining)}`);
 			continue;
 		}
-		await deleteEntity(context, "chapter", chapter);
+		await deleteEntity(context, KIND.chapter, chapter);
 	}
 }
 function skipReason({ hasFailures, repoTag }) {
@@ -32172,9 +32166,11 @@ function skipReason({ hasFailures, repoTag }) {
 }
 /**
 * Deletes tracked pages, and for book targets empty tracked chapters, whose
-* source no longer exists. BookStack moves deleted items to its recycle bin.
+* source no longer exists.
+*
 * Nothing happens without `deleteOrphans`. Cleanup is skipped with a warning
 * when an item of the target failed or repository tracking is disabled.
+* BookStack moves deleted items to its recycle bin.
 * @param {object} options
 * @param {CleanupContext["client"]} options.client
 * @param {CleanupContext["inventory"]} options.inventory
@@ -32276,7 +32272,7 @@ function findTracked(options) {
 */
 async function loadTags({ client, kind }, entry) {
 	if (Array.isArray(entry.tags)) return;
-	const details = await client.request("GET", `${ENDPOINTS$1[kind]}/${entry.id}`);
+	const details = await client.request("GET", `${ENDPOINTS[kind]}/${entry.id}`);
 	if (!Array.isArray(details?.tags)) throw new Error(`BookStack ${kind} ${entry.id} did not return its tags`);
 	entry.tags = details.tags;
 }
@@ -32299,7 +32295,7 @@ async function findAdoptable(options) {
 * @param {object} options
 * @param {{request: Function}} options.client
 * @param {object[]} options.entries Pages or chapters of the book inventory.
-* @param {"page"|"chapter"} options.kind One of `KIND.page` or `KIND.chapter`.
+* @param {string} options.kind `KIND.page` or `KIND.chapter`.
 * @param {{source: string, name: string, id?: string}} options.item
 * @param {string|false} options.repoTag
 * @param {(message: string) => void} options.warn
@@ -32355,7 +32351,7 @@ async function sendWrite({ client, kind, item, create, perform }, write) {
 		source: item.source,
 		name: item.name,
 		id: existing?.id
-	}, () => existing ? client.request("PUT", `${ENDPOINTS$1[kind]}/${existing.id}`, { body }) : create(body));
+	}, () => existing ? client.request("PUT", `${ENDPOINTS[kind]}/${existing.id}`, { body }) : create(body));
 	const id = existing?.id ?? result?.id;
 	if (id === void 0) throw new Error(`BookStack did not return an ID for ${kind} "${item.name}"`);
 	return id;
@@ -32444,7 +32440,7 @@ async function syncPage({ inventory, page, chapterId, ...options }) {
 			tags
 		},
 		placement,
-		create: (body) => options.client.request("POST", ENDPOINTS$1.page, { body })
+		create: (body) => options.client.request("POST", ENDPOINTS.page, { body })
 	});
 }
 /**
@@ -44090,11 +44086,20 @@ function validatePageIds(pages, onDuplicate = (error) => {
 /**
 * Converts an absolute path to the repository-relative form used in tags
 * and reports.
-* @param {string} workspace Real path of the workspace.
+* @param {string} base Directory the path is relative to, usually the
+*   workspace.
 * @param {string} path
 */
-function repoPath(workspace, path) {
-	return relative(workspace, path).split(sep$1).join("/") || ".";
+function repoPath(base, path) {
+	return relative(base, path).split(sep$1).join("/") || ".";
+}
+/**
+* Returns the message of an error without a leading source, as parse errors
+* have it, because the report shows the source next to it.
+*/
+function reasonFor(source, error) {
+	const prefix = `${source}: `;
+	return error.message.startsWith(prefix) ? error.message.slice(prefix.length) : error.message;
 }
 /**
 * @typedef {object} TargetReport
@@ -44108,16 +44113,18 @@ function repoPath(workspace, path) {
 * @typedef {ReturnType<typeof createTargetRun>} TargetRun
 */
 /**
-* Creates the state of one target during a sync with its parsed pages, the
-* BookStack content it syncs into and the report of what happened.
-* `layout`, `inventory` and `perform` are set as the sync goes on.
+* Creates the state of one target during a sync.
+*
+* It holds the parsed pages, the BookStack content the target syncs into and
+* the report of what happened. `layout`, `inventory` and `perform` are set as
+* the sync goes on.
 * @param {object} target A target from selectTargetFiles.
-* @param {string} workspace Real path of the workspace.
+* @param {string} path Repository-relative path of the target for the report.
 */
-function createTargetRun(target, workspace) {
+function createTargetRun(target, path) {
 	/** @type {TargetReport} */
 	const report = {
-		path: repoPath(workspace, target.path),
+		path,
 		bookId: target.bookId,
 		chapterId: target.chapterId,
 		operations: [],
@@ -44129,20 +44136,18 @@ function createTargetRun(target, workspace) {
 		report.operations.push(operation);
 	}
 	/**
-	* Records a failed item. A message that already starts with the source,
-	* as parse errors do, loses that prefix, because the report shows the
-	* source next to it.
-	* @param {"target"|"chapter"|"page"} kind
+	* Records a failed item.
+	* @param {string} kind A `KIND`.
 	* @param {string} source
 	* @param {Error} error
 	*/
 	function fail(kind, source, error) {
-		const prefix = `${source}: `;
+		const reason = reasonFor(source, error);
 		record({
-			status: "failed",
+			status: STATUS.failed,
 			kind,
 			source,
-			reason: error.message.startsWith(prefix) ? error.message.slice(prefix.length) : error.message
+			reason
 		});
 	}
 	/**
@@ -44173,7 +44178,7 @@ function createTargetRun(target, workspace) {
 		},
 		/** Whether anything in the target failed. */
 		get failed() {
-			return report.operations.some(({ status }) => status === "failed");
+			return report.operations.some(({ status }) => status === STATUS.failed);
 		},
 		record,
 		fail,
@@ -44187,8 +44192,9 @@ function createTargetRun(target, workspace) {
 		* recorded by the write hook instead.
 		*/
 		recordSkip(kind, item, result) {
-			if (result.status === "skipped") record({
-				status: "skipped",
+			if (result.status !== STATUS.skipped) return;
+			record({
+				status: STATUS.skipped,
 				kind,
 				source: item.source,
 				name: item.name,
@@ -44202,8 +44208,8 @@ function createTargetRun(target, workspace) {
 		*/
 		failAll(error) {
 			const syncable = syncablePages([...pages.keys()]);
-			for (const page of syncable) fail("page", page.source, error);
-			if (syncable.length === 0) fail("target", report.path, error);
+			for (const page of syncable) fail(KIND.page, page.source, error);
+			if (syncable.length === 0) fail(KIND.target, report.path, error);
 		}
 	};
 	return run;
@@ -44248,12 +44254,19 @@ function createWriteController({ dryRun = false, onOperation = () => {} } = {}) 
 */
 async function prepareTargets(context, configuration) {
 	const targets = await selectTargetFiles(configuration, { continueOnError: true });
-	context.targetPaths = targets.map(({ resolvedPath, path }) => resolvedPath ?? resolve(context.workspace, relative(configuration.cwd, path)));
+	context.targetPaths = targets.map((target) => realTargetPath(context.workspace, configuration.cwd, target));
 	return Promise.all(targets.map(async (target) => {
-		const run = createTargetRun(target, context.workspace);
+		const run = createTargetRun(target, repoPath(configuration.cwd, target.path));
 		await prepareTarget(context, run);
 		return run;
 	}));
+}
+/**
+* Returns the real path of a target, or for a target that could not be
+* resolved, its configured path below the real workspace.
+*/
+function realTargetPath(workspace, cwd, { resolvedPath, path }) {
+	return resolvedPath ?? resolve(workspace, relative(cwd, path));
 }
 /**
 * Plans the layout of one target and parses its pages.
@@ -44267,7 +44280,7 @@ async function prepareTarget(context, run) {
 		if (run.target.error) throw run.target.error;
 		run.layout = await planTargetLayout(run.target);
 	} catch (error) {
-		run.fail("target", run.report.path, error);
+		run.fail(KIND.target, run.report.path, error);
 		return;
 	}
 	for (const file of run.target.files) {
@@ -44280,7 +44293,7 @@ async function prepareTarget(context, run) {
 				source
 			});
 		} catch (error) {
-			run.fail("page", source, error);
+			run.fail(KIND.page, source, error);
 		}
 	}
 }
@@ -44295,7 +44308,7 @@ function rejectDuplicateIds(runs) {
 	validatePageIds([...runOf.keys()], (error, pages) => {
 		for (const page of pages) {
 			page.duplicate = true;
-			runOf.get(page).fail("page", page.source, error);
+			runOf.get(page).fail(KIND.page, page.source, error);
 		}
 	});
 }
@@ -44307,7 +44320,7 @@ function rejectDuplicateIds(runs) {
 */
 async function bookIdOf(client, target) {
 	if (target.chapterId === void 0) return target.bookId;
-	const chapter = await client.request("GET", `/chapters/${target.chapterId}`);
+	const chapter = await client.request("GET", `${ENDPOINTS.chapter}/${target.chapterId}`);
 	if (!Number.isSafeInteger(chapter?.book_id)) throw new Error(`BookStack did not return a book for chapter ${target.chapterId}`);
 	return chapter.book_id;
 }
@@ -44369,9 +44382,9 @@ async function syncPages(context, run, files, chapterId) {
 			page,
 			chapterId
 		});
-		run.recordSkip("page", page, result);
+		run.recordSkip(KIND.page, page, result);
 	} catch (error) {
-		run.fail("page", page.source, error);
+		run.fail(KIND.page, page.source, error);
 	}
 }
 /**
@@ -44394,12 +44407,12 @@ async function syncChapterDirectory(context, run, { directory, files }) {
 			...syncOptions(context, run),
 			chapter
 		});
-		run.recordSkip("chapter", chapter, result);
+		run.recordSkip(KIND.chapter, chapter, result);
 		chapterId = result.id;
 	} catch (error) {
-		run.fail("chapter", source, error);
+		run.fail(KIND.chapter, source, error);
 		const reason = /* @__PURE__ */ new Error(`Chapter "${source}" failed: ${error.message}`);
-		for (const page of run.syncablePages(files)) run.fail("page", page.source, reason);
+		for (const page of run.syncablePages(files)) run.fail(KIND.page, page.source, reason);
 		return;
 	}
 	await syncPages(context, run, files, chapterId);
@@ -44447,7 +44460,7 @@ async function cleanupTargets(context, runs) {
 			activeIds: activeIds.get(run.inventory.bookId)
 		});
 	} catch (error) {
-		run.fail("target", run.report.path, error);
+		run.fail(KIND.target, run.report.path, error);
 	}
 }
 /**
@@ -44482,9 +44495,21 @@ async function syncRepository({ configuration, ...settings }) {
 	return runs.map((run) => run.report);
 }
 // src/action.js
+/** Input names as declared in action.yml. */
+const INPUTS = Object.freeze({
+	url: "url",
+	tokenId: "token-id",
+	tokenSecret: "token-secret",
+	config: "config",
+	configFile: "config-file",
+	dryRun: "dry-run",
+	deleteOrphans: "delete-orphans"
+});
 /**
-* Reads an optional boolean input. An empty input counts as `false`, so the
-* input does not need a default in action.yml.
+* Reads an optional boolean input.
+*
+* An empty input counts as `false`, so the input does not need a default in
+* action.yml.
 * @param {typeof core} actions
 * @param {string} name
 */
@@ -44502,18 +44527,18 @@ function resolveRepoTag(configuration, repository) {
 * @param {{fetch?: typeof globalThis.fetch, cwd: string, repository?: string, dryRun: boolean, deleteOrphans: boolean}} options
 */
 async function runSync(actions, { fetch, cwd, repository, ...flags }) {
-	const tokenSecret = actions.getInput("token-secret", { required: true });
+	const tokenSecret = actions.getInput(INPUTS.tokenSecret, { required: true });
 	actions.setSecret(tokenSecret);
 	const configuration = await loadTargets({
-		config: actions.getInput("config", { trimWhitespace: false }),
-		configFile: actions.getInput("config-file"),
+		config: actions.getInput(INPUTS.config, { trimWhitespace: false }),
+		configFile: actions.getInput(INPUTS.configFile),
 		cwd
 	});
 	const repoTag = resolveRepoTag(configuration, repository);
 	return syncRepository({
 		client: createBookStackClient({
-			baseUrl: actions.getInput("url", { required: true }),
-			tokenId: actions.getInput("token-id", { required: true }),
+			baseUrl: actions.getInput(INPUTS.url, { required: true }),
+			tokenId: actions.getInput(INPUTS.tokenId, { required: true }),
 			tokenSecret,
 			fetch
 		}),
@@ -44528,14 +44553,16 @@ async function runSync(actions, { fetch, cwd, repository, ...flags }) {
 * @returns {string|undefined} Nothing when no item failed.
 */
 function failureMessage(targets) {
-	const failures = targets.flatMap(({ operations }) => operations).filter(({ status }) => status === "failed").map(({ source, reason }) => `${source}: ${reason}`);
+	const failures = targets.flatMap(({ operations }) => operations).filter(({ status }) => status === STATUS.failed).map(({ source, reason }) => `${source}: ${reason}`);
 	if (failures.length === 0) return;
 	return `BookStack sync failed for ${failures.length === 1 ? "1 item" : `${failures.length} items`}:\n${failures.join("\n")}`;
 }
 /**
-* Runs the action. It reads the inputs, syncs all targets, reports the result
-* and fails the run when the sync or any item failed. The job summary is
-* written only when GitHub provides one.
+* Runs the action.
+*
+* It reads the inputs, syncs all targets, reports the result and fails the
+* run when the sync or any item failed. The job summary is written only when
+* GitHub provides one.
 * @param {{actions?: typeof core, fetch?: typeof globalThis.fetch, cwd?: string, repository?: string}} [options]
 * @returns {Promise<{targets: object[], dryRun: boolean, error?: Error}>}
 */
@@ -44545,13 +44572,13 @@ async function runAction({ actions = core_exports, fetch, cwd = process.cwd(), r
 		dryRun: false
 	};
 	try {
-		result.dryRun = readFlag(actions, "dry-run");
+		result.dryRun = readFlag(actions, INPUTS.dryRun);
 		result.targets = await runSync(actions, {
 			fetch,
 			cwd,
 			repository,
 			dryRun: result.dryRun,
-			deleteOrphans: readFlag(actions, "delete-orphans")
+			deleteOrphans: readFlag(actions, INPUTS.deleteOrphans)
 		});
 	} catch (error) {
 		result.error = error;

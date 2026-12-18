@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import { loadTargets } from "./targets.js";
 
 const example = `targets:
@@ -17,12 +17,9 @@ let cwd;
 
 beforeEach(async () => {
     cwd = await mkdtemp(join(tmpdir(), "bookstack-targets-"));
-    vi.stubEnv("INPUT_CONFIG", "");
-    vi.stubEnv("INPUT_CONFIG-FILE", "");
 });
 
 afterEach(async () => {
-    vi.unstubAllEnvs();
     await rm(cwd, { recursive: true, force: true });
 });
 
@@ -30,8 +27,7 @@ test("loads identical targets from the config input and default config file", as
     await writeFile(join(cwd, "bookstack.yaml"), example);
     const { targets: fromFile } = await loadTargets({ cwd });
 
-    vi.stubEnv("INPUT_CONFIG", example);
-    const { targets: fromInline } = await loadTargets({ cwd });
+    const { targets: fromInline } = await loadTargets({ cwd, config: example });
     expect(fromInline).toEqual(fromFile);
     expect(fromFile).toStrictEqual([
         {
@@ -58,9 +54,8 @@ test("loads an explicit config file with a chapter target and custom globs", asy
       include: ["*.md"]
 `,
     );
-    vi.stubEnv("INPUT_CONFIG-FILE", "targets.yml");
 
-    const { targets } = await loadTargets({ cwd });
+    const { targets } = await loadTargets({ cwd, configFile: "targets.yml" });
     expect(targets).toStrictEqual([
         {
             path: join(cwd, "docs"),

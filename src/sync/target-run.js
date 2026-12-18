@@ -1,13 +1,26 @@
 import { relative, sep } from "node:path";
+import { KIND, STATUS } from "./operations.js";
 
 /**
  * Converts an absolute path to the repository-relative form used in tags
  * and reports.
- * @param {string} workspace Real path of the workspace.
+ * @param {string} base Directory the path is relative to, usually the
+ *   workspace.
  * @param {string} path
  */
-export function repoPath(workspace, path) {
-    return relative(workspace, path).split(sep).join("/") || ".";
+export function repoPath(base, path) {
+    return relative(base, path).split(sep).join("/") || ".";
+}
+
+/**
+ * Returns the message of an error without a leading source, as parse errors
+ * have it, because the report shows the source next to it.
+ */
+function reasonFor(source, error) {
+    const prefix = `${source}: `;
+    return error.message.startsWith(prefix)
+        ? error.message.slice(prefix.length)
+        : error.message;
 }
 
 /**
@@ -24,16 +37,18 @@ export function repoPath(workspace, path) {
  */
 
 /**
- * Creates the state of one target during a sync with its parsed pages, the
- * BookStack content it syncs into and the report of what happened.
- * `layout`, `inventory` and `perform` are set as the sync goes on.
+ * Creates the state of one target during a sync.
+ *
+ * It holds the parsed pages, the BookStack content the target syncs into and
+ * the report of what happened. `layout`, `inventory` and `perform` are set as
+ * the sync goes on.
  * @param {object} target A target from selectTargetFiles.
- * @param {string} workspace Real path of the workspace.
+ * @param {string} path Repository-relative path of the target for the report.
  */
-export function createTargetRun(target, workspace) {
+export function createTargetRun(target, path) {
     /** @type {TargetReport} */
     const report = {
-        path: repoPath(workspace, target.path),
+        path,
         bookId: target.bookId,
         chapterId: target.chapterId,
         operations: [],
@@ -47,19 +62,14 @@ export function createTargetRun(target, workspace) {
     }
 
     /**
-     * Records a failed item. A message that already starts with the source,
-     * as parse errors do, loses that prefix, because the report shows the
-     * source next to it.
-     * @param {"target"|"chapter"|"page"} kind
+     * Records a failed item.
+     * @param {string} kind A `KIND`.
      * @param {string} source
      * @param {Error} error
      */
     function fail(kind, source, error) {
-        const prefix = `${source}: `;
-        const reason = error.message.startsWith(prefix)
-            ? error.message.slice(prefix.length)
-            : error.message;
-        record({ status: "failed", kind, source, reason });
+        const reason = reasonFor(source, error);
+        record({ status: STATUS.failed, kind, source, reason });
     }
 
     /**
@@ -94,7 +104,9 @@ export function createTargetRun(target, workspace) {
         },
         /** Whether anything in the target failed. */
         get failed() {
-            return report.operations.some(({ status }) => status === "failed");
+            return report.operations.some(
+                ({ status }) => status === STATUS.failed,
+            );
         },
 
         record,
@@ -111,15 +123,16 @@ export function createTargetRun(target, workspace) {
          * recorded by the write hook instead.
          */
         recordSkip(kind, item, result) {
-            if (result.status === "skipped") {
-                record({
-                    status: "skipped",
-                    kind,
-                    source: item.source,
-                    name: item.name,
-                    id: result.id,
-                });
+            if (result.status !== STATUS.skipped) {
+                return;
             }
+            record({
+                status: STATUS.skipped,
+                kind,
+                source: item.source,
+                name: item.name,
+                id: result.id,
+            });
         },
 
         /**
@@ -130,10 +143,10 @@ export function createTargetRun(target, workspace) {
         failAll(error) {
             const syncable = syncablePages([...pages.keys()]);
             for (const page of syncable) {
-                fail("page", page.source, error);
+                fail(KIND.page, page.source, error);
             }
             if (syncable.length === 0) {
-                fail("target", report.path, error);
+                fail(KIND.target, report.path, error);
             }
         },
     };

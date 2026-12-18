@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -240,6 +240,84 @@ test("reports a missing target with its selection error and syncs the others", a
         },
     ]);
     expect(statuses([docs])).toEqual(["created page docs/intro.md"]);
+});
+
+/**
+ * Runs `use` with a sync function whose configuration reaches the workspace
+ * through a symlink.
+ */
+async function withSymlinkedCwd(use) {
+    const link = `${cwd}-link`;
+    await symlink(cwd, link);
+    const syncLinked = (bookStack, targets, options = {}) =>
+        syncRepository({
+            client: bookStack.client,
+            configuration: {
+                targets: targets.map(({ path, ...target }) => ({
+                    path: join(link, path),
+                    ...target,
+                })),
+                source: "config input",
+                cwd: link,
+            },
+            repoTag: "org/repo",
+            deleteOrphans: false,
+            dryRun: false,
+            ...options,
+        });
+    try {
+        await use(syncLinked);
+    } finally {
+        await rm(link);
+    }
+}
+
+test("names targets by their configured path when the workspace is a symlink", async () => {
+    await file("docs/intro.md", "# Intro");
+
+    await withSymlinkedCwd(async (syncLinked) => {
+        const [report] = await syncLinked(fakeBookStack(), [
+            { path: "docs", bookId: 12 },
+        ]);
+
+        expect(report.path).toBe("docs");
+        expect(statuses([report])).toEqual(["created page docs/intro.md"]);
+    });
+});
+
+test("keeps the pages of a missing nested target when the workspace is a symlink", async () => {
+    await file("docs/intro.md", "# Intro");
+    await file("docs/archive/old.md", "# Old");
+    const bookStack = fakeBookStack();
+    const targets = [
+        { path: "docs", bookId: 12 },
+        { path: "docs/archive", bookId: 12 },
+    ];
+
+    await withSymlinkedCwd(async (syncLinked) => {
+        await syncLinked(bookStack, targets);
+        await rm(join(cwd, "docs", "archive"), { recursive: true });
+        await syncLinked(bookStack, targets, { deleteOrphans: true });
+    });
+
+    expect(requests(bookStack, "DELETE")).toEqual([]);
+});
+
+test("reports a parse error without repeating the file name", async () => {
+    await file("docs/broken.md", "---\ntitle: [\n---\n# Broken");
+
+    const [report] = await sync(fakeBookStack(), [
+        { path: "docs", bookId: 12 },
+    ]);
+
+    expect(report.operations).toEqual([
+        {
+            status: "failed",
+            kind: "page",
+            source: "docs/broken.md",
+            reason: expect.stringMatching(/^invalid YAML: /),
+        },
+    ]);
 });
 
 test("sends no request when no target can be synced", async () => {
