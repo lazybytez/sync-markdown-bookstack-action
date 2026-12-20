@@ -3,7 +3,9 @@ import { relative, resolve } from "node:path";
 import { selectTargetFiles } from "../config/target-files.js";
 import { planTargetLayout, readChapterMetadata } from "./chapters.js";
 import { cleanupTarget } from "./cleanup.js";
-import { syncChapter, syncPage } from "./content-sync.js";
+import { syncChapter } from "./content-sync.js";
+import { deleteUnusedImages } from "./image-cleanup.js";
+import { syncPageWithImages } from "./images.js";
 import { findTrackedContent, loadBookInventory } from "./inventory.js";
 import { ENDPOINTS, KIND } from "./operations.js";
 import { parsePage, validatePageIds } from "./page.js";
@@ -80,7 +82,7 @@ async function prepareTarget(context, run) {
         const source = repoPath(context.workspace, file);
         try {
             const page = parsePage(source, await readFile(file, "utf8"));
-            run.pages.set(file, { ...page, file: source, source });
+            run.pages.set(file, { ...page, file: source, source, path: file });
         } catch (error) {
             run.fail(KIND.page, source, error);
         }
@@ -161,7 +163,11 @@ async function connectTargets({ client, dryRun }, runs) {
             run.inventory = inventories.get(bookId);
             run.perform = createWriteController({
                 dryRun,
-                onOperation: (operation) => run.record(operation),
+                onOperation: ({ unrecorded, ...operation }) => {
+                    if (!unrecorded) {
+                        run.record(operation);
+                    }
+                },
             });
         } catch (error) {
             run.failAll(error);
@@ -185,21 +191,58 @@ function syncOptions(context, run) {
 }
 
 /**
- * Syncs files as pages at the book level, or inside `chapterId` when given.
+ * Wraps a write hook so that page writes are not recorded.
+ *
+ * A page with images can be written several times, so syncPages records only
+ * its final result.
+ * @param {import("./content-sync.js").Perform} perform
+ */
+function withoutPageRecords(perform) {
+    return (operation, write) =>
+        perform(
+            { ...operation, unrecorded: operation.kind === KIND.page },
+            write,
+        );
+}
+
+/**
+ * Syncs files as pages at the book level, or inside `chapterId` when given,
+ * together with the local images they link to.
+ *
+ * Uploads that a page no longer uses are kept for cleanup.
  * @param {SyncContext} context
  * @param {TargetRun} run
  * @param {string[]} files Absolute paths.
  * @param {number|string} [chapterId]
  */
 async function syncPages(context, run, files, chapterId) {
+    const options = syncOptions(context, run);
     for (const page of run.syncablePages(files)) {
         try {
-            const result = await syncPage({
-                ...syncOptions(context, run),
+            const result = await syncPageWithImages({
+                ...options,
+                perform: withoutPageRecords(options.perform),
                 page,
+                file: page.path,
+                workspace: context.workspace,
+                dryRun: context.dryRun,
                 chapterId,
             });
-            run.recordSkip(KIND.page, page, result);
+            run.record({
+                status: result.status,
+                kind: KIND.page,
+                source: page.source,
+                name: page.name,
+                id: result.id,
+            });
+            if (result.unusedImages?.length) {
+                run.unusedUploads.push({
+                    pageId: result.id,
+                    source: page.source,
+                    unusedImages: result.unusedImages,
+                    markdown: result.markdown,
+                });
+            }
         } catch (error) {
             run.fail(KIND.page, page.source, error);
         }
@@ -271,7 +314,30 @@ function activeIdsByBook(runs) {
 }
 
 /**
- * Deletes the orphans of every synced target.
+ * Deletes the uploads that the pages of a target no longer use.
+ *
+ * Like orphan cleanup, this needs `delete-orphans` and a target without
+ * failures.
+ * @param {SyncContext} context
+ * @param {TargetRun} run
+ */
+async function deleteUnusedUploads(context, run) {
+    if (!context.deleteOrphans || run.failed) {
+        return;
+    }
+    for (const unused of run.unusedUploads) {
+        await deleteUnusedImages({
+            ...unused,
+            client: context.client,
+            repoTag: context.repoTag,
+            perform: run.perform,
+            dryRun: context.dryRun,
+        });
+    }
+}
+
+/**
+ * Deletes the unused uploads and the orphans of every synced target.
  * @param {SyncContext} context
  * @param {TargetRun[]} runs
  */
@@ -279,6 +345,7 @@ async function cleanupTargets(context, runs) {
     const activeIds = activeIdsByBook(runs);
     for (const run of runs) {
         try {
+            await deleteUnusedUploads(context, run);
             await cleanupTarget({
                 ...syncOptions(context, run),
                 workspace: context.workspace,

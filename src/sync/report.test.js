@@ -275,3 +275,30 @@ test("logs a file name with line breaks on one line", async () => {
         "created page docs/x\\n::warning::injected\\r\\n.md",
     );
 });
+
+test("logs image uploads but counts only pages, chapters and targets", async () => {
+    const actions = logger();
+    const target = {
+        path: "docs",
+        bookId: 1,
+        warnings: [],
+        operations: [
+            { status: "created", kind: "image", source: "docs/setup.png" },
+            { status: "deleted", kind: "image", source: "docs/old.png" },
+            { status: "updated", kind: "page", source: "docs/guide.md" },
+        ],
+    };
+
+    await reportRun(actions, { targets: [target] });
+    expect(actions.info.mock.calls.map(([line]) => line)).toEqual([
+        "created image docs/setup.png",
+        "deleted image docs/old.png",
+        "updated page docs/guide.md",
+    ]);
+    expect(Object.fromEntries(actions.setOutput.mock.calls)).toMatchObject({
+        created: 0,
+        deleted: 0,
+        updated: 1,
+        total: 1,
+    });
+});

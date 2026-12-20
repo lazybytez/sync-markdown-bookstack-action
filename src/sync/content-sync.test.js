@@ -317,17 +317,24 @@ test("repairs a missing hash on a page that keeps its source and repository tags
     });
 });
 
-test("rejects user tags that use a tracking name before writing", async () => {
+test.each([
+    "sync-source",
+    "sync-hash",
+    "Sync-Repo",
+    "sync-id",
+    "SYNC-ASSET",
+    "sync-asset-pending",
+])("rejects a user tag named %s before writing", async (name) => {
     const book = mockBook();
 
     await expect(
         syncPage({
             ...book,
-            page: { ...guide, tags: [{ name: "Sync-Repo", value: "foreign" }] },
+            page: { ...guide, tags: [{ name, value: "x" }] },
             repoTag,
         }),
     ).rejects.toThrow(
-        "Tags named sync-source, sync-hash, sync-repo, and sync-id are reserved",
+        "Tags named sync-source, sync-hash, sync-repo, sync-id, sync-asset, and sync-asset-pending are reserved",
     );
     expect(book.request).not.toHaveBeenCalled();
 });
