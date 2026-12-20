@@ -74,3 +74,18 @@ test.each([
 ])("rejects %s", (_label, tags, message) => {
     expect(() => normalizeTags(tags)).toThrow(message);
 });
+
+test.each([
+    ["a tag name", ["n".repeat(192)]],
+    ["a tag value", [{ name: "note", value: "v".repeat(192) }]],
+])("rejects %s that BookStack would cut", (_label, tags) => {
+    expect(() => normalizeTags(tags)).toThrow(
+        "tag names and values can have at most 191 characters",
+    );
+});
+
+test("counts characters, not code units, against the tag limit", () => {
+    expect(normalizeTags([{ name: "note", value: "😀".repeat(191) }])).toEqual([
+        { name: "note", value: "😀".repeat(191) },
+    ]);
+});

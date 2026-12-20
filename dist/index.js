@@ -18457,6 +18457,13 @@ function createBookStackClient({ baseUrl, tokenId, tokenSecret, fetch = globalTh
 		list
 	};
 }
+/**
+* Checks whether BookStack would cut a tag name or value.
+* @param {string} text
+*/
+function exceedsTagLength(text) {
+	return [...text].length > 191;
+}
 // src/config/workspace.js
 /**
 * Checks whether an absolute path is the root or a descendant of it.
@@ -25187,6 +25194,7 @@ function readRepoTag(config, source) {
 	const repoTag = config["repo-tag"];
 	if (repoTag === void 0 || repoTag === false) return repoTag;
 	if (!isNonBlank(repoTag)) throw new Error(`${source}: repo-tag must be false or a non-empty string`);
+	if (exceedsTagLength(repoTag.trim())) throw new Error(`${source}: repo-tag can have at most 191 characters`);
 	return repoTag.trim();
 }
 /**
@@ -31810,11 +31818,12 @@ function normalizeTagPair(tag) {
 	};
 }
 function normalizeTag(tag) {
-	if (typeof tag === "string") return {
+	const normalized = typeof tag === "string" ? {
 		name: optionalText(tag, "tag name"),
 		value: ""
-	};
-	return normalizeTagPair(tag);
+	} : normalizeTagPair(tag);
+	if (exceedsTagLength(normalized.name) || exceedsTagLength(normalized.value)) throw new Error(`tag names and values can have at most 191 characters`);
+	return normalized;
 }
 /**
 * Converts user tag names and name/value pairs into BookStack tags.
@@ -31987,11 +31996,14 @@ function ownsTracking(tracking, repoTag) {
 	return Boolean(tracking.source && tracking.hash && hasRepository(tracking, repoTag));
 }
 /**
-* Rejects a source path or user tags that would corrupt the tracking tags.
-* @param {{source: string, tags: {name: string}[]}} item
+* Rejects a source path, stable ID or user tags that would corrupt the
+* tracking tags.
+* @param {{source: string, id?: string, tags: {name: string}[]}} item
 */
 function checkTrackingInputs(item) {
 	if (item.source !== item.source.trim()) throw new Error("A sync source cannot begin or end with whitespace");
+	if (exceedsTagLength(item.source)) throw new Error(`A sync source can have at most 191 characters`);
+	if (item.id !== void 0 && exceedsTagLength(item.id)) throw new Error(`A page id can have at most 191 characters`);
 	if (item.tags.some(({ name }) => RESERVED_TAGS.includes(name.toLowerCase()))) throw new Error(`Tags named ${tagList.format(RESERVED_TAGS)} are reserved`);
 }
 function contentHash(content) {

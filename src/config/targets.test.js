@@ -264,3 +264,14 @@ test("normalizes the repo tag as BookStack stores it", async () => {
         loadTargets({ cwd, config: `repo-tag: "  org/repo  "\n${example}` }),
     ).resolves.toMatchObject({ repoTag: "org/repo" });
 });
+
+test("accepts a repo tag of 191 characters and rejects a longer one", async () => {
+    const config = (tag) => `repo-tag: "${tag}"\n${example}`;
+
+    await expect(
+        loadTargets({ cwd, config: config("ü".repeat(191)) }),
+    ).resolves.toMatchObject({ repoTag: "ü".repeat(191) });
+    await expect(
+        loadTargets({ cwd, config: config("a".repeat(192)) }),
+    ).rejects.toThrow("config input: repo-tag can have at most 191 characters");
+});

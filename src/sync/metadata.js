@@ -1,3 +1,5 @@
+import { exceedsTagLength, MAX_TAG_LENGTH } from "../bookstack/limits.js";
+
 const NUMBER_PREFIX = /^(?:adr[-_ ])?(\d+)[-_. ]+/i;
 const TAG_PAIR_KEYS = Object.freeze(["name", "value"]);
 const SCALAR_TYPES = Object.freeze(["string", "number", "boolean"]);
@@ -75,10 +77,19 @@ function normalizeTagPair(tag) {
 }
 
 function normalizeTag(tag) {
-    if (typeof tag === "string") {
-        return { name: optionalText(tag, "tag name"), value: "" };
+    const normalized =
+        typeof tag === "string"
+            ? { name: optionalText(tag, "tag name"), value: "" }
+            : normalizeTagPair(tag);
+    if (
+        exceedsTagLength(normalized.name) ||
+        exceedsTagLength(normalized.value)
+    ) {
+        throw new Error(
+            `tag names and values can have at most ${MAX_TAG_LENGTH} characters`,
+        );
     }
-    return normalizeTagPair(tag);
+    return normalized;
 }
 
 /**

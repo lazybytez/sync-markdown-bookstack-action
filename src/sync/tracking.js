@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { exceedsTagLength, MAX_TAG_LENGTH } from "../bookstack/limits.js";
 
 /**
  * BookStack tag names that link a page or chapter to its repository source.
@@ -69,12 +70,23 @@ export function ownsTracking(tracking, repoTag) {
 }
 
 /**
- * Rejects a source path or user tags that would corrupt the tracking tags.
- * @param {{source: string, tags: {name: string}[]}} item
+ * Rejects a source path, stable ID or user tags that would corrupt the
+ * tracking tags.
+ * @param {{source: string, id?: string, tags: {name: string}[]}} item
  */
 export function checkTrackingInputs(item) {
     if (item.source !== item.source.trim()) {
         throw new Error("A sync source cannot begin or end with whitespace");
+    }
+    if (exceedsTagLength(item.source)) {
+        throw new Error(
+            `A sync source can have at most ${MAX_TAG_LENGTH} characters`,
+        );
+    }
+    if (item.id !== undefined && exceedsTagLength(item.id)) {
+        throw new Error(
+            `A page id can have at most ${MAX_TAG_LENGTH} characters`,
+        );
     }
     if (
         item.tags.some(({ name }) => RESERVED_TAGS.includes(name.toLowerCase()))
