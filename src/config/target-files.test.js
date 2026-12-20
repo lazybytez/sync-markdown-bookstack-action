@@ -338,3 +338,36 @@ test("does not hand files of a failed duplicate target to its parent", async () 
 
     expect(docs.files).toEqual([join(cwd, "docs", "guide.md")]);
 });
+
+test("never follows a symlink to a file the target does not select", async () => {
+    await writeFiles("docs/guide.md", "docs/README.md", ".git/notes.md");
+    await writeFile(join(cwd, ".git", "config"), "token");
+    await symlink(join(cwd, ".git", "config"), join(cwd, "docs", "notes.md"));
+    await symlink(
+        join(cwd, "docs", "README.md"),
+        join(cwd, "docs", "readme-link.md"),
+    );
+    await symlink(join(cwd, "missing.md"), join(cwd, "docs", "broken.md"));
+    const selections = await select(`targets:
+    - path: .
+      book-id: 12
+      exclude: ["**/README.md"]
+`);
+
+    expect(selections).toMatchObject([
+        { bookId: 12, files: [join("docs", "guide.md")] },
+    ]);
+});
+
+test("selects a file once when a symlink inside the target points to it", async () => {
+    await writeFiles("docs/guide.md");
+    await symlink(join(cwd, "docs", "guide.md"), join(cwd, "docs", "alias.md"));
+    const selections = await select(`targets:
+    - path: docs
+      book-id: 12
+`);
+
+    expect(selections).toMatchObject([
+        { bookId: 12, files: [join("docs", "guide.md")] },
+    ]);
+});
