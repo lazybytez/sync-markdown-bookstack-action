@@ -30,7 +30,7 @@ targets:
 The same configuration can be passed inline. The `|` keeps it as one multi-line string.
 
 ```yaml
-- uses: lazybytez/sync-markdown-bookstack-action@v2.0.0
+- uses: lazybytez/sync-markdown-bookstack-action@v2
   with:
       url: ${{ vars.BOOKSTACK_URL }}
       token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}

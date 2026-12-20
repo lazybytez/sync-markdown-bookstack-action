@@ -94,7 +94,7 @@ test("uses released versions in every usage example", () => {
         ].map(([, version]) => version),
     );
 
-    expect(new Set(versions)).toEqual(new Set(["v1.0.0", "v2.0.0"]));
+    expect(new Set(versions)).toEqual(new Set(["v1.0.0", "v2"]));
 });
 
 test.each(documentPaths)(

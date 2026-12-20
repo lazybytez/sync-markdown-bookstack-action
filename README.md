@@ -7,7 +7,7 @@
 A GitHub Action that publishes Markdown files from a repository to [BookStack](https://www.bookstackapp.com). The repository stays the source of truth: every run creates and updates pages and chapters to match the files, keeps pages across renames and moves, and reports what changed.
 
 > [!NOTE]
-> Version 2 is in beta on `main` and not released yet. The examples use `@v2.0.0`, which does not exist until the release. To try version 2 now, replace it with `@main`. For the stable version 1, use `@v1.0.0` and the README of that tag.
+> Version 2 is in beta on `main` and not released yet. The examples use `@v2`, which does not exist until the release. To try version 2 now, replace it with `@main`. For the stable version 1, use `@v1.0.0` and the README of that tag.
 
 ## Quick start
 
@@ -30,7 +30,7 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
-            - uses: lazybytez/sync-markdown-bookstack-action@v2.0.0
+            - uses: lazybytez/sync-markdown-bookstack-action@v2
               with:
                   url: ${{ vars.BOOKSTACK_URL }}
                   token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
@@ -81,6 +81,10 @@ Give the step an `id`, such as `bookstack`, to read the counts in later steps, f
 | `total` | Sum of the six item counts. |
 
 The job summary shows the counts per target, the failures and, in a dry run, the planned changes. A failed page, chapter or target does not stop the others. The step fails at the end and lists every failed item.
+
+## Versions
+
+`@v2` points to the latest 2.x release, so a workflow gets fixes and new features without breaking changes. To review every update yourself, pin an exact release such as `@v2.0.0`, or a full commit SHA with the version in a comment. Renovate and Dependabot keep both up to date.
 
 ## Documentation
 

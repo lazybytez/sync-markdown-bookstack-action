@@ -17,7 +17,7 @@ Here is a version 1 step that syncs a directory into a book.
 In version 2, the same selection is a target with a directory and an include glob.
 
 ```yaml
-- uses: lazybytez/sync-markdown-bookstack-action@v2.0.0
+- uses: lazybytez/sync-markdown-bookstack-action@v2
   with:
       url: ${{ vars.BOOKSTACK_URL }}
       token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}

@@ -27,7 +27,7 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
-            - uses: lazybytez/sync-markdown-bookstack-action@v2.0.0
+            - uses: lazybytez/sync-markdown-bookstack-action@v2
               with:
                   url: ${{ vars.BOOKSTACK_URL }}
                   token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
@@ -55,7 +55,7 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
-            - uses: lazybytez/sync-markdown-bookstack-action@v2.0.0
+            - uses: lazybytez/sync-markdown-bookstack-action@v2
               with:
                   url: ${{ vars.BOOKSTACK_URL }}
                   token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
@@ -69,7 +69,7 @@ jobs:
 `delete-orphans` deletes tracked pages whose files are gone, and tracked chapters that are empty afterwards. BookStack keeps them in its recycle bin. Run it once with `dry-run` to check what would be deleted, then enable it in the publish workflow. [Cleanup](sync-behavior.md#cleanup) lists the rules that keep it safe.
 
 ```yaml
-- uses: lazybytez/sync-markdown-bookstack-action@v2.0.0
+- uses: lazybytez/sync-markdown-bookstack-action@v2
   with:
       url: ${{ vars.BOOKSTACK_URL }}
       token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
@@ -83,7 +83,7 @@ Each output is a count of pages and chapters. This step runs only when the sync 
 
 ```yaml
 - id: bookstack
-  uses: lazybytez/sync-markdown-bookstack-action@v2.0.0
+  uses: lazybytez/sync-markdown-bookstack-action@v2
   with:
       url: ${{ vars.BOOKSTACK_URL }}
       token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
@@ -97,7 +97,7 @@ Each output is a count of pages and chapters. This step runs only when the sync 
 Point `config-file` to the file. The path is relative to the repository root and must stay inside the repository.
 
 ```yaml
-- uses: lazybytez/sync-markdown-bookstack-action@v2.0.0
+- uses: lazybytez/sync-markdown-bookstack-action@v2
   with:
       url: ${{ vars.BOOKSTACK_URL }}
       token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
