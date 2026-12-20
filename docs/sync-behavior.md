@@ -23,7 +23,7 @@ Content tracked by another repository is never changed or deleted. When such a p
 
 ## Taking over existing pages
 
-When the action finds no tracked page for a file, it looks for a page with the same name and without tracking tags in the target book. If there is exactly one, the action takes it over and keeps its history, links and comments. This is how pages created by version 1 move to version 2. A page written by hand in BookStack with the same name is taken over in the same way. If several pages match, the file fails and the report lists their IDs. Chapters are taken over by name in the same way.
+When the action finds no tracked page for a file, it looks for a page with the same name and without tracking tags in the target book, or for a chapter target in the target chapter. If there is exactly one, the action takes it over and keeps its history, links and comments. This is how pages created by version 1 move to version 2. Version 1 named a page after the raw text of its first heading, so a page named ``Using `task` runner`` is found for the heading ``# Using `task` runner`` as well. A page written by hand in BookStack with the same name is taken over in the same way. If several pages match, the file fails and the report lists their IDs. Chapters are taken over by name in the same way.
 
 Run the first sync with `dry-run` to see which pages will be taken over.
 
@@ -38,9 +38,11 @@ To keep the cleanup safe, the action follows these rules.
 - A page whose `id` is still used by a file in another target of the same book is kept.
 - A tracked chapter that still contains other pages is kept, and the action warns about them.
 - Before deleting, the action reads the page or chapter again and skips it if it was moved or retagged in the meantime.
-- Cleanup is skipped for a target in which anything failed, and when `repo-tag` is `false`.
+- Cleanup is skipped for a target in which anything failed, when another target of the same book failed, and when `repo-tag` is `false`.
 
 The BookStack API only shows content that the token's user can see. A chapter that looks empty to the action can still contain pages hidden from that user, and they go to the recycle bin together with the chapter.
+
+Ownership is read from the tracking tags. A BookStack user who can edit the tags of a page in a synced book can therefore make the action treat it as one of its own pages. Give tag editing rights in synced books only to people who may also delete there.
 
 ## Dry runs
 
@@ -49,6 +51,8 @@ Set `dry-run: "true"` to report the planned creates, updates, adoptions and dele
 ## Limitations
 
 - Moving a file without an `id` creates a new page. Moving a file to another book always creates a new page there.
+- Changing the `id` of a file creates a new page. The page of the old `id` keeps its source and stays until it is deleted by hand.
+- Changing `repo-tag`, also by renaming the repository while it is not set, creates a second copy of every page. The old pages belong to the old value and are never deleted.
 - Renaming a directory creates a new chapter.
 - Destination books and chapter targets must exist before the first run.
 - Local image files are not uploaded. Use image URLs that BookStack readers can open.

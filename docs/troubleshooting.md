@@ -19,6 +19,7 @@ These errors stop the run before anything is written.
 | `target <n> (path "<path>"): set exactly one of book-id or chapter-id` | Each target needs one destination, never both. |
 | `target <n> (path "<path>"): book-id must be a positive integer` | Use the numeric ID from BookStack, not the name or the URL slug. |
 | `repo-tag must be false or a non-empty string` | Set a text such as `owner/repository`, or `false`. |
+| `repo-tag can have at most 191 characters` | Use a shorter value. BookStack cuts longer tag values. |
 | `Set GITHUB_REPOSITORY or configure repo-tag` | The action runs outside GitHub Actions. Set `repo-tag` in the configuration. |
 
 ## Targets
@@ -40,6 +41,8 @@ These errors fail one page or chapter.
 | Message | Cause and fix |
 | --- | --- |
 | `frontmatter has no closing delimiter` | The file starts with `---` but has no second `---` line. Close the frontmatter, or remove the first line. |
+| `<file>: unknown key "<key>"` | The frontmatter or `chapter.yaml` has a key the action does not know, such as `description` in a page. Remove it, or keep the file out of the target. See [page frontmatter](configuration.md#page-frontmatter). |
+| `A sync source can have at most 191 characters` | The repository path of the file is too long for a BookStack tag. Shorten the path. The same limit applies to the `id`, tag names and tag values. |
 | `Duplicate page id "<id>" in <files>` | Two files use the same frontmatter `id`. Give each file its own. |
 | `Ambiguous page "<name>": BookStack IDs <ids>` | Several untracked pages in the book have this name, so the action cannot tell which one to take over. Rename or delete the extra pages in BookStack. See [taking over existing pages](sync-behavior.md#taking-over-existing-pages). |
 | `BookStack page <id> has duplicate tracking tags` | The page has a tracking tag twice, usually after a manual edit. Remove the extra `sync-` tags in BookStack. |
@@ -65,9 +68,10 @@ Warnings do not fail the run.
 
 | Message | Meaning |
 | --- | --- |
-| `Leaving BookStack page <id> alone: "<path>" is tracked there by <repository>` | Another repository syncs a file with the same path into this book. The action creates a separate page. Give the repositories different `repo-tag` values or different books. |
+| `Leaving BookStack page <id> alone: "<path>" is tracked there by <repository>` | Another repository syncs a file with the same path into this book, and the action creates a separate page. Give the repositories different `repo-tag` values or different books. If the named repository is this one under an old name, set `repo-tag` to that old name instead. |
 | `Keeping chapter "<name>" (<id>) because it still contains ...` | Cleanup would delete the chapter, but it holds pages that the action does not own. Move or delete them in BookStack. |
 | `Skipping orphan cleanup because an item in this target failed` | Fix the failure first. Cleanup runs again on the next successful run. |
+| `Skipping orphan cleanup because another target of this book failed` | A file of the failed target may still use a page that cleanup would delete. Fix that failure first. |
 | `Skipping orphan cleanup because repo-tag is disabled` | Cleanup needs `repo-tag` to know which pages belong to this repository. |
 
 ## Unexpected results

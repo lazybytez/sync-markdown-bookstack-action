@@ -46,7 +46,7 @@ The same configuration can be passed inline. The `|` keeps it as one multi-line 
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `targets` | Yes | Non-empty list of targets. |
-| `repo-tag` | No | Value that marks the pages of this repository. Defaults to the repository name, such as `owner/repository`. `false` disables the marker and orphan cleanup. See [several repositories in one book](sync-behavior.md#several-repositories-in-one-book). |
+| `repo-tag` | No | Value that marks the pages of this repository. Defaults to the repository name, such as `owner/repository`. `false` disables the marker and orphan cleanup. Set it explicitly if the repository may be renamed or moved, because a new value creates a second copy of every page. See [several repositories in one book](sync-behavior.md#several-repositories-in-one-book). |
 
 ## Targets
 
@@ -62,7 +62,7 @@ A target maps a repository path to a book or a chapter.
 
 Each target needs exactly one of `book-id` and `chapter-id`, and the book or chapter must already exist. IDs are positive integers.
 
-In a directory target, `include` selects the files to sync and `exclude` leaves files out. Both take globs relative to the target directory. `include` defaults to `["**/*.md"]` and `exclude` to none. Globs also match hidden files and directories, so exclude directories such as `node_modules` when a target is the repository root. A single-file target always syncs its file and does not accept `include` or `exclude`.
+In a directory target, `include` selects the files to sync and `exclude` leaves files out. Both take globs relative to the target directory. `include` defaults to `["**/*.md"]` and `exclude` to none. Globs also match hidden files and directories, so exclude directories such as `node_modules` with `"**/node_modules/**"` when a target is the repository root. Files in `.git` are never synced. A symlink is followed only when the file it points to is selected by the same target. A single-file target always syncs its file and does not accept `include` or `exclude`.
 
 Targets may be nested. The most specific path owns each file, so `docs/decisions` in the example above is synced only to book 34. The exclusions of a nested target also keep its files out of the parent target.
 
@@ -122,4 +122,4 @@ The title of a heading is its plain text, so `# The *quick* fox` becomes **The q
 
 Without a `priority`, a numeric prefix of the file name sets it. A title taken from the file name leaves the prefix out, so `01-intro.md` becomes **Intro** with priority `1`, `adr-007-caching.md` becomes **Caching** with priority `7`, and `2024-roadmap.md` becomes **Roadmap** with priority `2024`. Files without a prefix get priority `0`.
 
-Frontmatter that is opened but not closed with `---` fails the file. The tag names `sync-source`, `sync-hash`, `sync-repo` and `sync-id` are reserved for tracking and cannot be used.
+Other frontmatter keys, such as `description` or `sidebar_position` from other documentation tools, fail the file, so a typo does not go unnoticed. Frontmatter that is opened but not closed with `---` fails the file as well. The tag names `sync-source`, `sync-hash`, `sync-repo` and `sync-id` are reserved for tracking and cannot be used. Tag names and values, the `id` and the repository path of a file can have at most 191 characters, because BookStack cuts longer tag values.
