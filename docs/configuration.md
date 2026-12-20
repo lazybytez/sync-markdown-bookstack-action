@@ -74,7 +74,7 @@ A book target puts the files directly in its directory at the book level. Every 
 
 A chapter target puts all its files into the configured chapter, regardless of their directory.
 
-Without further configuration, a directory such as `02-operations` becomes the chapter **Operations** with priority `2`, following the [names and priorities from file names](#names-and-priorities-from-file-names). Lower priorities sort earlier. To set the metadata yourself, add a `chapter.yaml` file to the directory. All fields are optional.
+Without further configuration, a directory such as `02-operations` becomes the chapter **Operations** with priority `2`, as described in [numbers in file and directory names](#numbers-in-file-and-directory-names). Lower priorities sort earlier. To set the metadata yourself, add a `chapter.yaml` file to the directory. All fields are optional.
 
 ```yaml
 name: Operations
@@ -86,16 +86,36 @@ tags:
 
 | Field | Meaning |
 | --- | --- |
-| `name` | Chapter name. Defaults to the directory name, cleaned up as described in [names and priorities from file names](#names-and-priorities-from-file-names). |
+| `name` | Chapter name. Defaults to the directory name, without its number, as described in [numbers in file and directory names](#numbers-in-file-and-directory-names). |
 | `description` | Plain text description. Defaults to empty. |
 | `priority` | Integer sort order. Defaults to the number at the start of the directory name, or `0`. |
 | `tags` | Tags in the same format as in the [page frontmatter](#page-frontmatter). |
 
 `chapter.yaml` must be a regular file inside its directory. A symlink that points outside the directory fails the chapter.
 
-## Page frontmatter
+## Pages
 
-A Markdown file may start with YAML frontmatter between two `---` lines.
+Every selected Markdown file becomes one page. Its title and its position in the book or chapter are set as follows.
+
+### Title
+
+The action uses the first of these that exists.
+
+1. The `title` in the [frontmatter](#page-frontmatter).
+2. The first top-level heading, such as `# Getting started`. It is removed from the page content, so it does not appear twice. Only its plain text is used, so `# The *quick* fox` becomes **The quick fox**.
+3. The file name, as described in [numbers in file and directory names](#numbers-in-file-and-directory-names).
+
+### Order
+
+BookStack sorts pages by their priority, lower numbers first. The action uses the first of these that exists.
+
+1. The `priority` in the [frontmatter](#page-frontmatter).
+2. The number at the start of the file name, as described in [numbers in file and directory names](#numbers-in-file-and-directory-names).
+3. `0`.
+
+### Page frontmatter
+
+A Markdown file may start with YAML frontmatter between two `---` lines. All fields are optional.
 
 ```markdown
 ---
@@ -114,19 +134,26 @@ Install the dependencies first.
 | Field | Meaning |
 | --- | --- |
 | `id` | Stable page identifier, a string or an integer. With an `id`, the page survives moves and renames within the book. Two files with the same `id` both fail. |
-| `title` | Page title. Without it, the action uses the first top-level H1 and removes it from the page body. Without such a heading, it derives the title from the file name. |
-| `priority` | Integer sort order. Lower values sort earlier. Defaults to the number at the start of the file name, or `0`. |
+| `title` | Page title. |
+| `priority` | Integer sort order. Lower values sort earlier. |
 | `tags` | Tag names, or objects with a `name` and a `value`. Numbers and booleans are stored as text. |
 
-The title of a heading is its plain text, so `# The *quick* fox` becomes **The quick fox**.
+The frontmatter follows these rules.
 
-### Names and priorities from file names
+- Only the four fields above are allowed. Any other key fails the file, also keys that other documentation tools use, such as `description` or `sidebar_position`. This way a typo does not go unnoticed.
+- Frontmatter that starts with a `---` line must end with a second `---` line, or the file fails.
+- The tag names `sync-source`, `sync-hash`, `sync-repo` and `sync-id` are reserved for tracking and cannot be used.
+- Tag names, tag values and the `id` can have at most 191 characters, because BookStack cuts longer tag values. The same limit applies to the path of the file in the repository.
 
-Without a `priority` in the frontmatter, the file name sets it. The name must start with a number, followed by `-`, `_`, `.` or a space. That number becomes the priority. A title taken from the file name leaves this prefix out, turns `-` and `_` into spaces and starts with a capital letter. A file name without such a prefix gives priority `0`.
+## Numbers in file and directory names
 
-There is one exception for architecture decision records. The prefix may start with `adr` and one of the same separators before the number, in upper or lower case. No other word is recognized before the number.
+A file or directory name can start with a number that sets its priority, such as `01-intro.md` or `02-operations`. The number must be followed by `-`, `_`, `.` or a space. A name without such a number gives priority `0`, unless the frontmatter or `chapter.yaml` sets one.
 
-| File name | Title | Priority |
+Names of architecture decision records are an exception. Their number may come after `adr` and one of the same separators, such as `adr-007-caching.md`, in upper or lower case. No other word before the number is recognized.
+
+When the title of a page or the name of a chapter comes from its file or directory name, the number and its separator are left out. Dashes and underscores become spaces, and the first letter becomes a capital.
+
+| Name | Title or chapter name | Priority |
 | --- | --- | --- |
 | `01-intro.md` | Intro | `1` |
 | `2024-roadmap.md` | Roadmap | `2024` |
@@ -134,7 +161,6 @@ There is one exception for architecture decision records. The prefix may start w
 | `ADR_12 storage.md` | Storage | `12` |
 | `rfc-001-api.md` | Rfc 001 api | `0` |
 | `user_guide.md` | User guide | `0` |
+| `02-operations` | Operations | `2` |
 
-To keep a number in the title, set it in the frontmatter, such as `title: "ADR 7: Caching"`. The priority still comes from the file name. Chapter directories follow the same rules, so `02-operations` becomes the chapter **Operations** with priority `2`.
-
-Other frontmatter keys, such as `description` or `sidebar_position` from other documentation tools, fail the file, so a typo does not go unnoticed. Frontmatter that is opened but not closed with `---` fails the file as well. The tag names `sync-source`, `sync-hash`, `sync-repo` and `sync-id` are reserved for tracking and cannot be used. Tag names and values, the `id` and the repository path of a file can have at most 191 characters, because BookStack cuts longer tag values.
+The frontmatter, or `chapter.yaml` for a chapter, overrides both. To keep the number in a title, set the title there, such as `title: "ADR 7: Caching"`. The priority still comes from the name.
