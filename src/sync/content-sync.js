@@ -1,16 +1,20 @@
 import { createChapter } from "./chapters.js";
 import { findExisting } from "./matching.js";
+import { ENDPOINTS, KIND, STATUS } from "./operations.js";
 import { trackedTags } from "./tracking.js";
 
 // BookStack rejects a page without content.
 const EMPTY_PAGE = "<!-- Empty page -->";
 
+/**
+ * @typedef {(operation: object, write: () => Promise<object>) => Promise<object>} Perform
+ * Wraps each write, for example to skip it in a dry run.
+ */
+
 function tagsMatch(actual, expected) {
     const key = ({ name, value }) => JSON.stringify([name, value ?? ""]);
-    return (
-        JSON.stringify((actual ?? []).map(key).sort()) ===
-        JSON.stringify(expected.map(key).sort())
-    );
+    const sorted = (tags) => JSON.stringify(tags.map(key).sort());
+    return sorted(actual ?? []) === sorted(expected);
 }
 
 async function writeImmediately(_operation, write) {
@@ -25,28 +29,25 @@ async function writeImmediately(_operation, write) {
 function isUnchanged({ existing, kind, chapterId, tags }) {
     return (
         existing !== undefined &&
-        (kind === "chapter" || (existing.chapter_id ?? null) === chapterId) &&
+        (kind === KIND.chapter ||
+            (existing.chapter_id ?? null) === chapterId) &&
         tagsMatch(existing.tags, tags)
     );
 }
 
+function statusOf(existing, adopted) {
+    if (adopted) {
+        return STATUS.adopted;
+    }
+    return existing ? STATUS.updated : STATUS.created;
+}
+
 /**
- * Sends the create or update through `perform` and records the result in the
- * inventory, so later items in the same run see it.
+ * Sends the create or update through `perform` and returns the ID of the
+ * entry.
  */
-async function writeEntry({
-    client,
-    entries,
-    kind,
-    endpoint,
-    item,
-    create,
-    perform,
-    existing,
-    status,
-    body,
-    chapterId,
-}) {
+async function sendWrite({ client, kind, item, create, perform }, write) {
+    const { existing, status, body } = write;
     const operation = {
         status,
         kind,
@@ -54,9 +55,12 @@ async function writeEntry({
         name: item.name,
         id: existing?.id,
     };
+
     const result = await perform(operation, () =>
         existing
-            ? client.request("PUT", `${endpoint}/${existing.id}`, { body })
+            ? client.request("PUT", `${ENDPOINTS[kind]}/${existing.id}`, {
+                  body,
+              })
             : create(body),
     );
     const id = existing?.id ?? result?.id;
@@ -65,44 +69,48 @@ async function writeEntry({
             `BookStack did not return an ID for ${kind} "${item.name}"`,
         );
     }
-    const updated = {
-        id,
-        name: item.name,
-        tags: body.tags,
-        chapter_id: chapterId,
-    };
-    if (existing) {
-        Object.assign(existing, updated);
-    } else {
-        entries.push(updated);
-    }
     return id;
 }
 
+/**
+ * Records a written entry in the inventory, so later items in the same run
+ * see it.
+ */
+function recordWrite(entries, existing, written) {
+    if (existing) {
+        Object.assign(existing, written);
+    } else {
+        entries.push(written);
+    }
+}
+
+/**
+ * Syncs one page or chapter. Unchanged entries are skipped, every other
+ * entry is created, adopted or updated.
+ */
 async function syncEntry(options) {
-    const {
-        kind,
-        item,
-        content,
-        placement,
-        repoTag,
-        perform = writeImmediately,
-        warn = () => {},
-    } = options;
+    const { entries, kind, item, content, placement, repoTag } = options;
+    const perform = options.perform ?? writeImmediately;
+    const warn = options.warn ?? (() => {});
+
     const tags = trackedTags(item, content, repoTag);
     const { existing, adopted } = await findExisting({ ...options, warn });
     const chapterId = placement.chapter_id ?? null;
     if (isUnchanged({ existing, kind, chapterId, tags })) {
-        return { status: "skipped", id: existing.id };
+        return { status: STATUS.skipped, id: existing.id };
     }
-    const status = adopted ? "adopted" : existing ? "updated" : "created";
-    const id = await writeEntry({
-        ...options,
-        perform,
-        existing,
-        status,
-        body: { ...content, ...placement, tags },
-        chapterId,
+
+    const status = statusOf(existing, adopted);
+    const body = { ...content, ...placement, tags };
+    const id = await sendWrite(
+        { ...options, perform },
+        { existing, status, body },
+    );
+    recordWrite(entries, existing, {
+        id,
+        name: item.name,
+        tags,
+        chapter_id: chapterId,
     });
     return { status, id };
 }
@@ -116,24 +124,26 @@ async function syncEntry(options) {
  * @param {number|null} [options.chapterId]
  * @param {{request: Function}} options.client
  * @param {string|false} options.repoTag
- * @param {(operation: object, write: () => Promise<object>) => Promise<object>} [options.perform] Wraps each write, for example for dry runs.
+ * @param {Perform} [options.perform]
  * @param {(message: string) => void} [options.warn]
- * @returns {Promise<{status: "created"|"updated"|"adopted"|"skipped", id: number|string}>}
+ * @returns {Promise<{status: string, id: number|string}>} A `STATUS` other than deleted or failed.
  */
 export async function syncPage({ inventory, page, chapterId, ...options }) {
     const { name, markdown, priority, tags } = page;
+    const placement =
+        chapterId == null
+            ? { book_id: inventory.bookId }
+            : { chapter_id: chapterId };
+
     return syncEntry({
         ...options,
         entries: inventory.pages,
-        kind: "page",
-        endpoint: "/pages",
+        kind: KIND.page,
         item: page,
         content: { name, markdown: markdown || EMPTY_PAGE, priority, tags },
-        placement:
-            chapterId == null
-                ? { book_id: inventory.bookId }
-                : { chapter_id: chapterId },
-        create: (body) => options.client.request("POST", "/pages", { body }),
+        placement,
+        create: (body) =>
+            options.client.request("POST", ENDPOINTS.page, { body }),
     });
 }
 
@@ -144,17 +154,17 @@ export async function syncPage({ inventory, page, chapterId, ...options }) {
  * @param {{source: string, name: string, description: string, priority: number, tags: object[]}} options.chapter
  * @param {{request: Function}} options.client
  * @param {string|false} options.repoTag
- * @param {(operation: object, write: () => Promise<object>) => Promise<object>} [options.perform] Wraps each write, for example for dry runs.
+ * @param {Perform} [options.perform]
  * @param {(message: string) => void} [options.warn]
- * @returns {Promise<{status: "created"|"updated"|"adopted"|"skipped", id: number|string}>}
+ * @returns {Promise<{status: string, id: number|string}>} A `STATUS` other than deleted or failed.
  */
 export async function syncChapter({ inventory, chapter, ...options }) {
     const { name, description, priority, tags } = chapter;
+
     return syncEntry({
         ...options,
         entries: inventory.chapters,
-        kind: "chapter",
-        endpoint: "/chapters",
+        kind: KIND.chapter,
         item: chapter,
         content: { name, description, priority, tags },
         placement: {},

@@ -1,10 +1,10 @@
+import { ENDPOINTS } from "./operations.js";
 import { hasRepository, readTracking, TRACKING_TAGS } from "./tracking.js";
 
 function singleMatch(matches, kind, name) {
     if (matches.length > 1) {
-        throw new Error(
-            `Ambiguous ${kind} "${name}": BookStack IDs ${matches.map(({ id }) => id).join(", ")}`,
-        );
+        const ids = matches.map(({ id }) => id).join(", ");
+        throw new Error(`Ambiguous ${kind} "${name}": BookStack IDs ${ids}`);
     }
     return matches[0];
 }
@@ -15,13 +15,27 @@ function tagValues(entry, name) {
         .map((tag) => tag.value);
 }
 
+/**
+ * Checks whether any tag of an entry names the item's source or stable ID,
+ * including tags that appear more than once.
+ */
+function mentionsItem(entry, item) {
+    if (tagValues(entry, TRACKING_TAGS.source).includes(item.source)) {
+        return true;
+    }
+    return (
+        item.id !== undefined &&
+        tagValues(entry, TRACKING_TAGS.id).includes(item.id)
+    );
+}
+
+/**
+ * Fails when an entry for the item carries a tracking tag twice, because it is
+ * unclear which repository owns it.
+ */
 function rejectDuplicateTracking(entries, kind, item) {
     const broken = entries.find(
-        (entry) =>
-            readTracking(entry).ambiguous &&
-            (tagValues(entry, TRACKING_TAGS.source).includes(item.source) ||
-                (item.id !== undefined &&
-                    tagValues(entry, TRACKING_TAGS.id).includes(item.id))),
+        (entry) => readTracking(entry).ambiguous && mentionsItem(entry, item),
     );
     if (broken) {
         throw new Error(
@@ -31,9 +45,11 @@ function rejectDuplicateTracking(entries, kind, item) {
 }
 
 /**
- * Lists the entries tracked for an item. A stable ID wins over the source
- * path. Without an ID match, a source match counts only if the entry has no
- * other ID, which keeps an existing page when the file gains an ID.
+ * Lists the entries tracked for an item.
+ *
+ * A stable ID wins over the source path. Without an ID match, a source match
+ * counts only if the entry has no other ID, which keeps an existing page when
+ * the file gains an ID.
  */
 function trackedCandidates(entries, item) {
     const byId =
@@ -43,6 +59,7 @@ function trackedCandidates(entries, item) {
     if (byId.length > 0) {
         return byId;
     }
+
     return entries.filter((entry) => {
         const tracking = readTracking(entry);
         return (
@@ -52,12 +69,24 @@ function trackedCandidates(entries, item) {
     });
 }
 
+function warnAboutOtherOwners(candidates, { kind, item, warn }) {
+    for (const entry of candidates) {
+        const owner =
+            readTracking(entry).repo ?? "a repository without repo-tag";
+        warn(
+            `Leaving BookStack ${kind} ${entry.id} alone: "${item.source}" is tracked there by ${owner}`,
+        );
+    }
+}
+
 /**
  * Returns the entry this repository tracks for an item. Entries that other
  * repositories track for it are reported through `warn` and left alone.
  */
-function findTracked({ entries, kind, item, repoTag, warn }) {
+function findTracked(options) {
+    const { entries, kind, item, repoTag } = options;
     rejectDuplicateTracking(entries, kind, item);
+
     const candidates = trackedCandidates(entries, item);
     const owned = singleMatch(
         candidates.filter((entry) =>
@@ -67,21 +96,23 @@ function findTracked({ entries, kind, item, repoTag, warn }) {
         item.name,
     );
     if (!owned) {
-        for (const entry of candidates) {
-            const { repo } = readTracking(entry);
-            warn(
-                `Leaving BookStack ${kind} ${entry.id} alone: "${item.source}" is tracked there by ${repo ?? "a repository without repo-tag"}`,
-            );
-        }
+        warnAboutOtherOwners(candidates, options);
     }
     return owned;
 }
 
-async function loadTags({ client, kind, endpoint }, entry) {
+/**
+ * Loads the tags of an entry that the inventory listed without them.
+ */
+async function loadTags({ client, kind }, entry) {
     if (Array.isArray(entry.tags)) {
         return;
     }
-    const details = await client.request("GET", `${endpoint}/${entry.id}`);
+
+    const details = await client.request(
+        "GET",
+        `${ENDPOINTS[kind]}/${entry.id}`,
+    );
     if (!Array.isArray(details?.tags)) {
         throw new Error(
             `BookStack ${kind} ${entry.id} did not return its tags`,
@@ -101,25 +132,22 @@ async function findAdoptable(options) {
     for (const entry of sameName) {
         await loadTags(options, entry);
     }
-    return singleMatch(
-        sameName.filter(
-            (entry) => Object.keys(readTracking(entry)).length === 0,
-        ),
-        kind,
-        item.name,
+
+    const untracked = sameName.filter(
+        (entry) => Object.keys(readTracking(entry)).length === 0,
     );
+    return singleMatch(untracked, kind, item.name);
 }
 
 /**
- * Finds the page or chapter an item syncs to. That is the entry this
- * repository tracks for it, or else a single untracked entry with the same
- * name.
- * Fails when either lookup is ambiguous.
+ * Finds the page or chapter an item syncs to.
+ *
+ * That is the entry this repository tracks for it, or else a single untracked
+ * entry with the same name. Fails when either lookup is ambiguous.
  * @param {object} options
  * @param {{request: Function}} options.client
  * @param {object[]} options.entries Pages or chapters of the book inventory.
- * @param {"page"|"chapter"} options.kind
- * @param {string} options.endpoint API path of the kind, such as `/pages`.
+ * @param {"page"|"chapter"} options.kind One of `KIND.page` or `KIND.chapter`.
  * @param {{source: string, name: string, id?: string}} options.item
  * @param {string|false} options.repoTag
  * @param {(message: string) => void} options.warn
@@ -130,6 +158,7 @@ export async function findExisting(options) {
     if (owned) {
         return { existing: owned, adopted: false };
     }
+
     const adoptable = await findAdoptable(options);
     return { existing: adoptable, adopted: adoptable !== undefined };
 }

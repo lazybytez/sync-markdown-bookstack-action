@@ -18,8 +18,10 @@ const tagList = new Intl.ListFormat("en", { type: "conjunction" });
 
 /**
  * Reads the tracking tags of a page or chapter into `source`, `hash`, `repo`
- * and `id`. Tag names are compared case-insensitively, as BookStack does. A
- * field that appears twice sets `ambiguous`, because its owner is unclear.
+ * and `id`.
+ *
+ * Tag names are compared case-insensitively, as BookStack does. A field that
+ * appears twice sets `ambiguous`, because its owner is unclear.
  * @param {{tags?: {name: string, value: string}[]}} entity
  * @returns {{source?: string, hash?: string, repo?: string, id?: string, ambiguous?: true}}
  */
@@ -27,12 +29,13 @@ export function readTracking(entity) {
     const tracking = {};
     for (const tag of entity.tags ?? []) {
         const field = trackingFields.get(tag.name.toLowerCase());
-        if (field) {
-            if (Object.hasOwn(tracking, field)) {
-                tracking.ambiguous = true;
-            }
-            tracking[field] = tag.value;
+        if (!field) {
+            continue;
         }
+        if (Object.hasOwn(tracking, field)) {
+            tracking.ambiguous = true;
+        }
+        tracking[field] = tag.value;
     }
     return tracking;
 }
@@ -82,23 +85,27 @@ export function checkTrackingInputs(item) {
     }
 }
 
+function contentHash(content) {
+    return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+
 /**
- * Builds the complete tag list for a page or chapter. It holds the user's tags
- * plus the source, a hash of the content, the repository and the stable ID. The
- * hash changes with the content, so comparing tags detects every change.
+ * Builds the complete tag list for a page or chapter.
+ *
+ * It holds the user's tags plus the source, a hash of the content, the
+ * repository and the stable ID. The hash changes with the content, so
+ * comparing tags detects every change.
  * @param {{source: string, id?: string, tags: {name: string, value: string}[]}} item
  * @param {object} content The fields sent to BookStack.
  * @param {string|false} repoTag
  */
 export function trackedTags(item, content, repoTag) {
     checkTrackingInputs(item);
-    const hash = createHash("sha256")
-        .update(JSON.stringify(content))
-        .digest("hex");
+
     const tags = [
         ...item.tags,
         { name: TRACKING_TAGS.source, value: item.source },
-        { name: TRACKING_TAGS.hash, value: hash },
+        { name: TRACKING_TAGS.hash, value: contentHash(content) },
     ];
     if (repoTag !== false) {
         tags.push({ name: TRACKING_TAGS.repo, value: repoTag });

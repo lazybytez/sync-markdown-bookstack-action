@@ -31733,12 +31733,22 @@ async function selectTargetFiles({ targets, source, cwd }, { continueOnError = f
 	return results;
 }
 // src/sync/metadata.js
+const NUMBER_PREFIX = /^(?:adr[-_ ])?(\d+)[-_. ]+/i;
+const TAG_PAIR_KEYS = Object.freeze(["name", "value"]);
+const SCALAR_TYPES = Object.freeze([
+	"string",
+	"number",
+	"boolean"
+]);
 /**
 * Derives a display name and priority from a file stem or directory name.
+*
+* A leading number such as `01-` or `adr-007-` becomes the priority and is
+* dropped from the name.
 * @param {string} name
 */
 function nameAndPriority(name) {
-	const prefix = /^(?:adr[-_ ])?(\d+)[-_. ]+/i.exec(name);
+	const prefix = NUMBER_PREFIX.exec(name);
 	const title = name.slice(prefix?.[0].length ?? 0).replace(/[-_]+/g, " ").trim() || name;
 	const priority = Number(prefix?.[1] ?? 0);
 	return {
@@ -31747,9 +31757,9 @@ function nameAndPriority(name) {
 	};
 }
 /**
-* Checks an optional string field and returns its normalized value.
+* Checks an optional string field and returns it trimmed.
 * @param {unknown} value
-* @param {string} field
+* @param {string} field Name of the field in errors.
 */
 function optionalText(value, field) {
 	if (value === void 0) return;
@@ -31759,50 +31769,102 @@ function optionalText(value, field) {
 /**
 * Checks an optional priority.
 * @param {unknown} value
-* @param {number} fallback
+* @param {number} fallback Priority to use when the value is missing.
 */
 function priorityOrDefault(value, fallback) {
 	if (value === void 0) return fallback;
 	if (!Number.isSafeInteger(value)) throw new Error("priority must be an integer");
 	return value;
 }
+function normalizeTagPair(tag) {
+	if (!tag || typeof tag !== "object" || Array.isArray(tag)) throw new Error("each tag must be a name or a name/value pair");
+	const unknown = Object.keys(tag).find((key) => !TAG_PAIR_KEYS.includes(key));
+	if (unknown !== void 0) throw new Error(`unknown tag key "${unknown}"`);
+	if (tag.name === void 0 || !SCALAR_TYPES.includes(typeof tag.value)) throw new Error("each tag pair requires a name and a scalar value");
+	return {
+		name: optionalText(tag.name, "tag name"),
+		value: String(tag.value).trim()
+	};
+}
+function normalizeTag(tag) {
+	if (typeof tag === "string") return {
+		name: optionalText(tag, "tag name"),
+		value: ""
+	};
+	return normalizeTagPair(tag);
+}
 /**
 * Converts user tag names and name/value pairs into BookStack tags.
-* @param {unknown} tags
+* @param {unknown} [tags]
+* @returns {{name: string, value: string}[]}
 */
 function normalizeTags(tags = []) {
 	if (!Array.isArray(tags)) throw new Error("tags must be a list");
-	return tags.map((tag) => {
-		if (typeof tag === "string") return {
-			name: optionalText(tag, "tag name"),
-			value: ""
-		};
-		if (!tag || typeof tag !== "object" || Array.isArray(tag)) throw new Error("each tag must be a name or a name/value pair");
-		for (const key of Object.keys(tag)) if (key !== "name" && key !== "value") throw new Error(`unknown tag key "${key}"`);
-		if (tag.name === void 0 || ![
-			"string",
-			"number",
-			"boolean"
-		].includes(typeof tag.value)) throw new Error("each tag pair requires a name and a scalar value");
-		return {
-			name: optionalText(tag.name, "tag name"),
-			value: String(tag.value).trim()
-		};
-	});
+	return tags.map(normalizeTag);
 }
+// src/sync/operations.js
+/**
+* Kinds of item an operation applies to. Pages and chapters use the type
+* names of the BookStack API.
+*/
+const KIND = Object.freeze({
+	target: "target",
+	chapter: "chapter",
+	page: "page"
+});
+/**
+* Outcomes of an operation, in the order the report lists them.
+*/
+const STATUS = Object.freeze({
+	created: "created",
+	updated: "updated",
+	adopted: "adopted",
+	deleted: "deleted",
+	skipped: "skipped",
+	failed: "failed"
+});
+/**
+* API paths of the BookStack entities a sync writes.
+*/
+const ENDPOINTS$1 = Object.freeze({
+	[KIND.chapter]: "/chapters",
+	[KIND.page]: "/pages"
+});
 // src/sync/chapters.js
-const CHAPTER_KEYS = [
+const CHAPTER_FILE = "chapter.yaml";
+const CHAPTER_KEYS = Object.freeze([
 	"name",
 	"description",
 	"priority",
 	"tags"
-];
+]);
 /**
-* Groups selected files into the direct pages and first-level chapters of a target.
-* @param {{path: string, files: string[], chapterId?: number}} target
-* @param {{path: string}[]} targets
+* Lists the direct subdirectories of a target, each as an empty chapter.
+* @returns {Promise<Map<string, {directory: string, files: string[]}>>}
 */
-async function planTargetLayout(target, targets) {
+async function chapterDirectories(root) {
+	const children = await readdir$2(root, { withFileTypes: true });
+	const chapters = /* @__PURE__ */ new Map();
+	for (const child of children) if (child.isDirectory()) {
+		const directory = join(root, child.name);
+		chapters.set(child.name, {
+			directory,
+			files: []
+		});
+	}
+	return chapters;
+}
+/**
+* Groups selected files into the direct pages and first-level chapters of a
+* target.
+*
+* A chapter target and a single-file target have no chapters. Chapters without
+* files are left out, which also leaves out nested targets, because they own
+* the files below them.
+* @param {{path: string, resolvedPath?: string, files: string[], chapterId?: number}} target
+* @returns {Promise<{files: string[], chapters: {directory: string, files: string[]}[]}>}
+*/
+async function planTargetLayout(target) {
 	const flat = {
 		files: target.files,
 		chapters: []
@@ -31810,16 +31872,7 @@ async function planTargetLayout(target, targets) {
 	if (target.chapterId !== void 0) return flat;
 	const root = target.resolvedPath ?? await realpath(target.path);
 	if (!(await stat$1(root)).isDirectory()) return flat;
-	const otherRoots = await Promise.all(targets.filter((entry) => entry.path !== target.path).map(({ path, resolvedPath }) => resolvedPath ?? realpath(path)));
-	const children = await readdir$2(root, { withFileTypes: true });
-	const chapters = /* @__PURE__ */ new Map();
-	for (const child of children) {
-		const directory = join(root, child.name);
-		if (child.isDirectory() && !otherRoots.includes(directory)) chapters.set(child.name, {
-			directory,
-			files: []
-		});
-	}
+	const chapters = await chapterDirectories(root);
 	const files = [];
 	for (const file of target.files) {
 		const chapter = chapters.get(relative(root, file).split(sep$1)[0]);
@@ -31831,6 +31884,10 @@ async function planTargetLayout(target, targets) {
 		chapters: [...chapters.values()].filter((chapter) => chapter.files.length > 0).sort((left, right) => left.directory.localeCompare(right.directory))
 	};
 }
+/**
+* Reads the chapter metadata file, or returns an empty document when the
+* chapter has none.
+*/
 async function readChapterYaml(directory, file) {
 	let path;
 	try {
@@ -31842,22 +31899,28 @@ async function readChapterYaml(directory, file) {
 	if (!isWithin(directory, path) || !(await stat$1(path)).isFile()) throw new Error("chapter metadata must be a regular file inside the chapter directory");
 	return readFile(path, "utf8");
 }
+function optionalDescription(value) {
+	if (value !== void 0 && typeof value !== "string") throw new Error("description must be a string");
+	return value ?? "";
+}
 /**
-* Reads optional chapter.yaml and derives defaults from the directory.
+* Reads the optional `chapter.yaml` of a chapter directory. A missing name or
+* priority is derived from the directory name.
 * @param {string} directory
+* @returns {Promise<{name: string, description: string, priority: number, tags: {name: string, value: string}[]}>}
 */
 async function readChapterMetadata(directory) {
-	const file = join(directory, "chapter.yaml");
+	const file = join(directory, CHAPTER_FILE);
 	try {
 		const metadata = parseYamlMapping(await readChapterYaml(await realpath(directory), file), {
 			keys: CHAPTER_KEYS,
 			name: "metadata"
 		});
+		const description = optionalDescription(metadata.description);
 		const defaults = nameAndPriority(basename(directory));
-		if (metadata.description !== void 0 && typeof metadata.description !== "string") throw new Error("description must be a string");
 		return {
 			name: optionalText(metadata.name, "name") ?? defaults.name,
-			description: metadata.description ?? "",
+			description,
 			priority: priorityOrDefault(metadata.priority, defaults.priority),
 			tags: normalizeTags(metadata.tags)
 		};
@@ -31869,10 +31932,10 @@ async function readChapterMetadata(directory) {
 * Creates a chapter inside an existing book.
 * @param {{request: Function}} client
 * @param {number} bookId
-* @param {object} metadata
+* @param {object} metadata Fields of the chapter, such as `name` and `tags`.
 */
 async function createChapter(client, bookId, metadata) {
-	return client.request("POST", "/chapters", { body: {
+	return client.request("POST", ENDPOINTS$1.chapter, { body: {
 		...metadata,
 		book_id: bookId
 	} });
@@ -31892,8 +31955,10 @@ const trackingFields = new Map(Object.entries(TRACKING_TAGS).map(([field, name])
 const tagList = new Intl.ListFormat("en", { type: "conjunction" });
 /**
 * Reads the tracking tags of a page or chapter into `source`, `hash`, `repo`
-* and `id`. Tag names are compared case-insensitively, as BookStack does. A
-* field that appears twice sets `ambiguous`, because its owner is unclear.
+* and `id`.
+*
+* Tag names are compared case-insensitively, as BookStack does. A field that
+* appears twice sets `ambiguous`, because its owner is unclear.
 * @param {{tags?: {name: string, value: string}[]}} entity
 * @returns {{source?: string, hash?: string, repo?: string, id?: string, ambiguous?: true}}
 */
@@ -31901,10 +31966,9 @@ function readTracking(entity) {
 	const tracking = {};
 	for (const tag of entity.tags ?? []) {
 		const field = trackingFields.get(tag.name.toLowerCase());
-		if (field) {
-			if (Object.hasOwn(tracking, field)) tracking.ambiguous = true;
-			tracking[field] = tag.value;
-		}
+		if (!field) continue;
+		if (Object.hasOwn(tracking, field)) tracking.ambiguous = true;
+		tracking[field] = tag.value;
 	}
 	return tracking;
 }
@@ -31935,17 +31999,21 @@ function checkTrackingInputs(item) {
 	if (item.source !== item.source.trim()) throw new Error("A sync source cannot begin or end with whitespace");
 	if (item.tags.some(({ name }) => RESERVED_TAGS.includes(name.toLowerCase()))) throw new Error(`Tags named ${tagList.format(RESERVED_TAGS)} are reserved`);
 }
+function contentHash(content) {
+	return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
 /**
-* Builds the complete tag list for a page or chapter. It holds the user's tags
-* plus the source, a hash of the content, the repository and the stable ID. The
-* hash changes with the content, so comparing tags detects every change.
+* Builds the complete tag list for a page or chapter.
+*
+* It holds the user's tags plus the source, a hash of the content, the
+* repository and the stable ID. The hash changes with the content, so
+* comparing tags detects every change.
 * @param {{source: string, id?: string, tags: {name: string, value: string}[]}} item
 * @param {object} content The fields sent to BookStack.
 * @param {string|false} repoTag
 */
 function trackedTags(item, content, repoTag) {
 	checkTrackingInputs(item);
-	const hash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
 	const tags = [
 		...item.tags,
 		{
@@ -31954,7 +32022,7 @@ function trackedTags(item, content, repoTag) {
 		},
 		{
 			name: TRACKING_TAGS.hash,
-			value: hash
+			value: contentHash(content)
 		}
 	];
 	if (repoTag !== false) tags.push({
@@ -32145,20 +32213,37 @@ async function cleanupTarget({ deleteOrphans, hasFailures, workspace, root, targ
 }
 // src/sync/matching.js
 function singleMatch(matches, kind, name) {
-	if (matches.length > 1) throw new Error(`Ambiguous ${kind} "${name}": BookStack IDs ${matches.map(({ id }) => id).join(", ")}`);
+	if (matches.length > 1) {
+		const ids = matches.map(({ id }) => id).join(", ");
+		throw new Error(`Ambiguous ${kind} "${name}": BookStack IDs ${ids}`);
+	}
 	return matches[0];
 }
 function tagValues(entry, name) {
 	return (entry.tags ?? []).filter((tag) => tag.name.toLowerCase() === name).map((tag) => tag.value);
 }
+/**
+* Checks whether any tag of an entry names the item's source or stable ID,
+* including tags that appear more than once.
+*/
+function mentionsItem(entry, item) {
+	if (tagValues(entry, TRACKING_TAGS.source).includes(item.source)) return true;
+	return item.id !== void 0 && tagValues(entry, TRACKING_TAGS.id).includes(item.id);
+}
+/**
+* Fails when an entry for the item carries a tracking tag twice, because it is
+* unclear which repository owns it.
+*/
 function rejectDuplicateTracking(entries, kind, item) {
-	const broken = entries.find((entry) => readTracking(entry).ambiguous && (tagValues(entry, TRACKING_TAGS.source).includes(item.source) || item.id !== void 0 && tagValues(entry, TRACKING_TAGS.id).includes(item.id)));
+	const broken = entries.find((entry) => readTracking(entry).ambiguous && mentionsItem(entry, item));
 	if (broken) throw new Error(`BookStack ${kind} ${broken.id} has duplicate tracking tags`);
 }
 /**
-* Lists the entries tracked for an item. A stable ID wins over the source
-* path. Without an ID match, a source match counts only if the entry has no
-* other ID, which keeps an existing page when the file gains an ID.
+* Lists the entries tracked for an item.
+*
+* A stable ID wins over the source path. Without an ID match, a source match
+* counts only if the entry has no other ID, which keeps an existing page when
+* the file gains an ID.
 */
 function trackedCandidates(entries, item) {
 	const byId = item.id === void 0 ? [] : entries.filter((entry) => readTracking(entry).id === item.id);
@@ -32168,23 +32253,30 @@ function trackedCandidates(entries, item) {
 		return tracking.source === item.source && (item.id === void 0 || tracking.id === void 0);
 	});
 }
+function warnAboutOtherOwners(candidates, { kind, item, warn }) {
+	for (const entry of candidates) {
+		const owner = readTracking(entry).repo ?? "a repository without repo-tag";
+		warn(`Leaving BookStack ${kind} ${entry.id} alone: "${item.source}" is tracked there by ${owner}`);
+	}
+}
 /**
 * Returns the entry this repository tracks for an item. Entries that other
 * repositories track for it are reported through `warn` and left alone.
 */
-function findTracked({ entries, kind, item, repoTag, warn }) {
+function findTracked(options) {
+	const { entries, kind, item, repoTag } = options;
 	rejectDuplicateTracking(entries, kind, item);
 	const candidates = trackedCandidates(entries, item);
 	const owned = singleMatch(candidates.filter((entry) => hasRepository(readTracking(entry), repoTag)), kind, item.name);
-	if (!owned) for (const entry of candidates) {
-		const { repo } = readTracking(entry);
-		warn(`Leaving BookStack ${kind} ${entry.id} alone: "${item.source}" is tracked there by ${repo ?? "a repository without repo-tag"}`);
-	}
+	if (!owned) warnAboutOtherOwners(candidates, options);
 	return owned;
 }
-async function loadTags({ client, kind, endpoint }, entry) {
+/**
+* Loads the tags of an entry that the inventory listed without them.
+*/
+async function loadTags({ client, kind }, entry) {
 	if (Array.isArray(entry.tags)) return;
-	const details = await client.request("GET", `${endpoint}/${entry.id}`);
+	const details = await client.request("GET", `${ENDPOINTS$1[kind]}/${entry.id}`);
 	if (!Array.isArray(details?.tags)) throw new Error(`BookStack ${kind} ${entry.id} did not return its tags`);
 	entry.tags = details.tags;
 }
@@ -32200,15 +32292,14 @@ async function findAdoptable(options) {
 	return singleMatch(sameName.filter((entry) => Object.keys(readTracking(entry)).length === 0), kind, item.name);
 }
 /**
-* Finds the page or chapter an item syncs to. That is the entry this
-* repository tracks for it, or else a single untracked entry with the same
-* name.
-* Fails when either lookup is ambiguous.
+* Finds the page or chapter an item syncs to.
+*
+* That is the entry this repository tracks for it, or else a single untracked
+* entry with the same name. Fails when either lookup is ambiguous.
 * @param {object} options
 * @param {{request: Function}} options.client
 * @param {object[]} options.entries Pages or chapters of the book inventory.
-* @param {"page"|"chapter"} options.kind
-* @param {string} options.endpoint API path of the kind, such as `/pages`.
+* @param {"page"|"chapter"} options.kind One of `KIND.page` or `KIND.chapter`.
 * @param {{source: string, name: string, id?: string}} options.item
 * @param {string|false} options.repoTag
 * @param {(message: string) => void} options.warn
@@ -32228,9 +32319,14 @@ async function findExisting(options) {
 }
 // src/sync/content-sync.js
 const EMPTY_PAGE = "<!-- Empty page -->";
+/**
+* @typedef {(operation: object, write: () => Promise<object>) => Promise<object>} Perform
+* Wraps each write, for example to skip it in a dry run.
+*/
 function tagsMatch(actual, expected) {
 	const key = ({ name, value }) => JSON.stringify([name, value ?? ""]);
-	return JSON.stringify((actual ?? []).map(key).sort()) === JSON.stringify(expected.map(key).sort());
+	const sorted = (tags) => JSON.stringify(tags.map(key).sort());
+	return sorted(actual ?? []) === sorted(expected);
 }
 async function writeImmediately(_operation, write) {
 	return write();
@@ -32241,34 +32337,45 @@ async function writeImmediately(_operation, write) {
 * tags yet, so it never counts as unchanged.
 */
 function isUnchanged({ existing, kind, chapterId, tags }) {
-	return existing !== void 0 && (kind === "chapter" || (existing.chapter_id ?? null) === chapterId) && tagsMatch(existing.tags, tags);
+	return existing !== void 0 && (kind === KIND.chapter || (existing.chapter_id ?? null) === chapterId) && tagsMatch(existing.tags, tags);
+}
+function statusOf(existing, adopted) {
+	if (adopted) return STATUS.adopted;
+	return existing ? STATUS.updated : STATUS.created;
 }
 /**
-* Sends the create or update through `perform` and records the result in the
-* inventory, so later items in the same run see it.
+* Sends the create or update through `perform` and returns the ID of the
+* entry.
 */
-async function writeEntry({ client, entries, kind, endpoint, item, create, perform, existing, status, body, chapterId }) {
+async function sendWrite({ client, kind, item, create, perform }, write) {
+	const { existing, status, body } = write;
 	const result = await perform({
 		status,
 		kind,
 		source: item.source,
 		name: item.name,
 		id: existing?.id
-	}, () => existing ? client.request("PUT", `${endpoint}/${existing.id}`, { body }) : create(body));
+	}, () => existing ? client.request("PUT", `${ENDPOINTS$1[kind]}/${existing.id}`, { body }) : create(body));
 	const id = existing?.id ?? result?.id;
 	if (id === void 0) throw new Error(`BookStack did not return an ID for ${kind} "${item.name}"`);
-	const updated = {
-		id,
-		name: item.name,
-		tags: body.tags,
-		chapter_id: chapterId
-	};
-	if (existing) Object.assign(existing, updated);
-	else entries.push(updated);
 	return id;
 }
+/**
+* Records a written entry in the inventory, so later items in the same run
+* see it.
+*/
+function recordWrite(entries, existing, written) {
+	if (existing) Object.assign(existing, written);
+	else entries.push(written);
+}
+/**
+* Syncs one page or chapter. Unchanged entries are skipped, every other
+* entry is created, adopted or updated.
+*/
 async function syncEntry(options) {
-	const { kind, item, content, placement, repoTag, perform = writeImmediately, warn = () => {} } = options;
+	const { entries, kind, item, content, placement, repoTag } = options;
+	const perform = options.perform ?? writeImmediately;
+	const warn = options.warn ?? (() => {});
 	const tags = trackedTags(item, content, repoTag);
 	const { existing, adopted } = await findExisting({
 		...options,
@@ -32281,24 +32388,32 @@ async function syncEntry(options) {
 		chapterId,
 		tags
 	})) return {
-		status: "skipped",
+		status: STATUS.skipped,
 		id: existing.id
 	};
-	const status = adopted ? "adopted" : existing ? "updated" : "created";
+	const status = statusOf(existing, adopted);
+	const body = {
+		...content,
+		...placement,
+		tags
+	};
+	const id = await sendWrite({
+		...options,
+		perform
+	}, {
+		existing,
+		status,
+		body
+	});
+	recordWrite(entries, existing, {
+		id,
+		name: item.name,
+		tags,
+		chapter_id: chapterId
+	});
 	return {
 		status,
-		id: await writeEntry({
-			...options,
-			perform,
-			existing,
-			status,
-			body: {
-				...content,
-				...placement,
-				tags
-			},
-			chapterId
-		})
+		id
 	};
 }
 /**
@@ -32310,17 +32425,17 @@ async function syncEntry(options) {
 * @param {number|null} [options.chapterId]
 * @param {{request: Function}} options.client
 * @param {string|false} options.repoTag
-* @param {(operation: object, write: () => Promise<object>) => Promise<object>} [options.perform] Wraps each write, for example for dry runs.
+* @param {Perform} [options.perform]
 * @param {(message: string) => void} [options.warn]
-* @returns {Promise<{status: "created"|"updated"|"adopted"|"skipped", id: number|string}>}
+* @returns {Promise<{status: string, id: number|string}>} A `STATUS` other than deleted or failed.
 */
 async function syncPage({ inventory, page, chapterId, ...options }) {
 	const { name, markdown, priority, tags } = page;
+	const placement = chapterId == null ? { book_id: inventory.bookId } : { chapter_id: chapterId };
 	return syncEntry({
 		...options,
 		entries: inventory.pages,
-		kind: "page",
-		endpoint: "/pages",
+		kind: KIND.page,
 		item: page,
 		content: {
 			name,
@@ -32328,8 +32443,8 @@ async function syncPage({ inventory, page, chapterId, ...options }) {
 			priority,
 			tags
 		},
-		placement: chapterId == null ? { book_id: inventory.bookId } : { chapter_id: chapterId },
-		create: (body) => options.client.request("POST", "/pages", { body })
+		placement,
+		create: (body) => options.client.request("POST", ENDPOINTS$1.page, { body })
 	});
 }
 /**
@@ -32339,17 +32454,16 @@ async function syncPage({ inventory, page, chapterId, ...options }) {
 * @param {{source: string, name: string, description: string, priority: number, tags: object[]}} options.chapter
 * @param {{request: Function}} options.client
 * @param {string|false} options.repoTag
-* @param {(operation: object, write: () => Promise<object>) => Promise<object>} [options.perform] Wraps each write, for example for dry runs.
+* @param {Perform} [options.perform]
 * @param {(message: string) => void} [options.warn]
-* @returns {Promise<{status: "created"|"updated"|"adopted"|"skipped", id: number|string}>}
+* @returns {Promise<{status: string, id: number|string}>} A `STATUS` other than deleted or failed.
 */
 async function syncChapter({ inventory, chapter, ...options }) {
 	const { name, description, priority, tags } = chapter;
 	return syncEntry({
 		...options,
 		entries: inventory.chapters,
-		kind: "chapter",
-		endpoint: "/chapters",
+		kind: KIND.chapter,
 		item: chapter,
 		content: {
 			name,
@@ -32364,31 +32478,48 @@ async function syncChapter({ inventory, chapter, ...options }) {
 // src/sync/inventory.js
 const SEARCH_PAGE_SIZE = 100;
 /**
-* Fetches every page and chapter with a source tag across all books, using
-* the page/count pagination of the BookStack search endpoint.
+* Fetches every page and chapter with a source tag across all books.
 * @param {{request: Function}} client
 * @returns {Promise<object[]>} Search results with `type`, `book_id` and `tags`.
 */
 async function findTrackedContent(client) {
+	const query = `[${TRACKING_TAGS.source}]`;
 	const items = [];
 	let result;
 	let page = 0;
 	do {
 		page++;
 		result = await client.request("GET", "/search", { query: {
-			query: `[${TRACKING_TAGS.source}]`,
+			query,
 			count: SEARCH_PAGE_SIZE,
 			page
 		} });
-		if (!Array.isArray(result?.data) || !Number.isSafeInteger(result.total) || result.total < 0) throw new Error("Invalid BookStack tracking search response");
+		if (!isPagedResponse(result)) throw new Error("Invalid BookStack tracking search response");
 		items.push(...result.data);
 	} while (result.data.length > 0 && items.length < result.total);
 	return items;
 }
 /**
-* Lists the pages and chapters of one book. Book contents do not include
-* tags, so the tags of tracked items are taken from the search results.
-* Every page gets a `chapter_id`, which is `null` at the book level.
+* Returns a function that adds the tags from the tracking search to a page
+* or chapter of one book.
+*/
+function createTagLookup(tracked, bookId) {
+	const keyOf = (kind, id) => `${kind}:${id}`;
+	const tagsByKey = new Map(tracked.filter((item) => item.book_id === bookId).map((item) => [keyOf(item.type, item.id), item.tags]));
+	return (entity, kind) => {
+		const tags = tagsByKey.get(keyOf(kind, entity.id));
+		return tags === void 0 ? entity : {
+			...entity,
+			tags
+		};
+	};
+}
+/**
+* Lists the pages and chapters of one book.
+*
+* Book contents do not include tags, so the tags of tracked items are taken
+* from the search results. Every page gets a `chapter_id`, which is `null` at
+* the book level.
 * @param {{request: Function}} client
 * @param {number} bookId
 * @param {object[]} tracked Results of findTrackedContent.
@@ -32397,35 +32528,27 @@ async function findTrackedContent(client) {
 async function loadBookInventory(client, bookId, tracked) {
 	const book = await client.request("GET", `/books/${bookId}`);
 	if (!Array.isArray(book?.contents)) throw new Error(`Invalid BookStack contents for book ${bookId}`);
-	const tagsByKey = new Map(tracked.filter((item) => item.book_id === bookId).map((item) => [`${item.type}:${item.id}`, item.tags]));
-	function withTags(entity, type) {
-		const tags = tagsByKey.get(`${type}:${entity.id}`);
-		return tags === void 0 ? entity : {
-			...entity,
-			tags
-		};
-	}
-	const pages = [];
-	const chapters = [];
-	for (const item of book.contents) {
-		if (item.type === "page") pages.push(withTags({
-			...item,
-			chapter_id: null
-		}, "page"));
-		if (item.type === "chapter") {
-			if (!Array.isArray(item.pages)) throw new Error(`Invalid BookStack contents for chapter ${item.id}`);
-			chapters.push(withTags(item, "chapter"));
-			for (const page of item.pages) pages.push(withTags({
-				...page,
-				chapter_id: item.id
-			}, "page"));
-		}
-	}
-	return {
+	const withTags = createTagLookup(tracked, bookId);
+	const inventory = {
 		bookId,
-		pages,
-		chapters
+		pages: [],
+		chapters: []
 	};
+	function addPage(page, chapterId) {
+		const entry = {
+			...page,
+			chapter_id: chapterId
+		};
+		inventory.pages.push(withTags(entry, KIND.page));
+	}
+	function addChapter(chapter) {
+		if (!Array.isArray(chapter.pages)) throw new Error(`Invalid BookStack contents for chapter ${chapter.id}`);
+		inventory.chapters.push(withTags(chapter, KIND.chapter));
+		for (const page of chapter.pages) addPage(page, chapter.id);
+	}
+	for (const item of book.contents) if (item.type === KIND.page) addPage(item, null);
+	else if (item.type === KIND.chapter) addChapter(item);
+	return inventory;
 }
 // node_modules/mdast-util-to-string/lib/index.js
 /**
@@ -43857,12 +43980,12 @@ function value(token) {
 	this.config.exit.data.call(this, token);
 }
 // src/sync/page.js
-const FRONTMATTER_KEYS = [
+const FRONTMATTER_KEYS = Object.freeze([
 	"id",
 	"title",
 	"priority",
 	"tags"
-];
+]);
 const LEADING_BLANK_LINES = /^(?:[ \t]*\n)+/;
 const OPENING_FENCE = /^---[ \t]*(?:\n|$)/;
 function optionalId(value) {
@@ -44126,10 +44249,9 @@ function createWriteController({ dryRun = false, onOperation = () => {} } = {}) 
 async function prepareTargets(context, configuration) {
 	const targets = await selectTargetFiles(configuration, { continueOnError: true });
 	context.targetPaths = targets.map(({ resolvedPath, path }) => resolvedPath ?? resolve(context.workspace, relative(configuration.cwd, path)));
-	const resolved = targets.filter(({ resolvedPath }) => resolvedPath);
 	return Promise.all(targets.map(async (target) => {
 		const run = createTargetRun(target, context.workspace);
-		await prepareTarget(context, run, resolved);
+		await prepareTarget(context, run);
 		return run;
 	}));
 }
@@ -44139,12 +44261,11 @@ async function prepareTargets(context, configuration) {
 * A layout error fails the whole target, a parse error only its file.
 * @param {SyncContext} context
 * @param {TargetRun} run
-* @param {object[]} targets All targets that resolved to a path.
 */
-async function prepareTarget(context, run, targets) {
+async function prepareTarget(context, run) {
 	try {
 		if (run.target.error) throw run.target.error;
-		run.layout = await planTargetLayout(run.target, targets);
+		run.layout = await planTargetLayout(run.target);
 	} catch (error) {
 		run.fail("target", run.report.path, error);
 		return;

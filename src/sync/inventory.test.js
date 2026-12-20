@@ -41,6 +41,8 @@ test("stops searching when a page of results is empty", async () => {
 test.each([
     ["data that is not a list", { data: {}, total: 1 }],
     ["a missing total", { data: [] }],
+    ["a negative total", { data: [], total: -1 }],
+    ["a total that is not a number", { data: [], total: "5" }],
 ])("rejects a search response with %s", async (_label, response) => {
     const request = vi.fn().mockResolvedValue(response);
 

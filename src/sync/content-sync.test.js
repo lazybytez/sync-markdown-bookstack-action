@@ -276,6 +276,20 @@ test.each([
         "BookStack page 4 has duplicate tracking tags",
     ],
     [
+        "duplicate tracking tags that differ in case",
+        [
+            {
+                id: 4,
+                name: "Guide",
+                tags: [
+                    { name: "Sync-Source", value: guide.source },
+                    { name: "sync-source", value: "docs/other.md" },
+                ],
+            },
+        ],
+        "BookStack page 4 has duplicate tracking tags",
+    ],
+    [
         "two tracked pages for the same source",
         [
             { id: 4, name: "Guide", tags: tracked(guide.source) },
