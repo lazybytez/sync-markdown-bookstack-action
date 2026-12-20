@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { ownsTracking, readTracking, trackedTags } from "./tracking.js";
+import {
+    checkTrackingInputs,
+    ownsTracking,
+    readTracking,
+    trackedTags,
+} from "./tracking.js";
 
 const item = { source: "docs/guide.md", tags: [{ name: "team", value: "a" }] };
 
@@ -104,4 +109,26 @@ test.each([
     ],
 ])("rejects %s", (_label, input, message) => {
     expect(() => trackedTags(input, {}, "org/repo")).toThrow(message);
+});
+
+test.each([
+    [
+        "a source",
+        { source: `docs/${"a".repeat(187)}`, tags: [] },
+        "A sync source can have at most 191 characters",
+    ],
+    [
+        "a page id",
+        { source: "docs/a.md", id: "i".repeat(192), tags: [] },
+        "A page id can have at most 191 characters",
+    ],
+])("rejects %s that BookStack would cut", (_label, item, message) => {
+    expect(() => checkTrackingInputs(item)).toThrow(message);
+    expect(() =>
+        checkTrackingInputs({
+            ...item,
+            source: item.source.slice(0, 191),
+            id: item.id?.slice(0, 191),
+        }),
+    ).not.toThrow();
 });

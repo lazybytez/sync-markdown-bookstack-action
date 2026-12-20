@@ -1,5 +1,6 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
+import { exceedsTagLength, MAX_TAG_LENGTH } from "../bookstack/limits.js";
 import { isWithin } from "./workspace.js";
 import { isMapping, parseYamlMapping, rejectUnknownKeys } from "./yaml.js";
 
@@ -140,6 +141,11 @@ function readRepoTag(config, source) {
     if (!isNonBlank(repoTag)) {
         throw new Error(
             `${source}: repo-tag must be false or a non-empty string`,
+        );
+    }
+    if (exceedsTagLength(repoTag.trim())) {
+        throw new Error(
+            `${source}: repo-tag can have at most ${MAX_TAG_LENGTH} characters`,
         );
     }
     return repoTag.trim();
