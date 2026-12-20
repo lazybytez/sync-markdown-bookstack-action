@@ -94,6 +94,31 @@ function withNestedUrls(node, nested) {
 }
 
 /**
+ * Finds the fenced code blocks of a language, such as `mermaid`, as image
+ * destinations without a URL, so rewriteDestinations can replace each block
+ * with an image.
+ * @param {string} markdown
+ * @param {string} language Compared case-insensitively.
+ * @param {string} alt Alternative text of the images.
+ * @returns {(Destination & {code: string})[]}
+ */
+export function codeBlocks(markdown, language, alt) {
+    const blocks = [];
+    walk(fromMarkdown(markdown), (node) => {
+        if (node.type === "code" && node.lang?.toLowerCase() === language) {
+            blocks.push({
+                start: node.position.start.offset,
+                end: node.position.end.offset,
+                url: "",
+                code: node.value,
+                node: { type: DESTINATION.image, alt, url: "" },
+            });
+        }
+    });
+    return blocks;
+}
+
+/**
  * Replaces the URLs of the given destinations and keeps the rest as written.
  *
  * A rewritten reference becomes inline, so other references to the same

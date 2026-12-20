@@ -11,6 +11,7 @@ import {
     sha256,
 } from "./asset-formats.js";
 import {
+    codeBlocks,
     DESTINATION,
     markdownDestinations,
     relativeDestination,
@@ -20,6 +21,8 @@ import { repoPath } from "./target-run.js";
 
 // The default upload limit of BookStack.
 const MAX_FILE_KIB = 50_000;
+const MERMAID = "mermaid";
+const DIAGRAM_ALT = "Diagram";
 const OPEN_FLAGS =
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 const MISSING_PATH_CODES = Object.freeze(["ENOENT", "ENOTDIR"]);
@@ -36,7 +39,9 @@ function extensionOf(path) {
  * @property {string} key Hash of the source path, which identifies the file.
  * @property {string} hash Hash of the file contents.
  * @property {string} extension Lowercase extension.
- * @property {Buffer} bytes
+ * @property {Buffer} [bytes] The contents of a file.
+ * @property {() => Promise<Buffer>} [render] Renders a diagram, which has no
+ *   file.
  */
 
 /**
@@ -166,29 +171,63 @@ async function uploadDestinations(markdown, file, workspace, globs) {
 }
 
 /**
- * Reads the local files that a page uploads, as images or attachments.
+ * Returns the Mermaid diagrams of a page as images that Kroki renders.
+ *
+ * A diagram is identified by its position on the page, so a changed diagram
+ * replaces its image. Its source stands in for the content, so an unchanged
+ * diagram is never rendered again.
+ * @param {string} markdown
+ * @param {string} pageSource Repository path of the Markdown file.
+ * @param {{render: (type: string, source: string) => Promise<Buffer>}} kroki
+ */
+function mermaidDiagrams(markdown, pageSource, kroki) {
+    return codeBlocks(markdown, MERMAID, DIAGRAM_ALT).map((block, index) => {
+        const source = `${pageSource}#diagram-${index + 1}`;
+        const asset = {
+            kind: KIND.image,
+            source,
+            name: `diagram-${index + 1}.png`,
+            key: sha256(source),
+            hash: sha256(block.code),
+            extension: "png",
+            render: () =>
+                kroki.render(MERMAID, block.code).catch((error) => {
+                    throw new Error(
+                        `Could not render diagram ${index + 1}: ${error.message}`,
+                    );
+                }),
+        };
+        return { ...block, asset };
+    });
+}
+
+/**
+ * Reads the local files that a page uploads, as images or attachments, and
+ * its Mermaid diagrams when Kroki is configured.
  *
  * Each file is read once per kind, however often the page links it.
  * @param {string} markdown
  * @param {string} file Absolute path of the Markdown file.
  * @param {string} workspace Real path of the workspace.
- * @param {string[]} [attachmentGlobs] Globs of the files uploaded as
+ * @param {object} [options]
+ * @param {string[]} [options.attachments] Globs of the files uploaded as
  *   attachments, relative to the workspace.
+ * @param {{render: Function}} [options.kroki] Renders Mermaid diagrams.
+ * @param {string} [options.pageSource] Repository path of the Markdown file,
+ *   which names its diagrams.
  * @returns {Promise<(import("./markdown-links.js").Destination & {asset: LocalAsset})[]>}
  */
-export async function localAssets(
-    markdown,
-    file,
-    workspace,
-    attachmentGlobs = [],
-) {
+export async function localAssets(markdown, file, workspace, options = {}) {
+    const { attachments = [], kroki, pageSource } = options;
     const assets = new Map();
-    const references = [];
+    const references = kroki
+        ? mermaidDiagrams(markdown, pageSource, kroki)
+        : [];
     const found = await uploadDestinations(
         markdown,
         file,
         workspace,
-        attachmentGlobs,
+        attachments,
     );
     for (const { destination, path, kind } of found) {
         const id = `${kind}:${path}`;

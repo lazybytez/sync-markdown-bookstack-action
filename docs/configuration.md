@@ -47,6 +47,7 @@ The same configuration can be passed inline. The `|` keeps it as one multi-line 
 | --- | --- | --- |
 | `targets` | Yes | Non-empty list of targets. |
 | `attachments` | No | Globs of the files that are uploaded as attachments when a page links them, relative to the repository root. See [images and attachments](#images-and-attachments). |
+| `kroki-url` | No | URL of a Kroki server that renders Mermaid diagrams as images. Without it, diagrams stay code blocks. See [Mermaid diagrams](#mermaid-diagrams). |
 | `repo-tag` | No | Value that marks the pages of this repository. Defaults to the repository name, such as `owner/repository`. `false` disables the marker and orphan cleanup. Set it explicitly if the repository may be renamed or moved, because a new value creates a second copy of every page. See [several repositories in one book](sync-behavior.md#several-repositories-in-one-book). |
 
 ## Targets
@@ -214,3 +215,27 @@ A file fails its page unless it meets these rules.
 - An attachment has an extension of at most 8 letters or digits.
 
 Every page gets its own copy of a file, also when several pages link it. [Sync behavior](sync-behavior.md#images-and-attachments) explains when a file is uploaded again or deleted.
+
+## Mermaid diagrams
+
+BookStack does not render Mermaid. When `kroki-url` is set, the action sends each Mermaid code block to a [Kroki](https://kroki.io) server and replaces the block with the rendered PNG image. The Markdown file keeps the code block, so GitHub and editors still show the diagram.
+
+````markdown
+```mermaid
+graph LR
+    Repository --> BookStack
+```
+````
+
+```yaml
+kroki-url: http://localhost:8000
+targets:
+    - path: docs
+      book-slug: handbook
+```
+
+Diagrams are uploaded like other [images](#images-and-attachments). An unchanged diagram is not rendered again, and a changed one replaces its image. A diagram that Kroki cannot render fails its page.
+
+Kroki receives the source of every diagram. Run it as a service container next to the job, as shown in [workflows](workflows.md#render-mermaid-diagrams). Do not send private documentation to the public server at `kroki.io`.
+
+`kroki-url` must be an `http` or `https` URL without credentials, a query or a fragment.

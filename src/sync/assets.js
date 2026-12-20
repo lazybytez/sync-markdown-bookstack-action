@@ -209,7 +209,6 @@ async function sendAsset(context, local, record, previous) {
     const { client, baseUrl, pageId, perform, dryRun } = context;
     const type = ASSET_TYPES[local.kind];
     const name = type.nameOf(record, local);
-    const body = type.form(local, record, pageId, previous?.item);
     const operation = {
         status: previous ? STATUS.updated : STATUS.created,
         kind: local.kind,
@@ -218,9 +217,16 @@ async function sendAsset(context, local, record, previous) {
     };
     const endpoint = ENDPOINTS[local.kind];
     const path = previous ? `${endpoint}/${previous.item.id}` : endpoint;
-    const item = await perform(operation, () =>
-        client.request("POST", path, { body }),
-    );
+    const item = await perform(operation, async () => {
+        const bytes = local.bytes ?? (await local.render());
+        const body = type.form(
+            { ...local, bytes },
+            record,
+            pageId,
+            previous?.item,
+        );
+        return client.request("POST", path, { body });
+    });
     if (dryRun) {
         return previous ?? { item: {}, url: `${DRY_RUN_URL}${name}` };
     }
@@ -444,7 +450,8 @@ function createAssetContext(options, current, ledger) {
 }
 
 /**
- * Syncs a page and uploads the local images and attachments it links to.
+ * Syncs a page and uploads the local images, attachments and diagrams it
+ * links to.
  *
  * The page links to the uploads, and `sync-asset` tags record them. A page
  * without local files and without recorded uploads is synced as usual.
@@ -455,6 +462,8 @@ function createAssetContext(options, current, ledger) {
  *   without a trailing slash.
  * @param {string[]} [options.attachments] Globs of the files uploaded as
  *   attachments.
+ * @param {{render: Function}} [options.kroki] Renders Mermaid diagrams,
+ *   when Kroki is configured.
  * @param {boolean} options.dryRun
  * @returns {Promise<{status: string, id: number|string, markdown?: string, unusedAssets?: AssetRecord[]}>}
  *   The sync result, the synced Markdown and the records of the uploads that
@@ -462,12 +471,11 @@ function createAssetContext(options, current, ledger) {
  */
 export async function syncPageWithAssets(options) {
     const { page, file, workspace, repoTag } = options;
-    const references = await localAssets(
-        page.markdown,
-        file,
-        workspace,
-        options.attachments,
-    );
+    const references = await localAssets(page.markdown, file, workspace, {
+        attachments: options.attachments,
+        kroki: options.kroki,
+        pageSource: page.source,
+    });
     const match = await findPage(options);
     const ledger = ownLedger(match.existing, repoTag);
     if (

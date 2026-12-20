@@ -1122,3 +1122,78 @@ test("uploads an image inside an attachment link and rewrites both", async () =>
         status: "skipped",
     });
 });
+
+function krokiSetup(markdown) {
+    const fixture = setup(markdown);
+    const render = vi.fn(async () => PNG);
+    return { ...fixture, kroki: { render } };
+}
+
+test("renders a Mermaid block with Kroki and replaces it with the image", async () => {
+    const fixture = krokiSetup(
+        "Before\n\n```mermaid\ngraph TD\n  A --> B\n```\n\nAfter",
+    );
+
+    await expect(syncPageWithAssets(fixture)).resolves.toMatchObject({
+        status: "created",
+    });
+    expect(fixture.kroki.render).toHaveBeenCalledWith(
+        "mermaid",
+        "graph TD\n  A --> B",
+    );
+    expect(fixture.read.mock.calls.at(-1)[2].body.markdown).toBe(
+        "Before\n\n![Diagram](https://bookstack.example/setup.png)\n\nAfter",
+    );
+
+    fixture.read.mockClear();
+    fixture.kroki.render.mockClear();
+    await expect(syncPageWithAssets(fixture)).resolves.toMatchObject({
+        status: "skipped",
+    });
+    expect(fixture.kroki.render).not.toHaveBeenCalled();
+});
+
+test("replaces the image of a changed diagram in place", async () => {
+    const fixture = krokiSetup("```mermaid\ngraph TD\n  A --> B\n```");
+    await syncPageWithAssets(fixture);
+
+    fixture.page.markdown = "```mermaid\ngraph TD\n  A --> C\n```";
+    await syncPageWithAssets(fixture);
+    expect(fixture.kroki.render).toHaveBeenLastCalledWith(
+        "mermaid",
+        "graph TD\n  A --> C",
+    );
+    expect(uploads(fixture)).toHaveLength(1);
+    expect(fixture.state.replacedBytes).toEqual(PNG);
+});
+
+test("keeps Mermaid blocks as code without Kroki", async () => {
+    const fixture = setup("```mermaid\ngraph TD\n  A --> B\n```");
+
+    await syncPageWithAssets(fixture);
+    expect(fixture.read.mock.calls.at(-1)[2].body.markdown).toBe(
+        "```mermaid\ngraph TD\n  A --> B\n```",
+    );
+});
+
+test("renders nothing in a dry run", async () => {
+    const fixture = krokiSetup("```mermaid\ngraph TD\n  A --> B\n```");
+
+    await syncPageWithAssets({
+        ...fixture,
+        dryRun: true,
+        perform: createWriteController({ dryRun: true }),
+    });
+    expect(fixture.kroki.render).not.toHaveBeenCalled();
+});
+
+test("fails the page when Kroki cannot render a diagram", async () => {
+    const fixture = krokiSetup("```mermaid\ngraph\n```");
+    fixture.kroki.render.mockRejectedValue(
+        new Error("Kroki could not render the diagram (HTTP 400): Error 400"),
+    );
+
+    await expect(syncPageWithAssets(fixture)).rejects.toThrow(
+        "Could not render diagram 1: Kroki could not render the diagram (HTTP 400): Error 400",
+    );
+});

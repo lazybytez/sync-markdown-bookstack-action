@@ -30,6 +30,7 @@ import { createWriteController } from "./writes.js";
  *   a trailing slash.
  * @property {import("./links.js").RepositoryLocation} [location]
  * @property {string[]} attachments Globs of the files uploaded as attachments.
+ * @property {{render: Function}} [kroki] Renders Mermaid diagrams.
  * @property {ReturnType<typeof createLinkIndex>} links Set once the targets
  *   are connected.
  */
@@ -251,6 +252,7 @@ async function syncPageContent(context, run, { page, chapterId, markdown }) {
         workspace: context.workspace,
         baseUrl: context.baseUrl,
         attachments: context.attachments,
+        kroki: context.kroki,
         dryRun: context.dryRun,
         chapterId,
         adoptWithin: run.target.chapterId,
@@ -459,6 +461,7 @@ async function cleanupTargets(context, connected, runs) {
  * @param {Awaited<ReturnType<import("../config/targets.js").loadTargets>>} options.configuration
  * @param {string} options.baseUrl Base URL of the BookStack installation,
  *   for links between pages.
+ * @param {{render: Function}} [options.kroki] Renders Mermaid diagrams.
  * @param {import("./links.js").RepositoryLocation} [options.location] Where
  *   GitHub shows the repository, for links to files that are not synced.
  * @param {string|false} options.repoTag
