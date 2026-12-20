@@ -110,7 +110,7 @@ Run `task bundle` before pushing code or dependency changes and commit both `dis
 
 See [How to Contribute][gh-contribute] for the contribution process.
 
-[License][gh-license] · [Code of conduct][gh-codeofconduct] · [Issues][gh-issues] · [Pull requests][gh-pulls]
+[License][gh-license] · [Security policy](SECURITY.md) · [Code of conduct][gh-codeofconduct] · [Issues][gh-issues] · [Pull requests][gh-pulls]
 
 [gh-commit-badge]: https://img.shields.io/github/last-commit/lazybytez/sync-markdown-bookstack-action?style=for-the-badge&colorA=302D41&colorB=cba6f7
 [gh-commit]: https://github.com/lazybytez/sync-markdown-bookstack-action/commits/main

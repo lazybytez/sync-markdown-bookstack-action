@@ -8,6 +8,7 @@ import { loadTargets } from "./config/targets.js";
 const root = new URL("../", import.meta.url).pathname;
 const documentPaths = [
     "README.md",
+    "SECURITY.md",
     ...(await readdir(join(root, "docs")))
         .filter((name) => name.endsWith(".md"))
         .map((name) => `docs/${name}`),
