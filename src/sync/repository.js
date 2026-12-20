@@ -1,11 +1,11 @@
 import { readFile, realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { selectTargetFiles } from "../config/target-files.js";
+import { deleteUnusedAssets } from "./asset-cleanup.js";
+import { syncPageWithAssets } from "./assets.js";
 import { planTargetLayout, readChapterMetadata } from "./chapters.js";
 import { cleanupTarget } from "./cleanup.js";
 import { syncChapter } from "./content-sync.js";
-import { deleteUnusedImages } from "./image-cleanup.js";
-import { syncPageWithImages } from "./images.js";
 import { findTrackedContent, loadBookInventory } from "./inventory.js";
 import { createLinkIndex } from "./links.js";
 import { ENDPOINTS, KIND, STATUS } from "./operations.js";
@@ -27,6 +27,7 @@ import { createWriteController } from "./writes.js";
  * @property {string[]} targetPaths Real paths of all targets, for cleanup.
  * @property {string} baseUrl
  * @property {import("./links.js").RepositoryLocation} [location]
+ * @property {string[]} attachments Globs of the files uploaded as attachments.
  * @property {ReturnType<typeof createLinkIndex>} links Set once the targets
  *   are connected.
  */
@@ -212,7 +213,7 @@ function withoutPageRecords(perform) {
 
 /**
  * Syncs files as pages at the book level, or inside `chapterId` when given,
- * together with the local images they link to.
+ * together with the local images and attachments they link to.
  *
  * Uploads that a page no longer uses are kept for cleanup.
  * @param {SyncContext} context
@@ -251,7 +252,7 @@ async function syncPages(context, run, files, chapterId) {
 }
 
 /**
- * Syncs a page with the given Markdown and its local images, and notes its ID
+ * Syncs a page with the given Markdown and its uploads, and notes its ID
  * for links from other pages.
  * @param {SyncContext} context
  * @param {TargetRun} run
@@ -259,12 +260,14 @@ async function syncPages(context, run, files, chapterId) {
  */
 async function syncPageContent(context, run, { page, chapterId, markdown }) {
     const options = syncOptions(context, run);
-    const result = await syncPageWithImages({
+    const result = await syncPageWithAssets({
         ...options,
         perform: withoutPageRecords(options.perform),
         page: { ...page, markdown },
         file: page.path,
         workspace: context.workspace,
+        baseUrl: context.baseUrl,
+        attachments: context.attachments,
         dryRun: context.dryRun,
         chapterId,
     });
@@ -401,11 +404,12 @@ async function deleteUnusedUploads(context, run) {
         return;
     }
     for (const { page, result } of run.syncedPages) {
-        await deleteUnusedImages({
+        await deleteUnusedAssets({
             pageId: result.id,
             source: page.source,
-            unusedImages: result.unusedImages ?? [],
+            unusedAssets: result.unusedAssets ?? [],
             markdown: result.markdown,
+            baseUrl: context.baseUrl,
             client: context.client,
             repoTag: context.repoTag,
             perform: run.perform,
@@ -463,6 +467,7 @@ export async function syncRepository({ configuration, ...settings }) {
     const context = {
         ...settings,
         workspace: await realpath(configuration.cwd),
+        attachments: configuration.attachments ?? [],
     };
     const runs = await prepareTargets(context, configuration);
     rejectDuplicateIds(runs);

@@ -1,4 +1,5 @@
-import { imageRecords, imageTag, isRecordedUpload } from "./image-ledger.js";
+import { assetRecords, assetTag } from "./asset-ledger.js";
+import { ASSET_TYPES } from "./asset-types.js";
 import { ENDPOINTS, KIND, STATUS } from "./operations.js";
 import { ASSET_TAGS, ownsTracking, readTracking } from "./tracking.js";
 
@@ -16,25 +17,23 @@ async function reloadTrackedPage(client, pageId, source, repoTag) {
     return tracked ? page : undefined;
 }
 
-function isStillRecorded(records, record) {
-    const current = records.get(record.id);
+function isStillRecorded(tags, record) {
+    const current = assetRecords(record.kind, tags).get(record.id);
     return (
         current !== undefined &&
-        imageTag(current).value === imageTag(record).value
+        assetTag(current).value === assetTag(record).value
     );
 }
 
 /**
- * Checks whether any of the texts links to the image or one of its
- * thumbnails.
+ * Checks whether any of the texts links to one of the URLs of an upload.
  */
-function isReferenced(image, texts) {
-    const urls = [image?.url, ...Object.values(image?.thumbs ?? {})].filter(
-        (url) => typeof url === "string" && url !== "",
-    );
+function isReferenced(urls, texts) {
+    const linkable = urls.filter((url) => typeof url === "string" && url);
     return texts.some(
         (text) =>
-            typeof text === "string" && urls.some((url) => text.includes(url)),
+            typeof text === "string" &&
+            linkable.some((url) => text.includes(url)),
     );
 }
 
@@ -44,14 +43,14 @@ function isReferenced(image, texts) {
  * follows up on the deletions.
  * @param {{client: {request: Function}, pageId: number, source: string, perform: Function}} options
  * @param {object} page The page as read before the deletions.
- * @param {import("./image-ledger.js").ImageRecord[]} deleted
+ * @param {import("./asset-ledger.js").AssetRecord[]} deleted
  */
 async function forgetUploads(
     { client, pageId, source, perform },
     page,
     deleted,
 ) {
-    const gone = new Set(deleted.map((record) => imageTag(record).value));
+    const gone = new Set(deleted.map((record) => assetTag(record).value));
     const tags = page.tags
         .filter(
             ({ name, value }) =>
@@ -73,25 +72,26 @@ async function forgetUploads(
 }
 
 /**
- * Deletes gallery uploads that a page no longer uses.
+ * Deletes the images and attachments that a page no longer uses.
  *
  * An upload is only deleted while this repository still tracks the page, its
  * ledger still records the upload and no Markdown or HTML of the page links
  * to it. A dry run checks the planned Markdown instead.
  * @param {object} options
- * @param {{request: Function}} options.client
+ * @param {{request: Function, list: Function}} options.client
+ * @param {string} options.baseUrl
  * @param {number} options.pageId
  * @param {string} options.source
- * @param {import("./image-ledger.js").ImageRecord[]} options.unusedImages
- *   Records from syncPageWithImages.
+ * @param {import("./asset-ledger.js").AssetRecord[]} options.unusedAssets
+ *   Records from syncPageWithAssets.
  * @param {string|false} options.repoTag
  * @param {import("./content-sync.js").Perform} options.perform
  * @param {boolean} options.dryRun
  * @param {string} options.markdown The synced Markdown of the page.
  */
-export async function deleteUnusedImages(options) {
-    const { client, pageId, source, unusedImages, repoTag, dryRun } = options;
-    if (!repoTag || unusedImages.length === 0) {
+export async function deleteUnusedAssets(options) {
+    const { client, pageId, source, unusedAssets, repoTag, dryRun } = options;
+    if (!repoTag || unusedAssets.length === 0) {
         return;
     }
 
@@ -101,31 +101,33 @@ export async function deleteUnusedImages(options) {
         return;
     }
 
+    const baseUrl = options.baseUrl.replace(/\/+$/, "");
     const texts = dryRun ? [content] : [content, page.html, page.raw_html];
-    const records = imageRecords(page.tags);
     const deleted = [];
-    for (const record of unusedImages) {
-        if (!isStillRecorded(records, record)) {
+    for (const record of unusedAssets) {
+        if (!isStillRecorded(page.tags, record)) {
             continue;
         }
 
-        const path = `${ENDPOINTS.image}/${record.id}`;
-        const image = await client.request("GET", path);
+        const type = ASSET_TYPES[record.kind];
+        const item = await type.read(client, record.id);
         if (
-            !isRecordedUpload(image, record, pageId) ||
-            isReferenced(image, texts)
+            !type.matches(item, record, pageId) ||
+            isReferenced(type.urlsOf(item, baseUrl), texts)
         ) {
             continue;
         }
 
         const operation = {
             status: STATUS.deleted,
-            kind: KIND.image,
+            kind: record.kind,
             source,
-            upload: image.name,
-            id: image.id,
+            upload: item.name,
+            id: item.id,
         };
-        await options.perform(operation, () => client.request("DELETE", path));
+        await options.perform(operation, () =>
+            client.request("DELETE", `${ENDPOINTS[record.kind]}/${item.id}`),
+        );
         deleted.push(record);
     }
 

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { localImages } from "./image-files.js";
+import { localAssets } from "./asset-files.js";
 
 const PNG = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XzWQAAAAASUVORK5CYII=",
@@ -27,13 +27,13 @@ function sha256(value) {
 }
 
 test("identifies an image by its repository path and its content", async () => {
-    const [reference] = await localImages(
+    const [reference] = await localAssets(
         "![Setup](img/setup.png)",
         file,
         workspace,
     );
 
-    expect(reference.image).toMatchObject({
+    expect(reference.asset).toMatchObject({
         source: "docs/img/setup.png",
         key: sha256("docs/img/setup.png"),
         hash: sha256(PNG),
@@ -43,24 +43,24 @@ test("identifies an image by its repository path and its content", async () => {
 });
 
 test("reads an image linked twice only once", async () => {
-    const [first, second] = await localImages(
+    const [first, second] = await localAssets(
         "![One](img/setup.png) ![Two](./img/setup.png)",
         file,
         workspace,
     );
 
-    expect(second.image).toBe(first.image);
+    expect(second.asset).toBe(first.asset);
 });
 
 test("accepts an extension in upper case", async () => {
     await writeFile(join(workspace, "docs", "img", "LOGO.PNG"), PNG);
 
-    const [reference] = await localImages(
+    const [reference] = await localAssets(
         "![Logo](img/LOGO.PNG)",
         file,
         workspace,
     );
-    expect(reference.image.extension).toBe("png");
+    expect(reference.asset.extension).toBe("png");
 });
 
 test.each([
@@ -68,7 +68,7 @@ test.each([
     ["an absolute URL", "![Remote](https://example.com/p.png)"],
     ["an inherited object key as extension", "![Odd](img/missing.constructor)"],
 ])("ignores %s without reading it", async (_label, markdown) => {
-    await expect(localImages(markdown, file, workspace)).resolves.toEqual([]);
+    await expect(localAssets(markdown, file, workspace)).resolves.toEqual([]);
 });
 
 test.each([
@@ -80,9 +80,9 @@ test.each([
     await writeFile(join(workspace, "docs", ".GIT", "setup.png"), PNG);
 
     await expect(
-        localImages(`![Image](${link})`, file, workspace),
+        localAssets(`![Image](${link})`, file, workspace),
     ).rejects.toThrow(`Could not read image "${link}"`);
     await expect(
-        localImages(`![Image](${link})`, file, workspace),
+        localAssets(`![Image](${link})`, file, workspace),
     ).rejects.toThrow(message);
 });

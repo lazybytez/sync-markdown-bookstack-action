@@ -2,6 +2,7 @@ import { lstat, realpath } from "node:fs/promises";
 import { relative, sep } from "node:path";
 import { isWithin } from "../config/workspace.js";
 import { resolveAnchor } from "./anchors.js";
+import { isAttachment } from "./asset-files.js";
 import {
     DESTINATION,
     markdownDestinations,
@@ -84,11 +85,14 @@ function isGitMetadata(source) {
  * @param {string} options.workspace Real path of the workspace.
  * @param {string|false} options.repoTag
  * @param {RepositoryLocation} [options.location]
+ * @param {string[]} [options.attachments] Globs of the files uploaded as
+ *   attachments, whose links the upload rewrites.
  * @param {import("./target-run.js").TargetRun[]} options.runs Prepared
  *   targets.
  */
 export function createLinkIndex(options) {
     const { client, workspace, repoTag, location } = options;
+    const attachments = options.attachments ?? [];
     const baseUrl = options.baseUrl.replace(/\/+$/, "");
 
     /** Syncable pages by absolute file path. */
@@ -331,6 +335,10 @@ export function createLinkIndex(options) {
                     `${from.page.source}: link "${url}" points to no file in the repository`,
                 );
                 return undefined;
+            case TARGET.file:
+                return isAttachment(target.source, attachments)
+                    ? undefined
+                    : repositoryUrl(target.source, target.kind, fragment);
             default:
                 return repositoryUrl(target.source, target.kind, fragment);
         }

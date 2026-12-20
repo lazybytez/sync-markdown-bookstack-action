@@ -275,3 +275,26 @@ test("accepts a repo tag of 191 characters and rejects a longer one", async () =
         loadTargets({ cwd, config: config("a".repeat(192)) }),
     ).rejects.toThrow("config input: repo-tag can have at most 191 characters");
 });
+
+test("reads the globs of files to upload as attachments", async () => {
+    await expect(
+        loadTargets({
+            cwd,
+            config: `attachments: ["**/*.pdf"]\n${example}`,
+        }),
+    ).resolves.toMatchObject({ attachments: ["**/*.pdf"] });
+    await expect(loadTargets({ cwd, config: example })).resolves.toMatchObject({
+        attachments: [],
+    });
+});
+
+test.each(["'*.pdf'", "['']", "[1]"])(
+    "rejects the attachment globs %s",
+    async (value) => {
+        await expect(
+            loadTargets({ cwd, config: `attachments: ${value}\n${example}` }),
+        ).rejects.toThrow(
+            "config input: attachments must be a list of non-empty glob strings",
+        );
+    },
+);

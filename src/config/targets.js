@@ -4,7 +4,7 @@ import { exceedsTagLength, MAX_TAG_LENGTH } from "../bookstack/limits.js";
 import { isWithin } from "./workspace.js";
 import { isMapping, parseYamlMapping, rejectUnknownKeys } from "./yaml.js";
 
-const CONFIG_KEYS = Object.freeze(["targets", "repo-tag"]);
+const CONFIG_KEYS = Object.freeze(["targets", "repo-tag", "attachments"]);
 const TARGET_KEYS = Object.freeze([
     "path",
     "book-id",
@@ -29,6 +29,8 @@ const DEFAULT_CONFIG_FILE = "bookstack.yaml";
  * @property {string} source Where the configuration came from, for messages.
  * @property {string} cwd Directory that target paths are relative to.
  * @property {string|false} [repoTag]
+ * @property {string[]} attachments Globs of the files that are uploaded as
+ *   attachments, relative to `cwd`.
  */
 
 function isNonBlank(value) {
@@ -164,8 +166,9 @@ function parseConfig(yaml, source, cwd) {
     }
 
     const repoTag = readRepoTag(config, source);
+    const attachments = readGlobs(config, "attachments", source) ?? [];
     const targets = readTargets(config.targets, cwd, source);
-    return { targets, source, cwd, repoTag };
+    return { targets, source, cwd, repoTag, attachments };
 }
 
 /**
