@@ -6,9 +6,6 @@
 
 A GitHub Action that publishes Markdown files from a repository to [BookStack](https://www.bookstackapp.com). The repository stays the source of truth: every run creates and updates pages and chapters to match the files, keeps pages across renames and moves, and reports what changed.
 
-> [!NOTE]
-> Version 2 is in beta on `main` and not released yet. The examples use `@v2`, which does not exist until the release. To try version 2 now, replace it with `@main`. For the stable version 1, use `@v1.0.0` and the README of that tag.
-
 ## Quick start
 
 1. In BookStack, create a role that may access the system API and create and update pages and chapters in the destination book. With `delete-orphans`, it also needs permission to delete them. Create a user with that role and an API token for the user.
@@ -85,6 +82,8 @@ The job summary shows the counts per target, the failures and, in a dry run, the
 ## Versions
 
 `@v2` points to the latest 2.x release, so a workflow gets fixes and new features without breaking changes. To review every update yourself, pin an exact release such as `@v2.0.0`, or a full commit SHA with the version in a comment. Renovate and Dependabot keep both up to date.
+
+Version 1 gets no further releases. [Migrating from v1](docs/migrating-from-v1.md) shows how to switch.
 
 ## Documentation
 
