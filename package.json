@@ -22,6 +22,7 @@
     "dependencies": {
         "@actions/core": "^3.0.1",
         "file-type": "^22.4.0",
+        "github-slugger": "^2.0.0",
         "glob": "^14.0.6",
         "mdast-util-from-markdown": "^2.1.0",
         "mdast-util-frontmatter": "^2.0.1",

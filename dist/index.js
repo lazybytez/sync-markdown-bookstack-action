@@ -12,13 +12,13 @@ import { StringDecoder } from "string_decoder";
 import { setTimeout as setTimeout$1 } from "timers";
 import { lstat as lstat$1, open as open$1, readFile, readdir as readdir$2, readlink, realpath, stat as stat$1 } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join as join$1, posix, relative, resolve, sep as sep$1, win32 } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { channel, tracingChannel } from "node:diagnostics_channel";
 import * as child from "child_process";
+import { channel, tracingChannel } from "node:diagnostics_channel";
 import { EventEmitter } from "node:events";
 import Stream from "node:stream";
 import { StringDecoder as StringDecoder$1 } from "node:string_decoder";
-import { createHash, randomUUID } from "node:crypto";
 import * as actualFS from "node:fs";
 import { constants as constants$1 } from "node:fs";
 // \0rolldown/runtime.js
@@ -25263,12484 +25263,75 @@ async function loadTargets({ config = "", configFile = "", cwd = process.cwd() }
 	const path = resolve(cwd, configFile || DEFAULT_CONFIG_FILE);
 	return parseConfig(await readConfigFile(path, cwd), `config file "${path}"`, cwd);
 }
-// src/sync/operations.js
+// node_modules/github-slugger/regex.js
+const regex = /[\0-\x1F!-,\.\/:-@\[-\^`\{-\xA9\xAB-\xB4\xB6-\xB9\xBB-\xBF\xD7\xF7\u02C2-\u02C5\u02D2-\u02DF\u02E5-\u02EB\u02ED\u02EF-\u02FF\u0375\u0378\u0379\u037E\u0380-\u0385\u0387\u038B\u038D\u03A2\u03F6\u0482\u0530\u0557\u0558\u055A-\u055F\u0589-\u0590\u05BE\u05C0\u05C3\u05C6\u05C8-\u05CF\u05EB-\u05EE\u05F3-\u060F\u061B-\u061F\u066A-\u066D\u06D4\u06DD\u06DE\u06E9\u06FD\u06FE\u0700-\u070F\u074B\u074C\u07B2-\u07BF\u07F6-\u07F9\u07FB\u07FC\u07FE\u07FF\u082E-\u083F\u085C-\u085F\u086B-\u089F\u08B5\u08C8-\u08D2\u08E2\u0964\u0965\u0970\u0984\u098D\u098E\u0991\u0992\u09A9\u09B1\u09B3-\u09B5\u09BA\u09BB\u09C5\u09C6\u09C9\u09CA\u09CF-\u09D6\u09D8-\u09DB\u09DE\u09E4\u09E5\u09F2-\u09FB\u09FD\u09FF\u0A00\u0A04\u0A0B-\u0A0E\u0A11\u0A12\u0A29\u0A31\u0A34\u0A37\u0A3A\u0A3B\u0A3D\u0A43-\u0A46\u0A49\u0A4A\u0A4E-\u0A50\u0A52-\u0A58\u0A5D\u0A5F-\u0A65\u0A76-\u0A80\u0A84\u0A8E\u0A92\u0AA9\u0AB1\u0AB4\u0ABA\u0ABB\u0AC6\u0ACA\u0ACE\u0ACF\u0AD1-\u0ADF\u0AE4\u0AE5\u0AF0-\u0AF8\u0B00\u0B04\u0B0D\u0B0E\u0B11\u0B12\u0B29\u0B31\u0B34\u0B3A\u0B3B\u0B45\u0B46\u0B49\u0B4A\u0B4E-\u0B54\u0B58-\u0B5B\u0B5E\u0B64\u0B65\u0B70\u0B72-\u0B81\u0B84\u0B8B-\u0B8D\u0B91\u0B96-\u0B98\u0B9B\u0B9D\u0BA0-\u0BA2\u0BA5-\u0BA7\u0BAB-\u0BAD\u0BBA-\u0BBD\u0BC3-\u0BC5\u0BC9\u0BCE\u0BCF\u0BD1-\u0BD6\u0BD8-\u0BE5\u0BF0-\u0BFF\u0C0D\u0C11\u0C29\u0C3A-\u0C3C\u0C45\u0C49\u0C4E-\u0C54\u0C57\u0C5B-\u0C5F\u0C64\u0C65\u0C70-\u0C7F\u0C84\u0C8D\u0C91\u0CA9\u0CB4\u0CBA\u0CBB\u0CC5\u0CC9\u0CCE-\u0CD4\u0CD7-\u0CDD\u0CDF\u0CE4\u0CE5\u0CF0\u0CF3-\u0CFF\u0D0D\u0D11\u0D45\u0D49\u0D4F-\u0D53\u0D58-\u0D5E\u0D64\u0D65\u0D70-\u0D79\u0D80\u0D84\u0D97-\u0D99\u0DB2\u0DBC\u0DBE\u0DBF\u0DC7-\u0DC9\u0DCB-\u0DCE\u0DD5\u0DD7\u0DE0-\u0DE5\u0DF0\u0DF1\u0DF4-\u0E00\u0E3B-\u0E3F\u0E4F\u0E5A-\u0E80\u0E83\u0E85\u0E8B\u0EA4\u0EA6\u0EBE\u0EBF\u0EC5\u0EC7\u0ECE\u0ECF\u0EDA\u0EDB\u0EE0-\u0EFF\u0F01-\u0F17\u0F1A-\u0F1F\u0F2A-\u0F34\u0F36\u0F38\u0F3A-\u0F3D\u0F48\u0F6D-\u0F70\u0F85\u0F98\u0FBD-\u0FC5\u0FC7-\u0FFF\u104A-\u104F\u109E\u109F\u10C6\u10C8-\u10CC\u10CE\u10CF\u10FB\u1249\u124E\u124F\u1257\u1259\u125E\u125F\u1289\u128E\u128F\u12B1\u12B6\u12B7\u12BF\u12C1\u12C6\u12C7\u12D7\u1311\u1316\u1317\u135B\u135C\u1360-\u137F\u1390-\u139F\u13F6\u13F7\u13FE-\u1400\u166D\u166E\u1680\u169B-\u169F\u16EB-\u16ED\u16F9-\u16FF\u170D\u1715-\u171F\u1735-\u173F\u1754-\u175F\u176D\u1771\u1774-\u177F\u17D4-\u17D6\u17D8-\u17DB\u17DE\u17DF\u17EA-\u180A\u180E\u180F\u181A-\u181F\u1879-\u187F\u18AB-\u18AF\u18F6-\u18FF\u191F\u192C-\u192F\u193C-\u1945\u196E\u196F\u1975-\u197F\u19AC-\u19AF\u19CA-\u19CF\u19DA-\u19FF\u1A1C-\u1A1F\u1A5F\u1A7D\u1A7E\u1A8A-\u1A8F\u1A9A-\u1AA6\u1AA8-\u1AAF\u1AC1-\u1AFF\u1B4C-\u1B4F\u1B5A-\u1B6A\u1B74-\u1B7F\u1BF4-\u1BFF\u1C38-\u1C3F\u1C4A-\u1C4C\u1C7E\u1C7F\u1C89-\u1C8F\u1CBB\u1CBC\u1CC0-\u1CCF\u1CD3\u1CFB-\u1CFF\u1DFA\u1F16\u1F17\u1F1E\u1F1F\u1F46\u1F47\u1F4E\u1F4F\u1F58\u1F5A\u1F5C\u1F5E\u1F7E\u1F7F\u1FB5\u1FBD\u1FBF-\u1FC1\u1FC5\u1FCD-\u1FCF\u1FD4\u1FD5\u1FDC-\u1FDF\u1FED-\u1FF1\u1FF5\u1FFD-\u203E\u2041-\u2053\u2055-\u2070\u2072-\u207E\u2080-\u208F\u209D-\u20CF\u20F1-\u2101\u2103-\u2106\u2108\u2109\u2114\u2116-\u2118\u211E-\u2123\u2125\u2127\u2129\u212E\u213A\u213B\u2140-\u2144\u214A-\u214D\u214F-\u215F\u2189-\u24B5\u24EA-\u2BFF\u2C2F\u2C5F\u2CE5-\u2CEA\u2CF4-\u2CFF\u2D26\u2D28-\u2D2C\u2D2E\u2D2F\u2D68-\u2D6E\u2D70-\u2D7E\u2D97-\u2D9F\u2DA7\u2DAF\u2DB7\u2DBF\u2DC7\u2DCF\u2DD7\u2DDF\u2E00-\u2E2E\u2E30-\u3004\u3008-\u3020\u3030\u3036\u3037\u303D-\u3040\u3097\u3098\u309B\u309C\u30A0\u30FB\u3100-\u3104\u3130\u318F-\u319F\u31C0-\u31EF\u3200-\u33FF\u4DC0-\u4DFF\u9FFD-\u9FFF\uA48D-\uA4CF\uA4FE\uA4FF\uA60D-\uA60F\uA62C-\uA63F\uA673\uA67E\uA6F2-\uA716\uA720\uA721\uA789\uA78A\uA7C0\uA7C1\uA7CB-\uA7F4\uA828-\uA82B\uA82D-\uA83F\uA874-\uA87F\uA8C6-\uA8CF\uA8DA-\uA8DF\uA8F8-\uA8FA\uA8FC\uA92E\uA92F\uA954-\uA95F\uA97D-\uA97F\uA9C1-\uA9CE\uA9DA-\uA9DF\uA9FF\uAA37-\uAA3F\uAA4E\uAA4F\uAA5A-\uAA5F\uAA77-\uAA79\uAAC3-\uAADA\uAADE\uAADF\uAAF0\uAAF1\uAAF7-\uAB00\uAB07\uAB08\uAB0F\uAB10\uAB17-\uAB1F\uAB27\uAB2F\uAB5B\uAB6A-\uAB6F\uABEB\uABEE\uABEF\uABFA-\uABFF\uD7A4-\uD7AF\uD7C7-\uD7CA\uD7FC-\uD7FF\uE000-\uF8FF\uFA6E\uFA6F\uFADA-\uFAFF\uFB07-\uFB12\uFB18-\uFB1C\uFB29\uFB37\uFB3D\uFB3F\uFB42\uFB45\uFBB2-\uFBD2\uFD3E-\uFD4F\uFD90\uFD91\uFDC8-\uFDEF\uFDFC-\uFDFF\uFE10-\uFE1F\uFE30-\uFE32\uFE35-\uFE4C\uFE50-\uFE6F\uFE75\uFEFD-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF3E\uFF40\uFF5B-\uFF65\uFFBF-\uFFC1\uFFC8\uFFC9\uFFD0\uFFD1\uFFD8\uFFD9\uFFDD-\uFFFF]|\uD800[\uDC0C\uDC27\uDC3B\uDC3E\uDC4E\uDC4F\uDC5E-\uDC7F\uDCFB-\uDD3F\uDD75-\uDDFC\uDDFE-\uDE7F\uDE9D-\uDE9F\uDED1-\uDEDF\uDEE1-\uDEFF\uDF20-\uDF2C\uDF4B-\uDF4F\uDF7B-\uDF7F\uDF9E\uDF9F\uDFC4-\uDFC7\uDFD0\uDFD6-\uDFFF]|\uD801[\uDC9E\uDC9F\uDCAA-\uDCAF\uDCD4-\uDCD7\uDCFC-\uDCFF\uDD28-\uDD2F\uDD64-\uDDFF\uDF37-\uDF3F\uDF56-\uDF5F\uDF68-\uDFFF]|\uD802[\uDC06\uDC07\uDC09\uDC36\uDC39-\uDC3B\uDC3D\uDC3E\uDC56-\uDC5F\uDC77-\uDC7F\uDC9F-\uDCDF\uDCF3\uDCF6-\uDCFF\uDD16-\uDD1F\uDD3A-\uDD7F\uDDB8-\uDDBD\uDDC0-\uDDFF\uDE04\uDE07-\uDE0B\uDE14\uDE18\uDE36\uDE37\uDE3B-\uDE3E\uDE40-\uDE5F\uDE7D-\uDE7F\uDE9D-\uDEBF\uDEC8\uDEE7-\uDEFF\uDF36-\uDF3F\uDF56-\uDF5F\uDF73-\uDF7F\uDF92-\uDFFF]|\uD803[\uDC49-\uDC7F\uDCB3-\uDCBF\uDCF3-\uDCFF\uDD28-\uDD2F\uDD3A-\uDE7F\uDEAA\uDEAD-\uDEAF\uDEB2-\uDEFF\uDF1D-\uDF26\uDF28-\uDF2F\uDF51-\uDFAF\uDFC5-\uDFDF\uDFF7-\uDFFF]|\uD804[\uDC47-\uDC65\uDC70-\uDC7E\uDCBB-\uDCCF\uDCE9-\uDCEF\uDCFA-\uDCFF\uDD35\uDD40-\uDD43\uDD48-\uDD4F\uDD74\uDD75\uDD77-\uDD7F\uDDC5-\uDDC8\uDDCD\uDDDB\uDDDD-\uDDFF\uDE12\uDE38-\uDE3D\uDE3F-\uDE7F\uDE87\uDE89\uDE8E\uDE9E\uDEA9-\uDEAF\uDEEB-\uDEEF\uDEFA-\uDEFF\uDF04\uDF0D\uDF0E\uDF11\uDF12\uDF29\uDF31\uDF34\uDF3A\uDF45\uDF46\uDF49\uDF4A\uDF4E\uDF4F\uDF51-\uDF56\uDF58-\uDF5C\uDF64\uDF65\uDF6D-\uDF6F\uDF75-\uDFFF]|\uD805[\uDC4B-\uDC4F\uDC5A-\uDC5D\uDC62-\uDC7F\uDCC6\uDCC8-\uDCCF\uDCDA-\uDD7F\uDDB6\uDDB7\uDDC1-\uDDD7\uDDDE-\uDDFF\uDE41-\uDE43\uDE45-\uDE4F\uDE5A-\uDE7F\uDEB9-\uDEBF\uDECA-\uDEFF\uDF1B\uDF1C\uDF2C-\uDF2F\uDF3A-\uDFFF]|\uD806[\uDC3B-\uDC9F\uDCEA-\uDCFE\uDD07\uDD08\uDD0A\uDD0B\uDD14\uDD17\uDD36\uDD39\uDD3A\uDD44-\uDD4F\uDD5A-\uDD9F\uDDA8\uDDA9\uDDD8\uDDD9\uDDE2\uDDE5-\uDDFF\uDE3F-\uDE46\uDE48-\uDE4F\uDE9A-\uDE9C\uDE9E-\uDEBF\uDEF9-\uDFFF]|\uD807[\uDC09\uDC37\uDC41-\uDC4F\uDC5A-\uDC71\uDC90\uDC91\uDCA8\uDCB7-\uDCFF\uDD07\uDD0A\uDD37-\uDD39\uDD3B\uDD3E\uDD48-\uDD4F\uDD5A-\uDD5F\uDD66\uDD69\uDD8F\uDD92\uDD99-\uDD9F\uDDAA-\uDEDF\uDEF7-\uDFAF\uDFB1-\uDFFF]|\uD808[\uDF9A-\uDFFF]|\uD809[\uDC6F-\uDC7F\uDD44-\uDFFF]|[\uD80A\uD80B\uD80E-\uD810\uD812-\uD819\uD824-\uD82B\uD82D\uD82E\uD830-\uD833\uD837\uD839\uD83D\uD83F\uD87B-\uD87D\uD87F\uD885-\uDB3F\uDB41-\uDBFF][\uDC00-\uDFFF]|\uD80D[\uDC2F-\uDFFF]|\uD811[\uDE47-\uDFFF]|\uD81A[\uDE39-\uDE3F\uDE5F\uDE6A-\uDECF\uDEEE\uDEEF\uDEF5-\uDEFF\uDF37-\uDF3F\uDF44-\uDF4F\uDF5A-\uDF62\uDF78-\uDF7C\uDF90-\uDFFF]|\uD81B[\uDC00-\uDE3F\uDE80-\uDEFF\uDF4B-\uDF4E\uDF88-\uDF8E\uDFA0-\uDFDF\uDFE2\uDFE5-\uDFEF\uDFF2-\uDFFF]|\uD821[\uDFF8-\uDFFF]|\uD823[\uDCD6-\uDCFF\uDD09-\uDFFF]|\uD82C[\uDD1F-\uDD4F\uDD53-\uDD63\uDD68-\uDD6F\uDEFC-\uDFFF]|\uD82F[\uDC6B-\uDC6F\uDC7D-\uDC7F\uDC89-\uDC8F\uDC9A-\uDC9C\uDC9F-\uDFFF]|\uD834[\uDC00-\uDD64\uDD6A-\uDD6C\uDD73-\uDD7A\uDD83\uDD84\uDD8C-\uDDA9\uDDAE-\uDE41\uDE45-\uDFFF]|\uD835[\uDC55\uDC9D\uDCA0\uDCA1\uDCA3\uDCA4\uDCA7\uDCA8\uDCAD\uDCBA\uDCBC\uDCC4\uDD06\uDD0B\uDD0C\uDD15\uDD1D\uDD3A\uDD3F\uDD45\uDD47-\uDD49\uDD51\uDEA6\uDEA7\uDEC1\uDEDB\uDEFB\uDF15\uDF35\uDF4F\uDF6F\uDF89\uDFA9\uDFC3\uDFCC\uDFCD]|\uD836[\uDC00-\uDDFF\uDE37-\uDE3A\uDE6D-\uDE74\uDE76-\uDE83\uDE85-\uDE9A\uDEA0\uDEB0-\uDFFF]|\uD838[\uDC07\uDC19\uDC1A\uDC22\uDC25\uDC2B-\uDCFF\uDD2D-\uDD2F\uDD3E\uDD3F\uDD4A-\uDD4D\uDD4F-\uDEBF\uDEFA-\uDFFF]|\uD83A[\uDCC5-\uDCCF\uDCD7-\uDCFF\uDD4C-\uDD4F\uDD5A-\uDFFF]|\uD83B[\uDC00-\uDDFF\uDE04\uDE20\uDE23\uDE25\uDE26\uDE28\uDE33\uDE38\uDE3A\uDE3C-\uDE41\uDE43-\uDE46\uDE48\uDE4A\uDE4C\uDE50\uDE53\uDE55\uDE56\uDE58\uDE5A\uDE5C\uDE5E\uDE60\uDE63\uDE65\uDE66\uDE6B\uDE73\uDE78\uDE7D\uDE7F\uDE8A\uDE9C-\uDEA0\uDEA4\uDEAA\uDEBC-\uDFFF]|\uD83C[\uDC00-\uDD2F\uDD4A-\uDD4F\uDD6A-\uDD6F\uDD8A-\uDFFF]|\uD83E[\uDC00-\uDFEF\uDFFA-\uDFFF]|\uD869[\uDEDE-\uDEFF]|\uD86D[\uDF35-\uDF3F]|\uD86E[\uDC1E\uDC1F]|\uD873[\uDEA2-\uDEAF]|\uD87A[\uDFE1-\uDFFF]|\uD87E[\uDE1E-\uDFFF]|\uD884[\uDF4B-\uDFFF]|\uDB40[\uDC00-\uDCFF\uDDF0-\uDFFF]/g;
+// node_modules/github-slugger/index.js
+const own$6 = Object.hasOwnProperty;
 /**
-* Kinds of item an operation applies to. Pages and chapters use the type
-* names of the BookStack API.
+* Slugger.
 */
-const KIND = Object.freeze({
-	target: "target",
-	chapter: "chapter",
-	page: "page",
-	image: "image"
-});
-/**
-* Kinds that the outputs and the summary table count. Uploads are logged but
-* not counted, because they belong to their page.
-*/
-const COUNTED_KINDS = Object.freeze([
-	KIND.target,
-	KIND.chapter,
-	KIND.page
-]);
-/**
-* Outcomes of an operation, in the order the report lists them.
-*/
-const STATUS = Object.freeze({
-	created: "created",
-	updated: "updated",
-	adopted: "adopted",
-	deleted: "deleted",
-	skipped: "skipped",
-	failed: "failed"
-});
-/**
-* API paths of the BookStack entities a sync writes.
-*/
-const ENDPOINTS = Object.freeze({
-	[KIND.chapter]: "/chapters",
-	[KIND.page]: "/pages",
-	[KIND.image]: "/image-gallery"
-});
-// src/sync/report.js
-const SUMMARY_TITLE = "BookStack Sync";
-const COLUMNS = Object.freeze([...Object.values(STATUS), "total"]);
-const HTML_ESCAPES = Object.freeze({
-	"&": "&amp;",
-	"<": "&lt;",
-	">": "&gt;",
-	"\"": "&quot;",
-	"'": "&#39;"
-});
-/**
-* Escapes text for the job summary, a Markdown file of HTML blocks. Line
-* breaks become `<br>`, because a blank line would end the HTML block and
-* let the rest of the text render as Markdown.
-* @param {unknown} value
-*/
-function escapeHtml(value) {
-	return String(value).replace(/[&<>"']/g, (match) => HTML_ESCAPES[match]).replace(/\r\n|\r|\n/g, "<br>");
-}
-function capitalize(text) {
-	return text.charAt(0).toUpperCase() + text.slice(1);
-}
-/**
-* Names a target with its destination, such as `docs (book 12)`.
-*/
-function targetLabel({ path, bookId, chapterId }) {
-	return `${path} (${chapterId === void 0 ? `book ${bookId}` : `chapter ${chapterId}`})`;
-}
-/**
-* Describes an operation in one line, such as `created page docs/guide.md`.
-*/
-function describe({ status, kind, source, upload }) {
-	return upload ? `${status} ${kind} ${upload} of ${source}` : `${status} ${kind} ${source}`;
-}
-/**
-* Keeps a log message on one line. The runner reads log lines that start with
-* `::` as workflow commands, so a file name with a line break could otherwise
-* issue one. `core.info` writes its message unchanged.
-* @param {string} text
-*/
-function singleLine(text) {
-	return text.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
-}
-function allOperations(targets) {
-	return targets.flatMap(({ operations }) => operations);
-}
-/**
-* Counts operations per status plus their total, for the outputs and the
-* summary table. Only the `COUNTED_KINDS` count.
-* @param {{status: string, kind: string}[]} operations
-* @returns {Record<string, number>}
-*/
-function countOperations(operations) {
-	const counts = Object.fromEntries(COLUMNS.map((column) => [column, 0]));
-	for (const { status, kind } of operations) {
-		if (!COUNTED_KINDS.includes(kind)) continue;
-		counts[status]++;
-		counts.total++;
-	}
-	return counts;
-}
-/**
-* Logs the warnings and operations of one target in a collapsible group.
-* Failures become errors annotated with the source file, and every other
-* operation is logged as info.
-*/
-async function logTarget(actions, target, dryRun) {
-	const prefix = dryRun ? "Dry run: " : "";
-	await actions.group(targetLabel(target), async () => {
-		for (const warning of target.warnings) actions.warning(warning, { file: target.path });
-		for (const operation of target.operations) if (operation.status === STATUS.failed) actions.error(operation.reason, { file: operation.source });
-		else actions.info(singleLine(`${prefix}${describe(operation)}`));
-	});
-}
-/**
-* Builds one table row with the escaped label and one count per column.
-*/
-function tableRow(label, counts) {
-	return [escapeHtml(label), ...COLUMNS.map((column) => String(counts[column]))];
-}
-/**
-* Builds the count table with a header, one row per target and a totals row.
-*/
-function countsTable(targets, totals) {
-	return [
-		["Target", ...COLUMNS].map((column) => ({
-			header: true,
-			data: capitalize(column)
-		})),
-		...targets.map((target) => tableRow(targetLabel(target), countOperations(target.operations))),
-		tableRow("Totals", totals)
-	];
-}
-/**
-* Lists every failure as escaped text, starting with an error that stopped
-* the whole sync.
-*/
-function failureItems({ targets, error }) {
-	const failures = allOperations(targets).filter(({ status }) => status === STATUS.failed).map(({ source, reason }) => `${source}: ${reason}`);
-	return (error ? [error.message, ...failures] : failures).map(escapeHtml);
-}
-/**
-* Builds the HTML list of changes a dry run would make.
-*/
-function plannedChanges(targets) {
-	const items = allOperations(targets).filter(({ status }) => status !== STATUS.failed && status !== STATUS.skipped).map((operation) => `<li>${escapeHtml(describe(operation))}</li>`);
-	return items.length ? `<ul>${items.join("")}</ul>` : "<p>No changes planned.</p>";
-}
-/**
-* Writes the job summary with a count table per target, the failures and,
-* for a dry run, the planned changes.
-*/
-async function writeSummary(summary, result, totals) {
-	summary.addHeading(SUMMARY_TITLE, 2);
-	if (result.dryRun) summary.addRaw("<p><strong>Dry run:</strong> no changes were written to BookStack.</p>", true);
-	summary.addTable(countsTable(result.targets, totals));
-	const failures = failureItems(result);
-	if (failures.length) summary.addHeading("Failures", 3).addList(failures);
-	if (result.dryRun) summary.addDetails("Planned changes", plannedChanges(result.targets));
-	await summary.write();
-}
-/**
-* Reports a sync run. It logs every target, sets one output per status and
-* the total, and writes the job summary when one is given. A summary that
-* cannot be written only causes a warning, because the sync itself is done.
-* @param {typeof import("@actions/core")} actions
-* @param {{targets: object[], dryRun?: boolean, error?: Error}} result
-* @param {typeof import("@actions/core").summary} [summary]
-*/
-async function reportRun(actions, result, summary) {
-	for (const target of result.targets) await logTarget(actions, target, result.dryRun);
-	const totals = countOperations(allOperations(result.targets));
-	for (const [status, count] of Object.entries(totals)) actions.setOutput(status, count);
-	if (!summary) return;
-	try {
-		await writeSummary(summary, result, totals);
-	} catch (error) {
-		actions.warning(`Could not write the BookStack job summary: ${error.message}`);
-	}
-}
-// node_modules/balanced-match/dist/esm/index.js
-const range = (a, b, str) => {
-	let begs, beg, left, right = void 0, result;
-	let ai = str.indexOf(a);
-	let bi = str.indexOf(b, ai + 1);
-	let i = ai;
-	if (ai >= 0 && bi > 0) {
-		if (a === b) return [ai, bi];
-		begs = [];
-		left = str.length;
-		while (i >= 0 && !result) {
-			if (i === ai) {
-				begs.push(i);
-				ai = str.indexOf(a, i + 1);
-			} else if (begs.length === 1) {
-				const r = begs.pop();
-				if (r !== void 0) result = [r, bi];
-			} else {
-				beg = begs.pop();
-				if (beg !== void 0 && beg < left) {
-					left = beg;
-					right = bi;
-				}
-				bi = str.indexOf(b, i + 1);
-			}
-			i = ai < bi && ai >= 0 ? ai : bi;
-		}
-		if (begs.length && right !== void 0) result = [left, right];
-	}
-	return result;
-};
-// node_modules/brace-expansion/dist/esm/index.js
-const escSlash = "\0SLASH" + Math.random().toFixed(16) + "\0";
-const escOpen = "\0OPEN" + Math.random().toFixed(16) + "\0";
-const escClose = "\0CLOSE" + Math.random().toFixed(16) + "\0";
-const escComma = "\0COMMA" + Math.random().toFixed(16) + "\0";
-const escPeriod = "\0PERIOD" + Math.random().toFixed(16) + "\0";
-const escSlashPattern = new RegExp(escSlash, "g");
-const escOpenPattern = new RegExp(escOpen, "g");
-const escClosePattern = new RegExp(escClose, "g");
-const escCommaPattern = new RegExp(escComma, "g");
-const escPeriodPattern = new RegExp(escPeriod, "g");
-const slashPattern = /\\\\/g;
-const openPattern = /\\{/g;
-const closePattern = /\\}/g;
-const commaPattern = /\\,/g;
-const periodPattern = /\\\./g;
-const EXPANSION_MAX = 1e5;
-const EXPANSION_MAX_LENGTH = 4e6;
-const EXPANSION_MAX_DEPTH = 1e3;
-const EXPANSION_MAX_REWRITES = 1e3;
-const EXPANSION_MAX_STEPS = 2e7;
-const CALL_STEPS = 16;
-function numeric(str) {
-	return !isNaN(str) ? parseInt(str, 10) : str.charCodeAt(0);
-}
-function escapeBraces(str) {
-	return str.replace(slashPattern, escSlash).replace(openPattern, escOpen).replace(closePattern, escClose).replace(commaPattern, escComma).replace(periodPattern, escPeriod);
-}
-function unescapeBraces(str) {
-	return str.replace(escSlashPattern, "\\").replace(escOpenPattern, "{").replace(escClosePattern, "}").replace(escCommaPattern, ",").replace(escPeriodPattern, ".");
-}
-function pushAll(target, items) {
-	for (let i = 0; i < items.length; i++) target.push(items[i]);
-}
-function balancedWithBudget(str, masked, budget) {
-	if (budget.remaining < 0) return;
-	const r = range("{", "}", masked);
-	const unmatched = r !== void 0 && masked.indexOf("{") < r[0];
-	budget.remaining -= r && !unmatched ? r[1] + 1 : str.length;
-	if (!r || budget.remaining < 0) return;
-	return {
-		end: r[1],
-		pre: str.slice(0, r[0]),
-		body: str.slice(r[0] + 1, r[1]),
-		post: str.slice(r[1] + 1),
-		unmatched
-	};
-}
-function maskUnmatchedOpens(masked, budget) {
-	budget.remaining -= masked.length;
-	const open = [];
-	for (let i = 0; i < masked.length; i++) {
-		const c = masked.charCodeAt(i);
-		if (c === 123) open.push(i);
-		else if (c === 125 && open.length) open.pop();
-	}
-	let out = "";
-	let last = 0;
-	for (let i = 0; i < open.length; i++) {
-		const at = open[i];
-		out += masked.slice(last, at) + "\0";
-		last = at + 1;
-	}
-	return out + masked.slice(last);
-}
-function commaSetFollows(str, budget) {
-	budget.remaining -= str.length;
-	if (budget.remaining < 0) return false;
-	let close = false;
-	for (let i = str.length - 1; i >= 0; i--) {
-		const c = str.charCodeAt(i);
-		if (c === 125) close = true;
-		else if (c === 10 || c === 13 || c === 8232 || c === 8233) close = false;
-		else if (c === 44 && close && str.charCodeAt(i + 1) !== 44) return true;
-	}
-	return false;
-}
-/**
-* Basically just str.split(","), but handling cases
-* where we have nested braced sections, which should be
-* treated as individual members, like {a,{b,c},d}
-*
-* Returns `undefined` if the step budget runs out before the whole set is
-* split, since splitting what is left on every comma would tear apart the
-* nested sets it still holds.
-*/
-function parseCommaParts(str, budget) {
-	const parts = [];
-	let carry = "";
-	for (;;) {
-		const m = balancedWithBudget(str, str, budget);
-		if (budget.remaining < 0) return;
-		if (!m) {
-			const tail = str.split(",");
-			tail[0] = carry + tail[0];
-			pushAll(parts, tail);
-			return parts;
-		}
-		const { pre, body, post } = m;
-		const p = pre.split(",");
-		p[0] = carry + p[0];
-		p[p.length - 1] += "{" + body + "}";
-		if (!post.length) {
-			pushAll(parts, p);
-			return parts;
-		}
-		carry = p.pop();
-		pushAll(parts, p);
-		str = post;
-	}
-}
-function bound(value, fallback) {
-	return value === void 0 || isNaN(value) ? fallback : value;
-}
-function expand(str, options = {}) {
-	if (!str) return [];
-	const max = bound(options.max, EXPANSION_MAX);
-	const maxLength = bound(options.maxLength, EXPANSION_MAX_LENGTH);
-	const maxDepth = bound(options.maxDepth, EXPANSION_MAX_DEPTH);
-	const maxRewrites = bound(options.maxRewrites, EXPANSION_MAX_REWRITES);
-	const maxSteps = bound(options.maxSteps, EXPANSION_MAX_STEPS);
-	if (str.slice(0, 2) === "{}") str = "\\{\\}" + str.slice(2);
-	return expand_(escapeBraces(str), max, maxLength, maxDepth, 0, maxRewrites, { remaining: maxSteps }, true).map(unescapeBraces);
-}
-function embrace(str) {
-	return "{" + str + "}";
-}
-function isPadded(el) {
-	return /^-?0\d/.test(el);
-}
-function lte(i, y) {
-	return i <= y;
-}
-function gte(i, y) {
-	return i >= y;
-}
-function combine(acc, pre, values, max, maxLength, dropEmpties, budget) {
-	const out = [];
-	let length = 0;
-	let nonEmpty;
-	outer: for (let a = 0; a < acc.length; a++) {
-		const prefix = acc[a] + pre;
-		let vs = values;
-		if (dropEmpties && !prefix) {
-			if (!nonEmpty) nonEmpty = values.filter((v) => v);
-			vs = nonEmpty;
-		}
-		for (let v = 0; v < vs.length; v++) {
-			if (out.length >= max) break outer;
-			const expansion = prefix + vs[v];
-			if (length + expansion.length > maxLength) break outer;
-			out.push(expansion);
-			length += expansion.length;
-		}
-	}
-	budget.remaining -= out.length;
-	return out;
-}
-function expandSequence(body, isAlphaSequence, max, maxLength, budget) {
-	const n = body.split(/\.\./);
-	const N = [];
-	/* c8 ignore start */
-	if (n[0] === void 0 || n[1] === void 0) return N;
-	/* c8 ignore stop */
-	const x = numeric(n[0]);
-	const y = numeric(n[1]);
-	const width = Math.max(n[0].length, n[1].length);
-	let incr = n.length === 3 && n[2] !== void 0 ? Math.max(Math.abs(numeric(n[2])), 1) : 1;
-	let test = lte;
-	if (y < x) {
-		incr *= -1;
-		test = gte;
-	}
-	const pad = n.some(isPadded);
-	const cost = pad ? width : 1;
-	let length = 0;
-	for (let i = x; test(i, y) && N.length < max; i += incr) {
-		budget.remaining -= cost;
-		if (budget.remaining < 0) return;
-		let c;
-		if (isAlphaSequence) {
-			c = String.fromCharCode(i);
-			if (c === "\\") c = "";
-		} else {
-			c = String(i);
-			if (pad) {
-				const need = width - c.length;
-				if (need > 0) {
-					const z = new Array(need + 1).join("0");
-					if (i < 0) c = "-" + z + c.slice(1);
-					else c = z + c;
-				}
-			}
-		}
-		if (length + c.length > maxLength) break;
-		N.push(c);
-		length += c.length;
-	}
-	return N;
-}
-function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTop) {
-	budget.remaining -= CALL_STEPS;
-	if (depth > maxDepth) return [str];
-	let acc = [""];
-	let rewrites = 0;
-	let dropEmpties = false;
-	let firstGroup = true;
-	let masked = str;
-	for (;;) {
-		const m = balancedWithBudget(str, masked, budget);
-		if (!m) return combine(acc, str, [""], max, maxLength, dropEmpties, budget);
-		if (m.unmatched) masked = maskUnmatchedOpens(masked, budget);
-		const pre = m.pre;
-		const literal = () => combine(acc, pre + "{" + m.body + "}" + m.post, [""], max, maxLength, dropEmpties, budget);
-		if (/\$$/.test(pre)) {
-			acc = combine(acc, pre + "{" + m.body + "}", [""], max, maxLength, dropEmpties && !m.post.length, budget);
-			firstGroup = false;
-			if (!m.post.length) break;
-			str = m.post;
-			masked = masked.slice(m.end + 1);
-			continue;
-		}
-		const isNumericSequence = /^-?\d+\.\.-?\d+(?:\.\.-?\d+)?$/.test(m.body);
-		const isAlphaSequence = /^[a-zA-Z]\.\.[a-zA-Z](?:\.\.-?\d+)?$/.test(m.body);
-		const isSequence = isNumericSequence || isAlphaSequence;
-		const isOptions = m.body.indexOf(",") >= 0;
-		if (!isSequence && !isOptions) {
-			if (rewrites < maxRewrites && commaSetFollows(m.post, budget)) {
-				rewrites++;
-				str = m.pre + "{" + m.body + escClose + m.post;
-				masked = masked.slice(0, m.end) + escClose + masked.slice(m.end + 1);
-				isTop = true;
-				continue;
-			}
-			return literal();
-		}
-		if (firstGroup) {
-			dropEmpties = isTop && !isSequence;
-			firstGroup = false;
-		}
-		let values;
-		if (isSequence) {
-			values = expandSequence(m.body, isAlphaSequence, max, maxLength, budget);
-			if (!values) return literal();
-		} else {
-			let n = parseCommaParts(m.body, budget);
-			if (!n) return literal();
-			if (n.length === 1 && n[0] !== void 0) {
-				n = expand_(n[0], max, maxLength, maxDepth, depth + 1, maxRewrites, budget, false).map(embrace);
-				if (budget.remaining < 0) return literal();
-				/* c8 ignore start */
-				if (n.length === 1) {
-					const next = combine(acc, pre + n[0], [""], max, maxLength, dropEmpties && !m.post.length, budget);
-					if (budget.remaining < 0) return literal();
-					acc = next;
-					if (!m.post.length) break;
-					str = m.post;
-					masked = masked.slice(m.end + 1);
-					continue;
-				}
-			}
-			let dropsEmpties = dropEmpties && !m.post.length && !pre;
-			for (let d = 0; dropsEmpties && d < acc.length; d++) if (acc[d]) dropsEmpties = false;
-			values = [];
-			let valuesLength = 0;
-			outer: for (let j = 0; j < n.length; j++) {
-				const expanded = expand_(n[j], max, maxLength, maxDepth, depth + 1, maxRewrites, budget, false);
-				if (budget.remaining < 0) return literal();
-				for (let k = 0; k < expanded.length; k++) {
-					const v = expanded[k];
-					if (dropsEmpties && !v) continue;
-					if (values.length >= max || valuesLength + v.length > maxLength) break outer;
-					values.push(v);
-					valuesLength += v.length;
-				}
-			}
-		}
-		const next = combine(acc, pre, values, max, maxLength, dropEmpties && !m.post.length, budget);
-		if (budget.remaining < 0) return literal();
-		acc = next;
-		if (!m.post.length) break;
-		str = m.post;
-		masked = masked.slice(m.end + 1);
-	}
-	return acc;
-}
-// node_modules/@isaacs/nonrecursive-glob-match/dist/esm/numeric-range.js
-const digit = (a, b) => a === b ? {
-	t: "lit",
-	ch: String(a)
-} : {
-	t: "class",
-	re: new RegExp(`^[${a}-${b}]$`)
-};
-const prefix = (d, alts) => alts.map((s) => [digit(d, d), ...s]);
-const fixed = (a, b) => {
-	if (!a) return [[]];
-	let lo = +a[0];
-	let hi = +b[0];
-	const ra = a.slice(1);
-	const rb = b.slice(1);
-	if (lo === hi) return prefix(lo, fixed(ra, rb));
-	const zeros = "0".repeat(ra.length);
-	const nines = "9".repeat(ra.length);
-	const out = [];
-	if (ra !== zeros) out.push(...prefix(lo++, fixed(ra, nines)));
-	const last = rb === nines ? [] : prefix(hi--, fixed(zeros, rb));
-	if (lo <= hi) out.push([digit(lo, hi), ...Array.from(ra, () => digit(0, 9))]);
-	out.push(...last);
-	return out;
-};
-const nonneg = (a, b, width) => {
-	if (width) return fixed(String(a).padStart(width, "0"), String(b).padStart(width, "0"));
-	const out = [];
-	for (let len = String(a).length; len <= String(b).length; len++) {
-		const lo = Math.max(a, len === 1 ? 0 : 10 ** (len - 1));
-		const hi = Math.min(b, 10 ** len - 1);
-		out.push(...fixed(String(lo), String(hi)));
-	}
-	return out;
-};
-/**
-* The strings that the bash brace expansion `{lo..hi}` makes, as
-* the alternatives of an `@(...)` extglob. Each one is a sequence of
-* digits and digit classes, so there are only a few of them, even for
-* a large range.
-*
-* If either end has a leading zero, such as `{01..10}`, each number
-* has leading zeros to make it as long as the longer end, counting a
-* `-` sign. So `{-05..3}` makes `-05` to `-01`, then `000` to `003`.
-*
-* Returns undefined if either end is not a safe integer.
-*/
-const numericRange = (loStr, hiStr) => {
-	let lo = Number(loStr);
-	let hi = Number(hiStr);
-	if (!Number.isSafeInteger(lo) || !Number.isSafeInteger(hi)) return;
-	if (lo > hi) [lo, hi] = [hi, lo];
-	const width = /^-?0\d/.test(loStr) || /^-?0\d/.test(hiStr) ? Math.max(loStr.length, hiStr.length) : 0;
-	const out = [];
-	if (lo < 0) {
-		const neg = nonneg(Math.max(-hi, 1), -lo, width && width - 1);
-		out.push(...neg.map((s) => [{
-			t: "lit",
-			ch: "-"
-		}, ...s]));
-	}
-	if (hi >= 0) out.push(...nonneg(Math.max(lo, 0), hi, width));
-	return out;
-};
-// node_modules/@isaacs/nonrecursive-glob-match/dist/esm/parse-class.js
-const posixClasses = {
-	"[:alnum:]": ["\\p{L}\\p{Nl}\\p{Nd}"],
-	"[:alpha:]": ["\\p{L}\\p{Nl}"],
-	"[:ascii:]": ["\\x00-\\x7f"],
-	"[:blank:]": ["\\p{Zs}\\t"],
-	"[:cntrl:]": ["\\p{Cc}"],
-	"[:digit:]": ["\\p{Nd}"],
-	"[:graph:]": ["\\p{Z}\\p{C}", true],
-	"[:lower:]": ["\\p{Ll}"],
-	"[:print:]": ["\\p{C}", true],
-	"[:punct:]": ["\\p{P}\\p{S}"],
-	"[:space:]": ["\\p{Z}\\t\\r\\n\\v\\f"],
-	"[:upper:]": ["\\p{Lu}"],
-	"[:word:]": ["\\p{L}\\p{Nl}\\p{Nd}\\p{Pc}"],
-	"[:xdigit:]": ["A-Fa-f0-9"]
-};
-const braceEscape = (s) => s.replace(/[[\]\\-]/g, "\\$&");
-const noMatch = /$./;
-const parseClass = (glob, position, nocase = false, form) => {
-	const norm = (c) => {
-		const n = form ? c.normalize(form) : c;
-		return [...n].length === 1 ? n : c;
-	};
-	const pos = position;
-	/* c8 ignore start */
-	if (glob.charAt(pos) !== "[") throw new Error("not in a brace expression");
-	/* c8 ignore stop */
-	const ranges = [];
-	const negs = [];
-	let i = pos + 1;
-	let sawStart = false;
-	let escaping = false;
-	let negate = false;
-	let endPos = pos;
-	let rangeStart = "";
-	WHILE: while (i < glob.length) {
-		const c = String.fromCodePoint(glob.codePointAt(i));
-		if ((c === "!" || c === "^") && i === pos + 1) {
-			negate = true;
-			i++;
-			continue;
-		}
-		if (c === "]" && sawStart && !escaping) {
-			endPos = i + 1;
-			break;
-		}
-		sawStart = true;
-		if (c === "\\") {
-			if (!escaping) {
-				escaping = true;
-				i++;
-				continue;
-			}
-		}
-		if (c === "[" && !escaping) {
-			for (const [cls, [unip, neg]] of Object.entries(posixClasses)) if (glob.startsWith(cls, i)) {
-				if (rangeStart) return [noMatch, glob.length - pos];
-				i += cls.length;
-				if (neg) negs.push(unip);
-				else ranges.push(unip);
-				continue WHILE;
-			}
-		}
-		escaping = false;
-		const n = norm(c);
-		if (rangeStart) {
-			if (n.codePointAt(0) > rangeStart.codePointAt(0)) ranges.push(braceEscape(rangeStart) + "-" + braceEscape(n));
-			else if (n === rangeStart) ranges.push(braceEscape(n));
-			rangeStart = "";
-			i += c.length;
-			continue;
-		}
-		if (glob.startsWith("-]", i + c.length)) {
-			ranges.push(braceEscape(n + "-"));
-			i += c.length + 1;
-			continue;
-		}
-		if (glob.startsWith("-", i + c.length)) {
-			rangeStart = n;
-			i += c.length + 1;
-			continue;
-		}
-		ranges.push(braceEscape(n));
-		i += c.length;
-	}
-	if (endPos < i) return [noMatch, 0];
-	if (!ranges.length && !negs.length) return [noMatch, glob.length - pos];
-	const sranges = "[" + (negate ? "^" : "") + ranges.join("") + "]";
-	const snegs = "[" + (negate ? "" : "^") + negs.join("") + "]";
-	const comb = "^" + (ranges.length && negs.length ? "(" + sranges + "|" + snegs + ")" : ranges.length ? sranges : snegs);
-	return [new RegExp(comb, nocase ? "iu" : "u"), endPos - pos];
-};
-// node_modules/@isaacs/nonrecursive-glob-match/dist/esm/index.js
-const MATCH = {
-	t: "match",
-	id: 0
-};
-const extTypes = "!?+*@";
-const lit = (ch) => ({
-	t: "lit",
-	ch
-});
-const reEscape = (s) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
-const newFoldRe = (s) => new RegExp(`^${reEscape(s)}$`, "iu");
-const foldCache = /* @__PURE__ */ new Map();
-const foldRe = (ch) => {
-	let re = foldCache.get(ch);
-	if (!re) {
-		re = newFoldRe(ch);
-		if (foldCache.size >= 1e3) foldCache.clear();
-		foldCache.set(ch, re);
-	}
-	return re;
-};
-const litMatch = (l, c) => {
-	if (c === l.ch) return true;
-	if (!l.re) return false;
-	const code = c.charCodeAt(0);
-	if (code >= 128) return l.re.test(c);
-	const ascii = l.ascii ??= /* @__PURE__ */ new Uint8Array(128);
-	ascii[code] ||= l.re.test(c) ? 1 : 2;
-	return ascii[code] === 1;
-};
-const tokenize = (p, nocase, noext, form, mark) => {
-	const toks = [];
-	for (let i = 0; i < p.length;) {
-		const c = String.fromCodePoint(p.codePointAt(i));
-		if (mark) {
-			const m = c === "\\" && p.startsWith(mark, i + 1) ? 1 : 0;
-			if (m || c === mark) {
-				const start = i + m + mark.length;
-				const end = p.indexOf(mark, start);
-				const r = /^(-?\d+)\.\.(-?\d+)$/.exec(p.slice(start, end));
-				const alts = end !== -1 && r && numericRange(r[1], r[2]);
-				if (alts) {
-					toks.push({
-						t: "ext",
-						type: "@",
-						alts
-					});
-					i = end + mark.length;
-					continue;
-				}
-			}
-		}
-		if (c === "\\") {
-			const e = p.codePointAt(i + 1);
-			const ch = e === void 0 ? c : String.fromCodePoint(e);
-			toks.push(lit(ch));
-			i += 1 + ch.length;
-			continue;
-		}
-		if (c === "[") {
-			const [re, consumed] = parseClass(p, i, nocase, form);
-			if (consumed) {
-				toks.push({
-					t: "class",
-					re
-				});
-				i += consumed;
-				continue;
-			}
-		}
-		if (!noext && extTypes.includes(c) && p[i + 1] === "(") {
-			toks.push({
-				t: "open",
-				type: c
-			});
-			i += 2;
-			continue;
-		}
-		toks.push(!noext && c === "|" ? { t: "bar" } : !noext && c === ")" ? { t: "close" } : c === "*" ? { t: "star" } : c === "?" ? { t: "any" } : lit(c));
-		i += c.length;
-	}
-	return toks;
-};
-const pair$1 = (toks) => {
-	const pairs = /* @__PURE__ */ new Map();
-	const stack = [];
-	toks.forEach((tok, i) => {
-		if (tok.t === "open") stack.push(i);
-		else if (tok.t === "close" && stack.length) pairs.set(stack.pop(), i);
-	});
-	return pairs;
-};
-const build = (toks, pairs, start, end, top) => {
-	let seq = [];
-	const alts = [seq];
-	for (let i = start; i < end; i++) {
-		const tok = toks[i];
-		const close = pairs.get(i);
-		if (tok.t === "open" && close !== void 0) {
-			const sub = build(toks, pairs, i + 1, close, false);
-			seq.push({
-				t: "ext",
-				type: tok.type,
-				alts: sub
-			});
-			i = close;
-		} else if (tok.t === "bar" && !top) alts.push(seq = []);
-		else if (tok.t === "open") seq.push(lit(tok.type), lit("("));
-		else if (tok.t === "bar") seq.push(lit("|"));
-		else if (tok.t === "close") seq.push(lit(")"));
-		else seq.push(tok);
-	}
-	return alts;
-};
-const normalize$1 = (items, form) => {
-	const out = [];
-	let run = "";
-	const flush = () => {
-		for (const ch of run.normalize(form)) out.push(lit(ch));
-		run = "";
-	};
-	for (const it of items) {
-		if (it.t === "lit") {
-			run += it.ch;
-			continue;
-		}
-		flush();
-		out.push(it.t === "ext" ? {
-			...it,
-			alts: it.alts.map((a) => normalize$1(a, form))
-		} : it);
-	}
-	flush();
-	return out;
-};
-const compile = (items, nocase) => {
-	let id = 1;
-	const split = (out) => ({
-		t: "split",
-		id: id++,
-		out
-	});
-	const seq = (items, next) => items.reduceRight((next, it) => item(it, next), next);
-	const item = (it, next) => {
-		switch (it.t) {
-			case "lit":
-				const re = nocase ? foldRe(it.ch) : void 0;
-				return {
-					t: "lit",
-					id: id++,
-					ch: it.ch,
-					re,
-					next
-				};
-			case "any":
-			case "star": return {
-				t: it.t,
-				id: id++,
-				next
-			};
-			case "class": return {
-				t: "class",
-				id: id++,
-				re: it.re,
-				next
-			};
-		}
-		const alts = (next) => it.alts.map((a) => seq(a, next));
-		switch (it.type) {
-			case "@": return split(alts(next));
-			case "?": return split([next, ...alts(next)]);
-			case "!": return {
-				t: "neg",
-				id: id++,
-				sub: split(alts(MATCH)),
-				next
-			};
-		}
-		const after = split([]);
-		const entry = split(alts(after));
-		after.out.push(next, entry);
-		return it.type === "*" ? after : entry;
-	};
-	return [seq(items, MATCH), id];
-};
-const show = (start) => {
-	const lines = [];
-	const seen = /* @__PURE__ */ new Set();
-	const ref = (n) => n.t === "match" ? "match" : String(n.id);
-	const walk = (n, indent) => {
-		if (n.t === "match" || seen.has(n)) return;
-		seen.add(n);
-		const line = (desc) => lines.push(`${indent}${n.id}: ${desc}`);
-		switch (n.t) {
-			case "split":
-				line(`split -> ${n.out.map(ref).join(", ")}`);
-				for (const o of n.out) walk(o, indent);
-				return;
-			case "neg":
-				line(`!(${ref(n.sub)}) -> ${ref(n.next)}`);
-				walk(n.sub, indent + "  ");
-				return walk(n.next, indent);
-			case "lit":
-				line(`${JSON.stringify(n.ch)} -> ${ref(n.next)}`);
-				break;
-			case "class":
-				line(`${n.re} -> ${ref(n.next)}`);
-				break;
-			default: line(`${n.t === "any" ? "?" : "*"} -> ${ref(n.next)}`);
-		}
-		walk(n.next, indent);
-	};
-	walk(start, "");
-	return [`start -> ${ref(start)}`, ...lines].join("\n");
-};
-var State = class {
-	gen;
-	threads = [];
-	match = false;
-	runs = [];
-	ids = [];
-	constructor(gen) {
-		this.gen = gen;
-	}
-	get dead() {
-		return !this.threads.length && !this.match && !this.runs.length;
-	}
-};
-const sameState = (a, b) => {
-	if (a.ids.length !== b.ids.length) return false;
-	if (a.runs.length !== b.runs.length) return false;
-	if (a.ids.some((id, i) => id !== b.ids[i])) return false;
-	return a.runs.every((r) => b.runs.some((o) => o.neg === r.neg && sameState(o.state, r.state)));
-};
-const marks = (size) => ({
-	has: new Float64Array(size),
-	seen: new Float64Array(size),
-	gen: 0
-});
-var Sim = class {
-	dots;
-	dotStart;
-	#marks;
-	constructor(dots, dotStart, marks) {
-		this.dots = dots;
-		this.dotStart = dotStart;
-		this.#marks = marks;
-	}
-	state() {
-		return new State(++this.#marks.gen);
-	}
-	done(state) {
-		state.ids = state.threads.map((n) => n.id).sort((a, b) => a - b);
-		if (state.match) state.ids.unshift(MATCH.id);
-		return state;
-	}
-	#visit(state, node) {
-		const { seen } = this.#marks;
-		if (seen[node.id] === state.gen) return false;
-		seen[node.id] = state.gen;
-		return true;
-	}
-	#addThread(state, node) {
-		const { has } = this.#marks;
-		if (has[node.id] === state.gen) return false;
-		has[node.id] = state.gen;
-		state.threads.push(node);
-		return true;
-	}
-	restricted(i, top) {
-		return top && (this.dots || this.dotStart && i === 0);
-	}
-	add(state, node, i, top) {
-		switch (node.t) {
-			case "split":
-				if (!this.#visit(state, node)) return;
-				for (const o of node.out) this.add(state, o, i, top);
-				return;
-			case "neg":
-				if (!this.#visit(state, node)) return;
-				const sub = this.state();
-				this.add(sub, node.sub, i, false);
-				this.done(sub);
-				return this.addRun(state, {
-					t: "run",
-					neg: node,
-					state: sub
-				}, i, top);
-			case "star":
-				if (this.restricted(i, top)) return;
-				if (this.#addThread(state, node)) this.add(state, node.next, i, top);
-				return;
-			case "match":
-				state.match = true;
-				return;
-			default: this.#addThread(state, node);
-		}
-	}
-	addRun(state, run, i, top) {
-		for (const r of state.runs) if (r.neg === run.neg && sameState(r.state, run.state)) return;
-		state.runs.push(run);
-		if (!run.state.match) this.add(state, run.neg.next, i, top);
-	}
-	step(state, c, i, top) {
-		const next = this.state();
-		for (const th of state.threads) switch (th.t) {
-			case "lit":
-				if (litMatch(th, c)) this.add(next, th.next, i + 1, top);
-				break;
-			case "any":
-				if (!this.restricted(i, top)) this.add(next, th.next, i + 1, top);
-				break;
-			case "class":
-				if (!this.restricted(i, top) && th.re.test(c)) this.add(next, th.next, i + 1, top);
-				break;
-			case "star": if (!this.restricted(i, top)) this.add(next, th, i + 1, top);
-		}
-		if (!this.restricted(i, top)) for (const run of state.runs) {
-			if (run.state.dead) {
-				this.addRun(next, run, i + 1, top);
-				continue;
-			}
-			const sub = this.step(run.state, c, i, false);
-			this.addRun(next, {
-				t: "run",
-				neg: run.neg,
-				state: sub
-			}, i + 1, top);
-		}
-		return this.done(next);
-	}
-};
-const stateKey = (state) => {
-	const ids = state.ids.join();
-	if (!state.runs.length) return ids;
-	return `${ids}|${state.runs.map((r) => `${r.neg.id}(${stateKey(r.state)})`).sort().join("|")}`;
-};
-const DFA_BUDGET = 1 << 18;
-var Dfa = class {
-	#start;
-	#states = /* @__PURE__ */ new Map();
-	#size = 0;
-	#plain;
-	#dotStart;
-	#sim;
-	#dotSim;
-	constructor(start, marks) {
-		this.#start = start;
-		this.#sim = new Sim(false, false, marks);
-		this.#dotSim = new Sim(false, true, marks);
-	}
-	#make(state) {
-		return {
-			state,
-			match: state.match,
-			dead: state.dead,
-			next: /* @__PURE__ */ new Map()
-		};
-	}
-	#intern(state) {
-		const key = stateKey(state);
-		const found = this.#states.get(key);
-		if (found) return found;
-		if (this.#size > DFA_BUDGET) this.#clear();
-		const d = this.#make(state);
-		this.#states.set(key, d);
-		this.#size += key.length + 1;
-		return d;
-	}
-	#clear() {
-		this.#states.clear();
-		this.#size = 0;
-		this.#plain = void 0;
-		this.#dotStart = void 0;
-	}
-	start(dotStart) {
-		if (dotStart) {
-			if (this.#dotStart) return this.#dotStart;
-			const state = this.#dotSim.state();
-			this.#dotSim.add(state, this.#start, 0, true);
-			return this.#dotStart = this.#make(this.#dotSim.done(state));
-		}
-		if (this.#plain) return this.#plain;
-		const state = this.#sim.state();
-		this.#sim.add(state, this.#start, 0, true);
-		return this.#plain = this.#intern(this.#sim.done(state));
-	}
-	next(d, c) {
-		const code = c.charCodeAt(0);
-		const found = code < 128 ? void 0 : d.next.get(c);
-		if (found) return found;
-		const n = d === this.#dotStart ? this.#intern(this.#dotSim.step(d.state, c, 0, true)) : this.#intern(this.#sim.step(d.state, c, 1, true));
-		if (code < 128) {
-			if (!d.ascii) {
-				d.ascii = new Array(128);
-				this.#size += 128;
-			}
-			d.ascii[code] = n;
-		} else d.next.set(c, n);
-		this.#size++;
-		return n;
-	}
-};
-const linear = (start) => {
-	const nodes = [];
-	for (let n = start; n.t !== "match"; n = n.next) {
-		if (n.t === "split" || n.t === "neg") return void 0;
-		nodes.push(n);
-	}
-	return nodes;
-};
-const testLinear = (nodes, chars, start, end) => {
-	let ni = 0;
-	let ci = start;
-	let starNi = -1;
-	let starCi = 0;
-	while (ci < end) {
-		const n = nodes[ni];
-		if (n?.t === "star") {
-			starNi = ni++;
-			starCi = ci;
-			continue;
-		}
-		const c = chars[ci];
-		if (n && (n.t === "any" || n.t === "lit" && litMatch(n, c) || n.t === "class" && n.re.test(c))) {
-			ni++;
-			ci++;
-			continue;
-		}
-		if (starNi === -1) return false;
-		ni = starNi + 1;
-		ci = ++starCi;
-	}
-	while (nodes[ni]?.t === "star") ni++;
-	return ni === nodes.length;
-};
-const lengths = (items) => {
-	let min = 0;
-	let max = 0;
-	for (const it of items) {
-		const [lo, hi] = itemLengths(it);
-		min += lo;
-		max += hi;
-	}
-	return [min, max];
-};
-const itemLengths = (it) => {
-	if (it.t === "star") return [0, 1e400];
-	if (it.t !== "ext") return [1, 1];
-	if (it.type === "!") return [0, 1e400];
-	const alts = it.alts.map(lengths);
-	const min = Math.min(...alts.map((a) => a[0]));
-	const max = Math.max(...alts.map((a) => a[1]));
-	const loop = max === 0 ? 0 : 1e400;
-	return it.type === "@" ? [min, max] : it.type === "?" ? [0, max] : it.type === "*" ? [0, loop] : [min, loop];
-};
-const hasAffix = (lits, chars, start) => {
-	for (let j = 0; j < lits.length; j++) if (!litMatch(lits[j], chars[start + j])) return false;
-	return true;
-};
-const slashOrSurrogate = /[/\ud800-\udfff]/;
-const surrogate = /[\ud800-\udfff]/;
-const codePoints = (s) => surrogate.test(s) ? [...s] : s;
-const noSlash = (s) => {
-	if (s.includes("/")) throw new Error("can only match a single path portion, got: " + s);
-};
-var Matcher = class {
-	pattern;
-	options;
-	#start;
-	#size;
-	#marks;
-	#dotsSim;
-	#literal;
-	#literalFold = false;
-	#literalRe;
-	#linear;
-	#wild = false;
-	#min = 0;
-	#max = 1e400;
-	#prefix = [];
-	#suffix = [];
-	#prefixStr;
-	#suffixStr;
-	#affix = false;
-	#dfa;
-	#form;
-	constructor(pattern, options = {}) {
-		if (pattern.includes("/")) throw new Error("can only match a single path portion, got pattern: " + pattern);
-		this.pattern = pattern;
-		this.options = options;
-		const { nocase = false, noext = false, normalize: n } = options;
-		this.#form = n === true ? "NFC" : n || void 0;
-		const literal = /^[?*+@]\(\)$/.test(pattern);
-		const toks = tokenize(pattern, nocase, noext || literal, this.#form, options.rangeMark);
-		let [items] = build(toks, pair$1(toks), 0, toks.length, true);
-		if (this.#form) items = normalize$1(items, this.#form);
-		const [start, size] = compile(items, nocase);
-		this.#start = start;
-		this.#size = size;
-		if (items.every((it) => it.t === "lit")) {
-			this.#literal = items.map((it) => it.ch).join("");
-			this.#literalFold = nocase;
-		} else {
-			const lit = (it) => it.t !== "lit" ? void 0 : nocase ? {
-				ch: it.ch,
-				re: foldRe(it.ch)
-			} : { ch: it.ch };
-			for (const it of items) {
-				const l = lit(it);
-				if (!l) break;
-				this.#prefix.push(l);
-			}
-			for (let j = items.length - 1; j >= 0; j--) {
-				const l = lit(items[j]);
-				if (!l) break;
-				this.#suffix.unshift(l);
-			}
-			this.#affix = !!(this.#prefix.length || this.#suffix.length);
-			if (!nocase) {
-				this.#prefixStr = this.#prefix.map((l) => l.ch).join("");
-				this.#suffixStr = this.#suffix.map((l) => l.ch).join("");
-			}
-			this.#linear = linear(this.#start)?.slice(this.#prefix.length, -this.#suffix.length || void 0);
-			this.#wild = !!this.#linear?.every((n) => n.t === "star" || n.t === "any");
-			const [min, max] = lengths(items);
-			this.#min = min;
-			this.#max = max;
-		}
-	}
-	test(s) {
-		if (this.#form) {
-			noSlash(s);
-			return this.#test(s.normalize(this.#form));
-		}
-		if (slashOrSurrogate.test(s)) {
-			noSlash(s);
-			return this.#test(s, [...s]);
-		}
-		return this.#test(s, s);
-	}
+var BananaSlug = class {
 	/**
-	* The same as {@link Matcher#test}, but the string is not checked
-	* for `/` chars, so the result for a string that has one is not
-	* defined. Only use it for a string that is known to be one path
-	* portion, such as a part of a path that was split on `/`. It can
-	* be faster, because some patterns do not need to look at each char
-	* of the string.
+	* Create a new slug class.
 	*/
-	testUnchecked(s) {
-		return this.#test(this.#form ? s.normalize(this.#form) : s);
-	}
-	#test(s, chars) {
-		if (this.#literal !== void 0) return this.#literalFold ? (this.#literalRe ??= newFoldRe(this.#literal)).test(s) : s === this.#literal;
-		const min = this.#min;
-		const max = this.#max;
-		if (chars === void 0) {
-			const most = s.length;
-			const least = most + 1 >> 1;
-			if (most < min || least > max) return false;
-			if (least < min || most > max) chars = codePoints(s);
-		}
-		if (chars !== void 0 && (chars.length < min || chars.length > max)) return false;
-		const prefix = this.#prefix.length;
-		if (this.#affix) {
-			if (this.#prefixStr !== void 0 && this.#suffixStr !== void 0) {
-				if (!s.startsWith(this.#prefixStr) || !s.endsWith(this.#suffixStr)) return false;
-			} else {
-				chars ??= codePoints(s);
-				const end = chars.length - this.#suffix.length;
-				if (!hasAffix(this.#prefix, chars, 0) || !hasAffix(this.#suffix, chars, end)) return false;
-			}
-		}
-		const dotStart = !this.options.dot && s.startsWith(".");
-		if (this.#linear) {
-			if (s === "." || s === "..") return false;
-			if (dotStart && !prefix) return false;
-			if (this.#wild) return true;
-			chars ??= codePoints(s);
-			const end = chars.length - this.#suffix.length;
-			return testLinear(this.#linear, chars, prefix, end);
-		}
-		chars ??= codePoints(s);
-		if (s === "." || s === "..") {
-			this.#marks ??= marks(this.#size);
-			const sim = this.#dotsSim ??= new Sim(true, false, this.#marks);
-			const start = sim.state();
-			sim.add(start, this.#start, 0, true);
-			let state = sim.done(start);
-			for (let i = 0; i < chars.length; i++) state = sim.step(state, chars[i], i, true);
-			return state.match;
-		}
-		this.#marks ??= marks(this.#size);
-		const dfa = this.#dfa ??= new Dfa(this.#start, this.#marks);
-		let d = dfa.start(dotStart);
-		const str = chars === s;
-		for (let i = 0; i < chars.length; i++) {
-			if (d.dead) return false;
-			const code = str ? s.charCodeAt(i) : chars[i].charCodeAt(0);
-			d = d.ascii?.[code] ?? dfa.next(d, chars[i]);
-		}
-		return d.match;
-	}
-	/** a readable listing of the state machine */
-	toString() {
-		return show(this.#start);
-	}
-};
-// node_modules/minimatch/dist/esm/assert-valid-pattern.js
-const MAX_PATTERN_LENGTH = 65536;
-const assertValidPattern = (pattern) => {
-	if (typeof pattern !== "string") throw new TypeError("invalid pattern");
-	if (pattern.length > MAX_PATTERN_LENGTH) throw new TypeError("pattern is too long");
-};
-// node_modules/minimatch/dist/esm/escape.js
-/**
-* Escape all magic characters in a glob pattern.
-*
-* If the {@link MinimatchOptions.windowsPathsNoEscape}
-* option is used, then characters are escaped by wrapping in `[]`, because
-* a magic character wrapped in a character class can only be satisfied by
-* that exact character.  In this mode, `\` is _not_ escaped, because it is
-* not interpreted as a magic character, but instead as a path separator.
-*
-* If the {@link MinimatchOptions.magicalBraces} option is used,
-* then braces (`{` and `}`) will be escaped.
-*
-* A leading `#` or `!` is escaped as well, so that the result is never a
-* comment or a negated pattern. In `windowsPathsNoEscape` mode, a leading
-* `!` is written as `@(!)`, because `[!` starts a negated class.
-*/
-const escape = (s, { windowsPathsNoEscape = false, magicalBraces = false } = {}) => {
-	const e = magicalBraces ? windowsPathsNoEscape ? s.replace(/[?*()[\]{}]/g, "[$&]") : s.replace(/[?*()[\]\\{}]/g, "\\$&") : windowsPathsNoEscape ? s.replace(/[?*()[\]]/g, "[$&]") : s.replace(/[?*()[\]\\]/g, "\\$&");
-	const c = e.charAt(0);
-	if (c === "#") return (windowsPathsNoEscape ? "[#]" : "\\#") + e.slice(1);
-	if (c === "!") return (windowsPathsNoEscape ? "@(!)" : "\\!") + e.slice(1);
-	return e;
-};
-// node_modules/minimatch/dist/esm/unescape.js
-/**
-* Un-escape a string that has been escaped with {@link escape}.
-*
-* If the {@link MinimatchOptions.windowsPathsNoEscape} option is used, then
-* square-bracket escapes are removed, but not backslash escapes.
-*
-* For example, it will turn the string `'[*]'` into `*`, but it will not
-* turn `'\\*'` into `'*'`, because `\` is a path separator in
-* `windowsPathsNoEscape` mode.
-*
-* When `windowsPathsNoEscape` is not set, then both square-bracket escapes and
-* backslash escapes are removed.
-*
-* Slashes (and backslashes in `windowsPathsNoEscape` mode) cannot be escaped
-* or unescaped.
-*
-* When `magicalBraces` is not set, escapes of braces (`{` and `}`) will not be
-* unescaped.
-*/
-const unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true } = {}) => {
-	if (windowsPathsNoEscape && s.startsWith("@(!)")) return "!" + unescape(s.slice(4), {
-		windowsPathsNoEscape,
-		magicalBraces
-	});
-	if (magicalBraces) return windowsPathsNoEscape ? s.replace(/\[([^/\\])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^/\\])\]/g, "$1$2").replace(/\\([^/])/g, "$1");
-	return windowsPathsNoEscape ? s.replace(/\[([^/\\{}])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^/\\{}])\]/g, "$1$2").replace(/\\([^/{}])/g, "$1");
-};
-// node_modules/minimatch/dist/esm/index.js
-const DEFAULT_BRACE_EXPAND_MAX = 1e5;
-const DEFAULT_GLOB_STAR_RECURSION_MAX = 200;
-const AWE_KEY = "allowWindowsEscape";
-const minimatch = (p, pattern, options) => {
-	assertValidPattern(pattern);
-	if (!options?.nocomment && pattern.charAt(0) === "#") return false;
-	return cachedMinimatch(pattern, options).match(p);
-};
-let cache = /* @__PURE__ */ new Map();
-let oldCache = /* @__PURE__ */ new Map();
-let cacheSize = 0;
-let cacheTotalWeight = 0;
-const cacheMax = 256;
-const cacheMaxWeight = 32768;
-const cacheMaxEntryWeight = 4096;
-const cacheWeight = (mm) => {
-	let w = mm.pattern.length;
-	for (const s of mm.globSet) {
-		w += s.length + 1;
-		if (w > cacheMaxEntryWeight) break;
-	}
-	return w;
-};
-const tri = (v) => v === void 0 ? 0 : v ? 2 : 1;
-const booleanWeights = new Map(Object.keys({
-	nobrace: 0,
-	nocomment: 0,
-	nonegate: 0,
-	noglobstar: 0,
-	noext: 0,
-	nonull: 0,
-	partial: 0,
-	dot: 0,
-	nocase: 0,
-	nocaseMagicOnly: 0,
-	magicalBraces: 0,
-	matchBase: 0,
-	flipNegate: 0,
-	preserveMultipleSlashes: 0,
-	windowsNoMagicRoot: 0
-}).map((k, i) => [k, 24 * 3 ** i]));
-const optionsKey = (o) => {
-	let n = 0;
-	let wpe = false;
-	for (const k in o) {
-		const v = o[k];
-		switch (k) {
-			case "windowsPathsNoEscape":
-				if (v) wpe = true;
-				break;
-			case AWE_KEY:
-				if (v === false) wpe = true;
-				break;
-			case "platform": {
-				const p = v || defaultPlatform$2;
-				if (p === defaultPlatform$2) break;
-				if (p === "darwin") n += 3;
-				else if (p === "win32") n += 6;
-				else if (p === "linux") n += 9;
-				else return JSON.stringify(o);
-				break;
-			}
-			case "optimizationLevel":
-				if (v === void 0) break;
-				n += v >= 2 ? 1 : v >= 1 ? 0 : 2;
-				break;
-			case "braceExpandMax":
-				if (v !== void 0 && v !== DEFAULT_BRACE_EXPAND_MAX) return JSON.stringify(o);
-				break;
-			case "maxGlobstarRecursion":
-				if (v !== void 0 && v !== DEFAULT_GLOB_STAR_RECURSION_MAX) return JSON.stringify(o);
-				break;
-			case "normalize":
-				if (v !== void 0) return JSON.stringify(o);
-				break;
-			default: n += (booleanWeights.get(k) ?? 0) * tri(v);
-		}
-	}
-	return wpe ? n + 12 : n;
-};
-const copyOptions = (o) => {
-	const copy = {};
-	for (const k in o) copy[k] = o[k];
-	return copy;
-};
-const cachedMinimatch = (pattern, options) => {
-	const key = options ? optionsKey(options) : 0;
-	let mm = cache.get(key)?.get(pattern);
-	if (mm) return mm;
-	mm = oldCache.get(key)?.get(pattern) ?? new Minimatch(pattern, copyOptions(options));
-	const weight = cacheWeight(mm);
-	if (weight > cacheMaxEntryWeight) return mm;
-	if (cacheSize >= cacheMax || cacheTotalWeight + weight > cacheMaxWeight) {
-		oldCache = cache;
-		cache = /* @__PURE__ */ new Map();
-		cacheSize = 0;
-		cacheTotalWeight = 0;
-	}
-	let byPattern = cache.get(key);
-	if (!byPattern) cache.set(key, byPattern = /* @__PURE__ */ new Map());
-	byPattern.set(pattern, mm);
-	cacheSize++;
-	cacheTotalWeight += weight;
-	return mm;
-};
-/* c8 ignore start */
-const defaultPlatform$2 = typeof process === "object" && process ? process.env?.__MINIMATCH_TESTING_PLATFORM__ || process.platform : "posix";
-const path = {
-	win32: { sep: "\\" },
-	posix: { sep: "/" }
-};
-minimatch.sep = defaultPlatform$2 === "win32" ? path.win32.sep : path.posix.sep;
-const GLOBSTAR = Symbol("globstar **");
-minimatch.GLOBSTAR = GLOBSTAR;
-const filter = (pattern, options) => {
-	let mm;
-	return (p) => (mm ??= cachedMinimatch(pattern, options)).match(p);
-};
-minimatch.filter = filter;
-const ext = (a, b = {}) => Object.assign({}, a, b);
-const defaults = (def) => {
-	if (!def || typeof def !== "object" || !Object.keys(def).length) return minimatch;
-	const orig = minimatch;
-	const m = (p, pattern, options = {}) => orig(p, pattern, ext(def, options));
-	return Object.assign(m, {
-		Minimatch: class Minimatch extends orig.Minimatch {
-			constructor(pattern, options = {}) {
-				super(pattern, ext(def, options));
-			}
-			static defaults(options) {
-				return orig.defaults(ext(def, options)).Minimatch;
-			}
-		},
-		unescape: (s, options = {}) => orig.unescape(s, ext(def, options)),
-		escape: (s, options = {}) => orig.escape(s, ext(def, options)),
-		filter: (pattern, options = {}) => orig.filter(pattern, ext(def, options)),
-		defaults: (options) => orig.defaults(ext(def, options)),
-		braceExpand: (pattern, options = {}) => orig.braceExpand(pattern, ext(def, options)),
-		match: (list, pattern, options = {}) => orig.match(list, pattern, ext(def, options)),
-		sep: orig.sep,
-		GLOBSTAR
-	});
-};
-minimatch.defaults = defaults;
-const braceExpand = (pattern, options = {}) => {
-	assertValidPattern(pattern);
-	if (options.nobrace || !/\{(?:(?!\{).)*\}/.test(pattern)) return [pattern];
-	let p = pattern.replace(/\\\\/g, "\\\\\\\\");
-	if (options.windowsPathsNoEscape || options[AWE_KEY] === false) p = p.replace(/\[([{}])\]/g, "[\\$1]");
-	return expand(p, { max: options.braceExpandMax });
-};
-minimatch.braceExpand = braceExpand;
-const RANGE_MIN = 100;
-const rangeRe = /(?<![\\$])\{(-?\d+)\.\.(-?\d+)\}/g;
-const inRepeatOrNegExt = (portion, mark) => {
-	const stack = [];
-	for (let i = 0; i < portion.length; i++) {
-		const c = portion.charAt(i);
-		if (c === "\\") i++;
-		else if (c === mark) {
-			if (stack.some((t) => t !== "@" && t !== "?")) return true;
-		} else if (portion.charAt(i + 1) === "(" && "!?+*@".includes(c)) {
-			stack.push(c);
-			i++;
-		} else if (c === ")") stack.pop();
-	}
-	return false;
-};
-const match = (list, pattern, options = {}) => {
-	const mm = new Minimatch(pattern, options);
-	list = list.filter((f) => mm.match(f));
-	if (mm.options.nonull && !list.length) list.push(pattern);
-	return list;
-};
-minimatch.match = match;
-const globMagic = /[?*]|[+@!]\(.*?\)|\[|\]/;
-const classEnd = (pattern, start) => {
-	let i = start + 1;
-	if (pattern.charAt(i) === "!" || pattern.charAt(i) === "^") i++;
-	let sawStart = false;
-	for (; i < pattern.length; i++) {
-		const c = pattern.charAt(i);
-		if (c === "]" && sawStart) return i;
-		sawStart = true;
-		if (c === "\\") i++;
-	}
-	return -1;
-};
-const literal = (pattern, noext) => {
-	if (!noext && (pattern === "+()" || pattern === "@()")) return pattern;
-	let lit = "";
-	for (let i = 0; i < pattern.length; i++) {
-		const c = pattern.charAt(i);
-		if (c === "\\") lit += pattern.charAt(++i) || c;
-		else if (c === "*" || c === "?") return;
-		else if (c === "[") {
-			const close = classEnd(pattern, i);
-			if (close === -1) {
-				lit += c;
-				continue;
-			}
-			let body = pattern.slice(i + 1, close);
-			if (body.startsWith("\\")) body = body.slice(1);
-			if ([...body].length !== 1 || "!^".includes(pattern.charAt(i + 1))) return;
-			lit += body;
-			i = close;
-		} else if (!noext && "+@!".includes(c) && pattern.charAt(i + 1) === "(" && pattern.includes(")", i + 2)) return;
-		else lit += c;
-	}
-	return lit;
-};
-const MAX_EXTGLOBS = 256;
-const extglobCount = (pattern) => {
-	let n = 0;
-	for (let i = 0; i < pattern.length - 1; i++) {
-		const c = pattern.charAt(i);
-		if (c === "\\") i++;
-		else if ("+@!?*".includes(c) && pattern.charAt(i + 1) === "(") {
-			n++;
-			i++;
-		}
-	}
-	return n;
-};
-const assertValidExtglobs = (pattern) => {
-	if (extglobCount(pattern) > MAX_EXTGLOBS) throw new TypeError("pattern has too many extglobs");
-};
-const extSafe = (pattern) => {
-	if (/^[?*+@]\(\)$/.test(pattern) || pattern.includes("[:")) return false;
-	let depth = 0;
-	for (let i = 0; i < pattern.length; i++) {
-		const c = pattern.charAt(i);
-		if (c === "\\") {
-			if (++i === pattern.length) return false;
-		} else if (c === "[") {
-			const close = classEnd(pattern, i);
-			if (close !== -1) i = close;
-		} else if ("+@!?*".includes(c) && pattern.charAt(i + 1) === "(") {
-			depth++;
-			i++;
-		} else if (c === ")") {
-			if (!depth--) return false;
-		} else if (c === "|" && !depth) return false;
-	}
-	return !depth;
-};
-let lastSplit;
-let lastChecked;
-const portionMatch = (p, f) => typeof p === "string" ? f === p : f !== "" && p.testUnchecked(f);
-const endIndex = (p, last, lastStart, prev, prevStart) => portionMatch(p, last) ? lastStart : prev !== void 0 && portionMatch(p, prev) ? prevStart : -1;
-const isDots = (p) => p === "." || p === "..";
-const isDrive = (p) => typeof p === "string" && /^[a-z]:$/i.test(p);
-const isLongUNC = (p) => typeof p === "string" && /^unc$/i.test(p);
-const uncHost = (p) => {
-	if (p[0] !== "" || p[1] !== "") return -1;
-	const h = p[2] !== "?" ? 2 : isLongUNC(p[3]) ? 4 : -1;
-	const host = p[h];
-	const share = p[h + 1];
-	return h !== -1 && host !== void 0 && host !== "" && host !== GLOBSTAR && share !== void 0 && share !== "" && share !== GLOBSTAR ? h : -1;
-};
-const walkable = (p, dot) => !isDots(p) && (dot || !p.startsWith("."));
-const dotPortion = (f, start, end, dot, sep) => {
-	for (let k = start; k < end;) {
-		if (f.charCodeAt(k) === 46) {
-			if (!dot) return true;
-			const n = f.charCodeAt(k + 1) === 46 ? k + 2 : k + 1;
-			if (n >= end || isSep(f.charCodeAt(n), sep)) return true;
-		}
-		const s = nextSep(f, k, sep);
-		if (s === -1) return false;
-		k = s + 1;
-		while (k < end && isSep(f.charCodeAt(k), sep)) k++;
-	}
-	return false;
-};
-const isSep = (c, sep) => sep === "/" ? c === 47 : sep === "\\" ? c === 92 : c === 47 || c === 92;
-const nextSep = (f, from, sep) => {
-	if (sep !== "both") return f.indexOf(sep, from);
-	const s = f.indexOf("/", from);
-	const b = f.indexOf("\\", from);
-	return s === -1 ? b : b === -1 ? s : Math.min(s, b);
-};
-const lastSep = (f, from, sep) => sep !== "both" ? f.lastIndexOf(sep, from) : Math.max(f.lastIndexOf("/", from), f.lastIndexOf("\\", from));
-const PENDING = {};
-var Minimatch = class {
-	options;
-	set;
-	pattern;
-	windowsPathsNoEscape;
-	nonegate;
-	negate;
-	comment;
-	empty;
-	preserveMultipleSlashes;
-	partial;
-	globSet;
-	globParts;
-	nocase;
-	isWindows;
-	platform;
-	windowsNoMagicRoot;
-	maxGlobstarRecursion;
-	#endCheck;
-	#literalCheck;
-	#level2;
-	#form;
-	#literals = [];
-	#shapes = [];
-	#endRows = [];
-	#matchers = /* @__PURE__ */ new Map();
-	#pending = false;
-	#rangeMark;
-	#globstarParts = /* @__PURE__ */ new WeakMap();
-	constructor(pattern, options = {}) {
-		assertValidPattern(pattern);
-		options = options || {};
-		this.options = options;
-		this.maxGlobstarRecursion = options.maxGlobstarRecursion ?? DEFAULT_GLOB_STAR_RECURSION_MAX;
-		this.pattern = pattern;
-		this.platform = options.platform || defaultPlatform$2;
-		this.isWindows = this.platform === "win32";
-		this.windowsPathsNoEscape = !!options.windowsPathsNoEscape || options[AWE_KEY] === false;
-		if (this.windowsPathsNoEscape) this.pattern = this.pattern.replace(/\\/g, "/");
-		this.preserveMultipleSlashes = !!options.preserveMultipleSlashes;
-		this.negate = false;
-		this.nonegate = !!options.nonegate;
-		this.comment = false;
-		this.empty = false;
-		this.partial = !!options.partial;
-		this.nocase = !!this.options.nocase;
-		this.windowsNoMagicRoot = options.windowsNoMagicRoot !== void 0 ? options.windowsNoMagicRoot : !!(this.isWindows && this.nocase);
-		this.globSet = [];
-		this.globParts = [];
-		this.set = [];
-		this.#endCheck = !this.preserveMultipleSlashes;
-		this.#level2 = (options.optimizationLevel ?? 1) >= 2;
-		const n = options.normalize;
-		this.#form = n === true ? "NFC" : n || void 0;
-		this.make();
-		const drives = this.set.map((row) => this.#rootIndex(row));
-		this.#endRows = this.set.map((row, r) => this.#endCheck && row.length - 1 > drives[r]);
-		this.#literals = this.set.map((row, r) => {
-			const end = this.#endRows[r] ? row.length - 1 : row.length;
-			const lits = row.slice(drives[r] + 1, end).filter((p) => typeof p === "string" && !!p);
-			return [...new Set(lits)];
-		});
-		this.#literalCheck = this.#literals.some((l) => l.length);
-		this.#shapes = this.set.map((row, r) => {
-			const [p0, p1, p2] = row;
-			if (this.#endRows[r] && row.length === 2) {
-				if (p0 === GLOBSTAR && p1 !== GLOBSTAR) return "tail";
-			}
-			if (this.#endRows[r] && options.matchBase && row.length === 1 && p0 !== GLOBSTAR && p0 !== "") return "base";
-			if (!this.#endCheck || drives[r] !== -1) return void 0;
-			if (row.length === 3 && p0 === GLOBSTAR && p2 === GLOBSTAR && p1 !== GLOBSTAR && p1 !== "" && this.maxGlobstarRecursion > 0) return "mid";
-			if (row.length === 2 && p1 === GLOBSTAR && p0 !== GLOBSTAR && p0 !== "") return "head";
-		});
-	}
-	#norm(p) {
-		return this.#form ? p.normalize(this.#form) : p;
-	}
-	#rootIndex(row) {
-		if (!this.isWindows) return -1;
-		if (isDrive(row[0])) return 0;
-		if (row[0] === "" && row[1] === "" && row[2] === "?" && isDrive(row[3])) return 3;
-		const h = uncHost(row);
-		return h === -1 ? -1 : h + 1;
-	}
-	hasMagic() {
-		if (this.options.magicalBraces && this.set.length > 1) return true;
-		for (const pattern of this.set) for (const part of pattern) if (typeof part !== "string") return true;
-		return false;
-	}
-	make() {
-		const pattern = this.pattern;
-		const options = this.options;
-		if (!options.nocomment && pattern.charAt(0) === "#") {
-			this.comment = true;
-			return;
-		}
-		if (!pattern) {
-			this.empty = true;
-			return;
-		}
-		this.parseNegate();
-		this.globSet = [...new Set(this.#expandBraces())];
-		const rawGlobParts = this.globSet.map((s) => this.#slashSplit(s));
-		this.globParts = this.preprocess(rawGlobParts);
-		this.#pending = true;
-		let set = this.globParts.map((s, _, __) => {
-			if (this.isWindows && this.windowsNoMagicRoot) {
-				const n = s[2] === "?" && isLongUNC(s[3]) ? 6 : 4;
-				const isUNC = s[0] === "" && s[1] === "" && (s[2] === "?" || !globMagic.test(s[2])) && s.slice(3, n).every((p) => !globMagic.test(p));
-				const isDrive = /^[a-z]:/i.test(s[0]);
-				if (isUNC) return [...s.slice(0, n).map((p) => this.#norm(p)), ...s.slice(n).map((ss) => this.parse(ss))];
-				else if (isDrive) return [this.#norm(s[0]), ...s.slice(1).map((ss) => this.parse(ss))];
-			}
-			return s.map((ss) => this.parse(ss));
-		});
-		this.set = set.filter((s) => s.indexOf(false) === -1);
-		if (this.isWindows) for (let i = 0; i < this.set.length; i++) {
-			const p = this.set[i];
-			if (p[0] === "" && p[1] === "" && this.globParts[i][2] === "?" && (isDrive(p[3]) || isLongUNC(this.globParts[i][3]))) {
-				if (isLongUNC(this.globParts[i][3])) p[3] = "UNC";
-				p[2] = "?";
-			}
-		}
-		if (!options.noext) this.mergeRows();
-		this.#pending = false;
-		this.set.forEach((row, i) => {
-			for (let k = 0; k < row.length; k++) if (row[k] === PENDING) row[k] = this.parse(this.globParts[i][k]);
-		});
-	}
-	mergeRows() {
-		let merged = true;
-		while (merged) {
-			merged = false;
-			if (this.set.length < 2) return;
-			let keys = this.#mergeKeys();
-			const len = Math.max(0, ...this.set.map((r) => r.length));
-			for (let k = 0; k < len; k++) {
-				const groups = /* @__PURE__ */ new Map();
-				const R = this.set.length + 1;
-				this.set.forEach((row, i) => {
-					if (!(row[k] instanceof Matcher || row[k] === PENDING) || !extSafe(this.globParts[i][k])) return;
-					const { pre, suf } = keys[i];
-					const key = pre[k] * R + suf[k + 1];
-					const g = groups.get(key);
-					if (g) g.push(i);
-					else groups.set(key, [i]);
-				});
-				const drop = /* @__PURE__ */ new Set();
-				for (const g of groups.values()) {
-					if (g.length < 2) continue;
-					const [first, ...rest] = g;
-					const glob = `@(${g.map((i) => this.globParts[i][k]).join("|")})`;
-					if (extglobCount(glob) > MAX_EXTGLOBS) continue;
-					this.globParts[first][k] = glob;
-					this.set[first][k] = this.parse(glob);
-					for (const i of rest) drop.add(i);
-				}
-				if (drop.size) {
-					merged = true;
-					this.set = this.set.filter((_, i) => !drop.has(i));
-					this.globParts = this.globParts.filter((_, i) => !drop.has(i));
-					if (this.set.length < 2) return;
-					keys = this.#mergeKeys();
-				}
-			}
-		}
-	}
-	#mergeKeys() {
-		const partIds = /* @__PURE__ */ new Map();
-		const ids = this.globParts.map((parts) => parts.map((s) => {
-			let id = partIds.get(s);
-			if (id === void 0) partIds.set(s, id = partIds.size);
-			return id;
-		}));
-		const P = partIds.size;
-		const len = Math.max(0, ...ids.map((r) => r.length));
-		const keys = ids.map((r) => ({
-			pre: [0],
-			suf: new Array(r.length + 1).fill(0)
-		}));
-		for (let k = 0; k < len; k++) {
-			const m = /* @__PURE__ */ new Map();
-			ids.forEach((r, i) => {
-				if (k >= r.length) return;
-				const { pre } = keys[i];
-				const key = pre[k] * P + r[k];
-				let id = m.get(key);
-				if (id === void 0) m.set(key, id = m.size + 1);
-				pre.push(id);
-			});
-		}
-		for (let k = len - 1; k >= 0; k--) {
-			const m = /* @__PURE__ */ new Map();
-			ids.forEach((r, i) => {
-				if (k >= r.length) return;
-				const { suf } = keys[i];
-				const key = suf[k + 1] * P + r[k];
-				let id = m.get(key);
-				if (id === void 0) m.set(key, id = m.size + 1);
-				suf[k] = id;
-			});
-		}
-		return keys;
-	}
-	preprocess(globParts) {
-		if (this.options.noglobstar) {
-			for (const partset of globParts) for (let j = 0; j < partset.length; j++) if (partset[j] === "**") partset[j] = "*";
-		}
-		const { optimizationLevel = 1 } = this.options;
-		if (optimizationLevel >= 2) {
-			globParts = this.firstPhasePreProcess(globParts);
-			globParts = this.secondPhasePreProcess(globParts);
-		} else if (optimizationLevel >= 1) globParts = this.levelOneOptimize(globParts);
-		else globParts = this.adjascentGlobstarOptimize(globParts);
-		return globParts;
-	}
-	adjascentGlobstarOptimize(globParts) {
-		return globParts.map((parts) => {
-			let gs = -1;
-			while (-1 !== (gs = parts.indexOf("**", gs + 1))) {
-				let i = gs;
-				while (parts[i + 1] === "**") i++;
-				if (i !== gs) parts.splice(gs, i - gs);
-			}
-			return parts;
-		});
-	}
-	levelOneOptimize(globParts) {
-		return globParts.map((parts) => {
-			const root = this.#rootIndex(parts) + 1;
-			parts = parts.reduce((set, part) => {
-				const prev = set[set.length - 1];
-				if (part === "**" && prev === "**") return set;
-				if (part === "..") {
-					if (set.length > root && prev && prev !== ".." && prev !== "." && prev !== "**") {
-						set.pop();
-						return set;
-					}
-				}
-				set.push(part);
-				return set;
-			}, []);
-			return parts.length === 0 ? [""] : parts;
-		});
-	}
-	#canMatch(f) {
-		const sep = !this.isWindows || !f.includes("\\") ? "/" : f.includes("/") ? "both" : "\\";
-		let ends = this.#endCheck ? 0 : -1;
-		let last = "";
-		let lastStart = 0;
-		let prev;
-		let prevStart = 0;
-		const dot = !!this.options.dot;
-		ROWS: for (let r = 0; r < this.set.length; r++) {
-			const row = this.set[r];
-			const p = row[row.length - 1];
-			let end = ends !== -1 && this.#endRows[r] && p !== GLOBSTAR;
-			if (end && ends === 0) {
-				const i = lastSep(f, f.length, sep);
-				lastStart = i + 1;
-				last = f.slice(lastStart);
-				if (last === "" && i >= 0) {
-					let j = i;
-					while (j > 0 && isSep(f.charCodeAt(j - 1), sep)) j--;
-					prevStart = j === 0 ? 0 : lastSep(f, j - 1, sep) + 1;
-					prev = f.slice(prevStart, j);
-				}
-				const resolves = this.#level2 && (isDots(last) || last === "" && prev !== void 0 && isDots(prev));
-				ends = resolves ? -1 : 1;
-				end = !resolves;
-			}
-			let tailStart = -1;
-			if (end && typeof p === "string") {
-				tailStart = endIndex(p, last, lastStart, prev, prevStart);
-				if (tailStart === -1) continue;
-			}
-			if (this.#literalCheck) {
-				for (const l of this.#literals[r]) if (!f.includes(l)) continue ROWS;
-			}
-			if (end && typeof p === "object") {
-				tailStart = endIndex(p, last, lastStart, prev, prevStart);
-				if (tailStart === -1) continue;
-			}
-			const shape = this.#shapes[r];
-			if (shape === "base" && end) return "yes";
-			if (shape === "tail" && end) {
-				if (this.#level2 && dotPortion(f, 0, tailStart, true, sep)) return "maybe";
-				if (!dotPortion(f, 0, tailStart, dot, sep)) return "yes";
-				continue;
-			}
-			if (shape === "mid" || shape === "head") {
-				const m = this.#walk(f, row, shape === "head", dot, sep);
-				if (m !== "no") return m;
-				continue;
-			}
-			return "maybe";
-		}
-		return "no";
-	}
-	#matchShape(file, row, shape) {
-		const dot = !!this.options.dot;
-		const n = file.length;
-		if (shape === "head") {
-			if (n < 2 || !portionMatch(row[0], file[0])) return false;
-			for (let i = 1; i < n; i++) if (!walkable(file[i], dot)) return false;
-			return true;
-		}
-		const x = row[1];
-		if (shape === "tail") {
-			let t = n - 1;
-			if (!portionMatch(x, file[t])) {
-				if (file[t] !== "" || n === 1 || !portionMatch(x, file[--t])) return false;
-			}
-			for (let i = 0; i < t; i++) if (!walkable(file[i], dot)) return false;
-			return true;
-		}
-		for (let k = 0; k < n; k++) {
-			if (portionMatch(x, file[k]) && k + 1 < n) {
-				let i = k + 1;
-				while (i < n && walkable(file[i], dot)) i++;
-				if (i === n) return true;
-			}
-			if (!walkable(file[k], dot)) return false;
-		}
-		return false;
-	}
-	#walk(f, row, head, dot, sep) {
-		if (this.#level2 && dotPortion(f, 0, f.length, true, sep)) return "maybe";
-		const x = row[head ? 0 : 1];
-		let s = 0;
-		for (let e = nextSep(f, s, sep); e !== -1; e = nextSep(f, s, sep)) {
-			let next = e + 1;
-			while (next < f.length && isSep(f.charCodeAt(next), sep)) next++;
-			if ((typeof x === "string" ? e - s === x.length && f.startsWith(x, s) : e > s && x.testUnchecked(f.slice(s, e))) && !dotPortion(f, next, f.length, dot, sep)) return "yes";
-			if (head || dotPortion(f, s, next, dot, sep)) return "no";
-			s = next;
-		}
-		return "no";
-	}
-	#cachedSplit(f) {
-		const last = lastSplit;
-		return last?.f === f && last.isWindows === this.isWindows && last.preserveMultipleSlashes === this.preserveMultipleSlashes && last.normalize === this.#form ? last : void 0;
-	}
-	#split(f) {
-		const { isWindows, preserveMultipleSlashes } = this;
-		let parts = this.#slashSplit(isWindows ? f.split("\\").join("/") : f);
-		const normalize = this.#form;
-		if (normalize) parts = parts.map((p) => p.normalize(normalize));
-		lastSplit = {
-			f,
-			isWindows,
-			preserveMultipleSlashes,
-			normalize,
-			parts
-		};
-		return lastSplit;
-	}
-	#levelTwoFileOptimize(file) {
-		const parts = [...file];
-		let didSomething = false;
-		do {
-			didSomething = false;
-			if (!this.preserveMultipleSlashes) {
-				for (let i = 1; i < parts.length - 1; i++) {
-					const p = parts[i];
-					if (i === 1 && p === "" && parts[0] === "") continue;
-					if (p === "." || p === "") {
-						didSomething = true;
-						parts.splice(i, 1);
-						i--;
-					}
-				}
-				if (parts[0] === "." && parts.length === 2 && (parts[1] === "." || parts[1] === "")) {
-					didSomething = true;
-					parts.pop();
-				}
-			}
-			const root = this.#rootIndex(parts) + 1;
-			let dd = root;
-			while (-1 !== (dd = parts.indexOf("..", dd + 1))) {
-				const p = parts[dd - 1];
-				if (p && p !== "." && p !== ".." && p !== "**") {
-					didSomething = true;
-					parts.splice(dd - 1, 2);
-					dd = Math.max(dd - 2, root);
-				}
-			}
-		} while (didSomething);
-		return parts.length === 0 ? [""] : parts;
-	}
-	firstPhasePreProcess(globParts) {
-		const { braceExpandMax = DEFAULT_BRACE_EXPAND_MAX } = this.options;
-		let splitCells = 0;
-		const maxSplitCells = 1e6;
-		let didSomething = false;
-		do {
-			didSomething = false;
-			for (let parts of globParts) {
-				let gs = -1;
-				while (-1 !== (gs = parts.indexOf("**", gs + 1))) {
-					let gss = gs;
-					while (parts[gss + 1] === "**") gss++;
-					if (gss > gs) parts.splice(gs + 1, gss - gs);
-					let next = parts[gs + 1];
-					const p = parts[gs + 2];
-					const p2 = parts[gs + 3];
-					if (next !== "..") continue;
-					if (!p || p === "." || p === ".." || !p2 || p2 === "." || p2 === "..") continue;
-					const addedCells = parts.length - 1;
-					if (globParts.length >= braceExpandMax || splitCells + addedCells > maxSplitCells) throw new RangeError(`optimizationLevel 2: too many patterns from '**/..'`);
-					didSomething = true;
-					parts.splice(gs, 1);
-					const other = parts.slice(0);
-					other[gs] = "**";
-					splitCells += addedCells;
-					globParts.push(other);
-					gs--;
-				}
-				if (!this.preserveMultipleSlashes) {
-					for (let i = 1; i < parts.length - 1; i++) {
-						const p = parts[i];
-						if (i === 1 && p === "" && parts[0] === "") continue;
-						if (p === "." || p === "") {
-							didSomething = true;
-							parts.splice(i, 1);
-							i--;
-						}
-					}
-					if (parts[0] === "." && parts.length === 2 && (parts[1] === "." || parts[1] === "")) {
-						didSomething = true;
-						parts.pop();
-					}
-				}
-				const root = this.#rootIndex(parts) + 1;
-				let dd = root;
-				while (-1 !== (dd = parts.indexOf("..", dd + 1))) {
-					const p = parts[dd - 1];
-					if (p && p !== "." && p !== ".." && p !== "**") {
-						didSomething = true;
-						const splin = dd === 1 && parts[dd + 1] === "**" ? ["."] : [];
-						parts.splice(dd - 1, 2, ...splin);
-						if (parts.length === 0) parts.push("");
-						dd = Math.max(dd - 2, root);
-					}
-				}
-			}
-		} while (didSomething);
-		return globParts;
-	}
-	secondPhasePreProcess(globParts) {
-		const keys = /* @__PURE__ */ new Set();
-		const rows = globParts.filter((parts) => {
-			const key = parts.join("/");
-			if (keys.has(key)) return false;
-			keys.add(key);
-			return true;
-		});
-		const stars = /* @__PURE__ */ new Map();
-		for (const parts of rows) {
-			const s = [];
-			for (let i = 0; i < parts.length; i++) if (parts[i] === "*") s.push(i);
-			if (s.length) stars.set(s.join(","), s);
-		}
-		if (!stars.size || rows.length * stars.size > 1e5) return rows;
-		const { dot } = this.options;
-		return rows.filter((parts) => {
-			for (const s of stars.values()) {
-				if (s[s.length - 1] >= parts.length) continue;
-				const c = [...parts];
-				let ok = true;
-				let changed = false;
-				for (const i of s) {
-					const p = parts[i];
-					if (p === "*") continue;
-					if (!p || p === "**" || !dot && p.startsWith(".")) {
-						ok = false;
-						break;
-					}
-					c[i] = "*";
-					changed = true;
-				}
-				if (ok && changed && keys.has(c.join("/"))) return false;
-			}
-			return true;
-		});
-	}
-	parseNegate() {
-		if (this.nonegate) return;
-		const pattern = this.pattern;
-		let negate = false;
-		let negateOffset = 0;
-		for (let i = 0; i < pattern.length && pattern.charAt(i) === "!"; i++) {
-			negate = !negate;
-			negateOffset++;
-		}
-		if (negateOffset) this.pattern = pattern.slice(negateOffset);
-		this.negate = negate;
-	}
-	#matchRow(file, resolved, pattern, partial) {
-		let fileStartIndex = 0;
-		let patternStartIndex = 0;
-		const fh = this.isWindows ? uncHost(resolved) : -1;
-		const ph = fh === -1 ? -1 : uncHost(pattern);
-		if (ph !== -1) {
-			const host = pattern[ph];
-			const share = pattern[ph + 1];
-			if (typeof host !== "string" || typeof share !== "string") {
-				fileStartIndex = fh;
-				patternStartIndex = ph;
-			} else if (resolved[fh].toLowerCase() === host.toLowerCase() && resolved[fh + 1].toLowerCase() === share.toLowerCase()) {
-				fileStartIndex = fh + 2;
-				patternStartIndex = ph + 2;
-			}
-		} else if (this.isWindows) {
-			const fileDrive = typeof file[0] === "string" && /^[a-z]:$/i.test(file[0]);
-			const fileUNC = !fileDrive && file[0] === "" && file[1] === "" && file[2] === "?" && /^[a-z]:$/i.test(file[3]);
-			const patternDrive = typeof pattern[0] === "string" && /^[a-z]:$/i.test(pattern[0]);
-			const patternUNC = !patternDrive && pattern[0] === "" && pattern[1] === "" && pattern[2] === "?" && typeof pattern[3] === "string" && /^[a-z]:$/i.test(pattern[3]);
-			const fdi = fileUNC ? 3 : fileDrive ? 0 : void 0;
-			const pdi = patternUNC ? 3 : patternDrive ? 0 : void 0;
-			if (typeof fdi === "number" && typeof pdi === "number") {
-				const [fd, pd] = [file[fdi], pattern[pdi]];
-				if (fd.toLowerCase() === pd.toLowerCase()) {
-					patternStartIndex = pdi + 1;
-					fileStartIndex = fdi + 1;
-				}
-			}
-		}
-		file = resolved;
-		if (pattern.includes(GLOBSTAR)) return this.#matchGlobstar(file, pattern, partial, fileStartIndex, patternStartIndex);
-		return this.#matchOne(file, pattern, partial, fileStartIndex, patternStartIndex);
-	}
-	#matchGlobstar(file, pattern, partial, fileIndex, patternIndex) {
-		const { head, body, tail, segments } = this.#getGlobstarParts(pattern, partial, patternIndex);
-		if (head.length) {
-			const headEnd = fileIndex + head.length;
-			if (!this.#matchOne(file, head, partial, fileIndex, 0, headEnd)) return false;
-			fileIndex += head.length;
-			patternIndex += head.length;
-		}
-		let fileTailMatch = 0;
-		if (tail.length) {
-			if (tail.length + fileIndex > file.length) return false;
-			let tailStart = file.length - tail.length;
-			if (this.#matchOne(file, tail, partial, tailStart, 0)) fileTailMatch = tail.length;
-			else {
-				if (file[file.length - 1] !== "" || fileIndex + tail.length === file.length) return false;
-				tailStart--;
-				if (!this.#matchOne(file, tail, partial, tailStart, 0)) return false;
-				fileTailMatch = tail.length + 1;
-			}
-		}
-		if (!body.length) {
-			let sawSome = !!fileTailMatch;
-			for (let i = fileIndex; i < file.length - fileTailMatch; i++) {
-				const f = String(file[i]);
-				sawSome = true;
-				if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) return false;
-			}
-			return partial || sawSome;
-		}
-		return !!this.#matchGlobStarBodySections(file, segments, file.length - fileTailMatch, fileIndex, 0, partial, 0, !!fileTailMatch, /* @__PURE__ */ new Set());
-	}
-	#getGlobstarParts(pattern, partial, patternIndex) {
-		let byStart = this.#globstarParts.get(pattern);
-		if (!byStart) {
-			byStart = [];
-			this.#globstarParts.set(pattern, byStart);
-		}
-		const key = patternIndex * 2 + (partial ? 1 : 0);
-		const found = byStart[key];
-		if (found) return found;
-		const firstgs = pattern.indexOf(GLOBSTAR, patternIndex);
-		const lastgs = pattern.lastIndexOf(GLOBSTAR);
-		const head = pattern.slice(patternIndex, firstgs);
-		const body = pattern.slice(firstgs + 1, partial ? void 0 : lastgs);
-		const tail = partial ? [] : pattern.slice(lastgs + 1);
-		const segments = [[[], 0]];
-		let current = segments[0];
-		let nonGsParts = 0;
-		const nonGsPartsSums = [0];
-		for (const b of body) if (b === GLOBSTAR) {
-			nonGsPartsSums.push(nonGsParts);
-			current = [[], 0];
-			segments.push(current);
-		} else {
-			current[0].push(b);
-			nonGsParts++;
-		}
-		segments.forEach((b, i) => {
-			b[1] = nonGsParts - nonGsPartsSums[i];
-		});
-		const parts = {
-			head,
-			body,
-			tail,
-			segments
-		};
-		byStart[key] = parts;
-		return parts;
-	}
-	#matchGlobStarBodySections(file, bodySegments, fileLength, fileIndex, bodyIndex, partial, globStarDepth, sawTail, tried) {
-		const bs = bodySegments[bodyIndex];
-		if (!bs) {
-			if (partial) return fileIndex >= fileLength || fileIndex === fileLength - 1 && file[fileIndex] === "";
-			for (let i = fileIndex; i < fileLength; i++) {
-				sawTail = true;
-				const f = file[i];
-				if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) return false;
-			}
-			return sawTail;
-		}
-		const [body, need] = bs;
-		const after = partial ? fileLength : fileLength - need;
-		while (fileIndex <= after) {
-			const key = bodyIndex * (file.length + 1) + fileIndex;
-			if (tried.has(key)) return false;
-			tried.add(key);
-			if (this.#matchOne(file, body, partial, fileIndex, 0, fileIndex + body.length) && globStarDepth < this.maxGlobstarRecursion) {
-				const sub = this.#matchGlobStarBodySections(file, bodySegments, fileLength, fileIndex + body.length, bodyIndex + 1, partial, globStarDepth + 1, sawTail, tried);
-				if (sub !== false) return sub;
-			}
-			if (fileIndex === after) break;
-			const f = file[fileIndex];
-			if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) return false;
-			fileIndex++;
-		}
-		return partial || null;
-	}
-	#matchOne(file, pattern, partial, fileIndex, patternIndex, fileEnd = file.length) {
-		let fi;
-		let pi;
-		let pl;
-		let fl;
-		for (fi = fileIndex, pi = patternIndex, fl = Math.min(fileEnd, file.length), pl = pattern.length; fi < fl && pi < pl; fi++, pi++) {
-			let p = pattern[pi];
-			let f = file[fi];
-			/* c8 ignore start */
-			if (p === false || p === GLOBSTAR) return false;
-			/* c8 ignore stop */
-			if (!portionMatch(p, f)) return false;
-		}
-		if (fi === fl && pi === pl) return true;
-		else if (fi === fl) return partial;
-		else if (pi === pl) return fi === fl - 1 && file[fi] === "";
-		else throw new Error("wtf?");
-		/* c8 ignore stop */
-	}
-	braceExpand() {
-		return braceExpand(this.pattern, this.options);
-	}
-	#expandBraces() {
-		const { pattern } = this;
-		if (this.options.nobrace) return this.braceExpand();
-		let code = 57344;
-		while (pattern.includes(String.fromCharCode(code))) if (++code > 63743) return this.braceExpand();
-		const mark = String.fromCharCode(code);
-		let found = false;
-		const marked = pattern.replace(rangeRe, (m, lo, hi) => {
-			const a = Number(lo);
-			const b = Number(hi);
-			if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || Math.abs(a - b) + 1 < RANGE_MIN) return m;
-			found = true;
-			return `${mark}${lo}..${hi}${mark}`;
-		});
-		if (!found) return this.braceExpand();
-		const set = braceExpand(marked, this.options);
-		for (const p of set) for (const portion of p.split("/")) {
-			const c = portion.indexOf("[");
-			if (c !== -1 && c < portion.lastIndexOf(mark)) return this.braceExpand();
-			if (!this.options.noext && inRepeatOrNegExt(portion, mark)) return this.braceExpand();
-		}
-		this.#rangeMark = mark;
-		return set;
-	}
-	parse(pattern) {
-		assertValidPattern(pattern);
-		const options = this.options;
-		if (pattern === "**") return GLOBSTAR;
-		if (pattern === "") return "";
-		const { nocase, nocaseMagicOnly, noext = false, dot, normalize } = options;
-		const rangeMark = this.#rangeMark;
-		const lit = rangeMark && pattern.includes(rangeMark) ? void 0 : literal(pattern, noext);
-		if (lit !== void 0 && !(nocase && !nocaseMagicOnly && pattern.toUpperCase() !== pattern.toLowerCase())) return this.#norm(lit);
-		if (this.#pending) return PENDING;
-		let m = this.#matchers.get(pattern);
-		if (!m) {
-			if (!noext) assertValidExtglobs(pattern);
-			m = new Matcher(pattern, {
-				nocase,
-				noext,
-				dot,
-				normalize,
-				...rangeMark && { rangeMark }
-			});
-			this.#matchers.set(pattern, m);
-		}
-		return m;
-	}
-	#slashSplit(p) {
-		if (this.preserveMultipleSlashes) return p.split("/");
-		else if (this.isWindows && /^\/\/[^/]+/.test(p)) return ["", ...p.split(/\/+/)];
-		else return p.split(/\/+/);
-	}
-	match(f, partial = this.partial) {
-		if (this.comment) return false;
-		if (this.empty) return f === "";
-		if (f === "/" && partial) return true;
-		const options = this.options;
-		let split = this.#cachedSplit(f);
-		if (!split) {
-			if (!partial && !this.#form && (this.#endCheck || this.#literalCheck) && lastChecked !== f) {
-				lastChecked = f;
-				const can = this.#canMatch(f);
-				if (can === "no") return options.flipNegate ? false : this.negate;
-				if (can === "yes") return options.flipNegate ? true : !this.negate;
-			}
-			split = this.#split(f);
-		}
-		const ff = split.parts;
-		const resolved = this.#level2 ? split.resolved ??= this.#levelTwoFileOptimize(ff) : ff;
-		const set = this.set;
-		let filename = ff[ff.length - 1];
-		if (!filename) for (let i = ff.length - 2; !filename && i >= 0; i--) filename = ff[i];
-		for (let r = 0; r < set.length; r++) {
-			const pattern = set[r];
-			const shape = partial ? void 0 : this.#shapes[r];
-			if (shape === "base" ? portionMatch(pattern[0], filename) : shape ? this.#matchShape(resolved, pattern, shape) : options.matchBase && pattern.length === 1 ? this.#matchRow([filename], [filename], pattern, partial) : this.#matchRow(ff, resolved, pattern, partial)) {
-				if (options.flipNegate) return true;
-				return !this.negate;
-			}
-		}
-		if (options.flipNegate) return false;
-		return this.negate;
-	}
-	static defaults(def) {
-		return minimatch.defaults(def).Minimatch;
-	}
-};
-/* c8 ignore stop */
-minimatch.Minimatch = Minimatch;
-minimatch.escape = escape;
-minimatch.unescape = unescape;
-// node_modules/lru-cache/dist/esm/node/index.min.js
-var S = channel("lru-cache:metrics");
-var W = tracingChannel("lru-cache");
-var L = typeof performance == "object" && performance && typeof performance.now == "function" ? performance : Date;
-var R = () => S.hasSubscribers || W.hasSubscribers;
-var U = /* @__PURE__ */ new Set();
-var M = typeof process == "object" && process ? process : {};
-var k = (d, e, t, i) => {
-	typeof M.emitWarning == "function" ? M.emitWarning(d, e, t, i) : console.error(`[${t}] ${e}: ${d}`);
-};
-var H = (d) => !U.has(d);
-var T = (d) => !!d && d === Math.floor(d) && d > 0 && isFinite(d);
-var j = (d) => T(d) ? d <= Math.pow(2, 8) ? Uint8Array : d <= Math.pow(2, 16) ? Uint16Array : d <= Math.pow(2, 32) ? Uint32Array : d <= Number.MAX_SAFE_INTEGER ? O : null : null;
-var O = class extends Array {
-	constructor(e) {
-		super(e), this.fill(0);
-	}
-};
-var x = class d {
-	heap;
-	length;
-	static #o = !1;
-	static create(e) {
-		let t = j(e);
-		if (!t) return [];
-		d.#o = !0;
-		let i = new d(e, t);
-		return d.#o = !1, i;
-	}
-	constructor(e, t) {
-		if (!d.#o) throw new TypeError("instantiate Stack using Stack.create(n)");
-		this.heap = new t(e), this.length = 0;
-	}
-	push(e) {
-		this.heap[this.length++] = e;
-	}
-	pop() {
-		return this.heap[--this.length];
-	}
-};
-var I = class d {
-	#o;
-	#c;
-	#S;
-	#O;
-	#w;
-	#M;
-	#I;
-	#m;
-	get perf() {
-		return this.#m;
-	}
-	ttl;
-	ttlResolution;
-	ttlAutopurge;
-	updateAgeOnGet;
-	updateAgeOnHas;
-	allowStale;
-	noDisposeOnSet;
-	noUpdateTTL;
-	maxEntrySize;
-	sizeCalculation;
-	noDeleteOnFetchRejection;
-	noDeleteOnStaleGet;
-	allowStaleOnFetchAbort;
-	allowStaleOnFetchRejection;
-	ignoreFetchAbort;
-	backgroundFetchSize;
-	#n;
-	#b;
-	#s;
-	#i;
-	#t;
-	#l;
-	#u;
-	#a;
-	#h;
-	#y;
-	#r;
-	#_;
-	#F;
-	#d;
-	#g;
-	#T;
-	#U;
-	#f;
-	#D;
-	static unsafeExposeInternals(e) {
-		return {
-			starts: e.#F,
-			ttls: e.#d,
-			autopurgeTimers: e.#g,
-			sizes: e.#_,
-			keyMap: e.#s,
-			keyList: e.#i,
-			valList: e.#t,
-			next: e.#l,
-			prev: e.#u,
-			get head() {
-				return e.#a;
-			},
-			get tail() {
-				return e.#h;
-			},
-			free: e.#y,
-			isBackgroundFetch: (t) => e.#e(t),
-			backgroundFetch: (t, i, s, n) => e.#P(t, i, s, n),
-			moveToTail: (t) => e.#L(t),
-			indexes: (t) => e.#A(t),
-			rindexes: (t) => e.#z(t),
-			isStale: (t) => e.#p(t)
-		};
-	}
-	get max() {
-		return this.#o;
-	}
-	get maxSize() {
-		return this.#c;
-	}
-	get calculatedSize() {
-		return this.#b;
-	}
-	get size() {
-		return this.#n;
-	}
-	get fetchMethod() {
-		return this.#M;
-	}
-	get memoMethod() {
-		return this.#I;
-	}
-	get dispose() {
-		return this.#S;
-	}
-	get onInsert() {
-		return this.#O;
-	}
-	get disposeAfter() {
-		return this.#w;
-	}
-	constructor(e) {
-		let { max: t = 0, ttl: i, ttlResolution: s = 1, ttlAutopurge: n, updateAgeOnGet: o, updateAgeOnHas: l, allowStale: h, dispose: r, onInsert: c, disposeAfter: m, noDisposeOnSet: _, noUpdateTTL: u, maxSize: g = 0, maxEntrySize: f = 0, sizeCalculation: y, fetchMethod: a, memoMethod: w, noDeleteOnFetchRejection: F, noDeleteOnStaleGet: b, allowStaleOnFetchRejection: p, allowStaleOnFetchAbort: A, ignoreFetchAbort: z, backgroundFetchSize: C = 1, perf: E } = e;
-		if (this.backgroundFetchSize = C, E !== void 0 && typeof E?.now != "function") throw new TypeError("perf option must have a now() method if specified");
-		if (this.#m = E ?? L, t !== 0 && !T(t)) throw new TypeError("max option must be a nonnegative integer");
-		let v = t ? j(t) : Array;
-		if (!v) throw new Error("invalid max value: " + t);
-		if (this.#o = t, this.#c = g, this.maxEntrySize = f || this.#c, this.sizeCalculation = y, this.sizeCalculation) {
-			if (!this.#c && !this.maxEntrySize) throw new TypeError("cannot set sizeCalculation without setting maxSize or maxEntrySize");
-			if (typeof this.sizeCalculation != "function") throw new TypeError("sizeCalculation set to non-function");
-		}
-		if (w !== void 0 && typeof w != "function") throw new TypeError("memoMethod must be a function if defined");
-		if (this.#I = w, a !== void 0 && typeof a != "function") throw new TypeError("fetchMethod must be a function if specified");
-		if (this.#M = a, this.#U = !!a, this.#s = /* @__PURE__ */ new Map(), this.#i = Array.from({ length: t }).fill(void 0), this.#t = Array.from({ length: t }).fill(void 0), this.#l = new v(t), this.#u = new v(t), this.#a = 0, this.#h = 0, this.#y = x.create(t), this.#n = 0, this.#b = 0, typeof r == "function" && (this.#S = r), typeof c == "function" && (this.#O = c), typeof m == "function" ? (this.#w = m, this.#r = []) : (this.#w = void 0, this.#r = void 0), this.#T = !!this.#S, this.#D = !!this.#O, this.#f = !!this.#w, this.noDisposeOnSet = !!_, this.noUpdateTTL = !!u, this.noDeleteOnFetchRejection = !!F, this.allowStaleOnFetchRejection = !!p, this.allowStaleOnFetchAbort = !!A, this.ignoreFetchAbort = !!z, this.maxEntrySize !== 0) {
-			if (this.#c !== 0 && !T(this.#c)) throw new TypeError("maxSize must be a positive integer if specified");
-			if (!T(this.maxEntrySize)) throw new TypeError("maxEntrySize must be a positive integer if specified");
-			this.#X();
-		}
-		if (this.allowStale = !!h, this.noDeleteOnStaleGet = !!b, this.updateAgeOnGet = !!o, this.updateAgeOnHas = !!l, this.ttlResolution = T(s) || s === 0 ? s : 1, this.ttlAutopurge = !!n, this.ttl = i || 0, this.ttl) {
-			if (!T(this.ttl)) throw new TypeError("ttl must be a positive integer if specified");
-			this.#k();
-		}
-		if (this.#o === 0 && this.ttl === 0 && this.#c === 0) throw new TypeError("At least one of max, maxSize, or ttl is required");
-		if (!this.ttlAutopurge && !this.#o && !this.#c) {
-			let D = "LRU_CACHE_UNBOUNDED";
-			H(D) && (U.add(D), k("TTL caching without ttlAutopurge, max, or maxSize can result in unbounded memory consumption.", "UnboundedCacheWarning", D, d));
-		}
-	}
-	getRemainingTTL(e) {
-		return this.#s.has(e) ? 1 / 0 : 0;
-	}
-	#k() {
-		let e = new O(this.#o), t = new O(this.#o);
-		this.#d = e, this.#F = t;
-		let i = this.ttlAutopurge ? Array.from({ length: this.#o }) : void 0;
-		this.#g = i, this.#H = (h, r, c = this.#m.now()) => {
-			t[h] = r !== 0 ? c : 0, e[h] = r, s(h, r);
-		}, this.#R = (h) => {
-			t[h] = e[h] !== 0 ? this.#m.now() : 0, s(h, e[h]);
-		};
-		let s = this.ttlAutopurge ? (h, r) => {
-			if (i?.[h] && (clearTimeout(i[h]), i[h] = void 0), r && r !== 0 && i) {
-				let c = setTimeout(() => {
-					this.#p(h) ? (this.#E(this.#i[h], "expire"), i[h] = void 0) : s(h, l(h));
-				}, r + 1);
-				c.unref && c.unref(), i[h] = c;
-			}
-		} : () => {};
-		this.#v = (h, r) => {
-			if (e[r]) {
-				let c = e[r], m = t[r];
-				if (!c || !m) return;
-				h.ttl = c, h.start = m, h.now = n || o();
-				h.remainingTTL = c - (h.now - m);
-			}
-		};
-		let n = 0, o = () => {
-			let h = this.#m.now();
-			if (this.ttlResolution > 0) {
-				n = h;
-				let r = setTimeout(() => n = 0, this.ttlResolution);
-				r.unref && r.unref();
-			}
-			return h;
-		};
-		this.getRemainingTTL = (h) => {
-			let r = this.#s.get(h);
-			return r === void 0 ? 0 : l(r);
-		};
-		let l = (h) => {
-			let r = e[h], c = t[h];
-			if (!r || !c) return 1 / 0;
-			return r - ((n || o()) - c);
-		};
-		this.#p = (h) => {
-			let r = t[h], c = e[h];
-			return !!c && !!r && (n || o()) - r > c;
-		};
-	}
-	#R = () => {};
-	#v = () => {};
-	#H = () => {};
-	#p = () => !1;
-	#X() {
-		let e = new O(this.#o);
-		this.#b = 0, this.#_ = e, this.#x = (t) => {
-			this.#b -= e[t], e[t] = 0;
-		}, this.#N = (t, i, s, n) => {
-			if (!T(s)) {
-				if (this.#e(i)) return this.backgroundFetchSize;
-				if (n) {
-					if (typeof n != "function") throw new TypeError("sizeCalculation must be a function");
-					if (s = n(i, t), !T(s)) throw new TypeError("sizeCalculation return invalid (expect positive integer)");
-				} else throw new TypeError("invalid size value (must be positive integer). When maxSize or maxEntrySize is used, sizeCalculation or size must be set.");
-			}
-			return s;
-		}, this.#j = (t, i, s) => {
-			if (e[t] = i, this.#c) {
-				let n = this.#c - e[t];
-				for (; this.#b > n;) this.#G(!0);
-			}
-			this.#b += e[t], s && (s.entrySize = i, s.totalCalculatedSize = this.#b);
-		};
-	}
-	#x = (e) => {};
-	#j = (e, t, i) => {};
-	#N = (e, t, i, s) => {
-		if (i || s) throw new TypeError("cannot set size without setting maxSize or maxEntrySize on cache");
-		return 0;
-	};
-	*#A({ allowStale: e = this.allowStale } = {}) {
-		if (this.#n) for (let t = this.#h; this.#V(t) && ((e || !this.#p(t)) && (yield t), t !== this.#a);) t = this.#u[t];
-	}
-	*#z({ allowStale: e = this.allowStale } = {}) {
-		if (this.#n) for (let t = this.#a; this.#V(t) && ((e || !this.#p(t)) && (yield t), t !== this.#h);) t = this.#l[t];
-	}
-	#V(e) {
-		return e !== void 0 && this.#s.get(this.#i[e]) === e;
-	}
-	*entries() {
-		for (let e of this.#A()) this.#t[e] !== void 0 && this.#i[e] !== void 0 && !this.#e(this.#t[e]) && (yield [this.#i[e], this.#t[e]]);
-	}
-	*rentries() {
-		for (let e of this.#z()) this.#t[e] !== void 0 && this.#i[e] !== void 0 && !this.#e(this.#t[e]) && (yield [this.#i[e], this.#t[e]]);
-	}
-	*keys() {
-		for (let e of this.#A()) {
-			let t = this.#i[e];
-			t !== void 0 && !this.#e(this.#t[e]) && (yield t);
-		}
-	}
-	*rkeys() {
-		for (let e of this.#z()) {
-			let t = this.#i[e];
-			t !== void 0 && !this.#e(this.#t[e]) && (yield t);
-		}
-	}
-	*values() {
-		for (let e of this.#A()) this.#t[e] !== void 0 && !this.#e(this.#t[e]) && (yield this.#t[e]);
-	}
-	*rvalues() {
-		for (let e of this.#z()) this.#t[e] !== void 0 && !this.#e(this.#t[e]) && (yield this.#t[e]);
-	}
-	[Symbol.iterator]() {
-		return this.entries();
-	}
-	[Symbol.toStringTag] = "LRUCache";
-	find(e, t = {}) {
-		for (let i of this.#A()) {
-			let s = this.#t[i], n = this.#e(s) ? s.__staleWhileFetching : s;
-			if (n !== void 0 && e(n, this.#i[i], this)) return this.#C(this.#i[i], t);
-		}
-	}
-	forEach(e, t = this) {
-		for (let i of this.#A()) {
-			let s = this.#t[i], n = this.#e(s) ? s.__staleWhileFetching : s;
-			n !== void 0 && e.call(t, n, this.#i[i], this);
-		}
-	}
-	rforEach(e, t = this) {
-		for (let i of this.#z()) {
-			let s = this.#t[i], n = this.#e(s) ? s.__staleWhileFetching : s;
-			n !== void 0 && e.call(t, n, this.#i[i], this);
-		}
-	}
-	purgeStale() {
-		let e = !1;
-		for (let t of this.#z({ allowStale: !0 })) this.#p(t) && (this.#E(this.#i[t], "expire"), e = !0);
-		return e;
-	}
-	info(e) {
-		let t = this.#s.get(e);
-		if (t === void 0) return;
-		let i = this.#t[t], s = this.#e(i) ? i.__staleWhileFetching : i;
-		if (s === void 0) return;
-		let n = { value: s };
-		if (this.#d && this.#F) {
-			let o = this.#d[t], l = this.#F[t];
-			if (o && l) n.ttl = o - (this.#m.now() - l), n.start = Date.now();
-		}
-		return this.#_ && (n.size = this.#_[t]), n;
-	}
-	dump() {
-		let e = [];
-		for (let t of this.#A({ allowStale: !0 })) {
-			let i = this.#i[t], s = this.#t[t], n = this.#e(s) ? s.__staleWhileFetching : s;
-			if (n === void 0 || i === void 0) continue;
-			let o = { value: n };
-			if (this.#d && this.#F) {
-				o.ttl = this.#d[t];
-				let l = this.#m.now() - this.#F[t];
-				o.start = Math.floor(Date.now() - l);
-			}
-			this.#_ && (o.size = this.#_[t]), e.unshift([i, o]);
-		}
-		return e;
-	}
-	load(e) {
-		this.clear();
-		for (let [t, i] of e) {
-			if (i.start) {
-				let s = Date.now() - i.start;
-				i.start = this.#m.now() - s;
-			}
-			this.#W(t, i.value, i);
-		}
-	}
-	set(e, t, i = {}) {
-		let { status: s = S.hasSubscribers ? {} : void 0 } = i;
-		i.status = s, s && (s.op = "set", s.key = e, t !== void 0 && (s.value = t), s.cache = this);
-		let n = this.#W(e, t, i);
-		return s && S.hasSubscribers && S.publish(s), n;
-	}
-	#W(e, t, i, s) {
-		let { ttl: n = this.ttl, start: o, noDisposeOnSet: l = this.noDisposeOnSet, sizeCalculation: h = this.sizeCalculation, status: r } = i, c = this.#e(t);
-		if (t === void 0) return r && (r.set = "deleted"), this.delete(e), this;
-		let { noUpdateTTL: m = this.noUpdateTTL } = i;
-		r && !c && (r.value = t);
-		let _ = this.#N(e, t, i.size || 0, h, r);
-		if (this.maxEntrySize && _ > this.maxEntrySize) return this.#E(e, "set"), r && (r.set = "miss", r.maxEntrySizeExceeded = !0), this;
-		let u = this.#n === 0 ? void 0 : this.#s.get(e);
-		if (u === void 0) u = this.#n === 0 ? this.#h : this.#y.length !== 0 ? this.#y.pop() : this.#n === this.#o ? this.#G(!1) : this.#n, this.#i[u] = e, this.#t[u] = t, this.#s.set(e, u), this.#l[this.#h] = u, this.#u[u] = this.#h, this.#h = u, this.#n++, this.#j(u, _, r), r && (r.set = "add"), m = !1, this.#D && !c && this.#O?.(t, e, "add");
-		else {
-			this.#L(u);
-			let g = this.#t[u];
-			if (t !== g) {
-				if (!l) if (this.#e(g)) {
-					g !== s && g.__abortController.abort(/* @__PURE__ */ new Error("replaced"));
-					let { __staleWhileFetching: f } = g;
-					f !== void 0 && f !== t && (this.#T && this.#S?.(f, e, "set"), this.#f && this.#r?.push([
-						f,
-						e,
-						"set"
-					]));
-				} else this.#T && this.#S?.(g, e, "set"), this.#f && this.#r?.push([
-					g,
-					e,
-					"set"
-				]);
-				if (this.#x(u), this.#j(u, _, r), this.#t[u] = t, !c) {
-					let f = g && this.#e(g) ? g.__staleWhileFetching : g, y = f === void 0 ? "add" : t !== f ? "replace" : "update";
-					r && (r.set = y, f !== void 0 && (r.oldValue = f)), this.#D && this.onInsert?.(t, e, y);
-				}
-			} else c || (r && (r.set = "update"), this.#D && this.onInsert?.(t, e, "update"));
-		}
-		if (n !== 0 && !this.#d && this.#k(), this.#d && (m || this.#H(u, n, o), r && this.#v(r, u)), !l && this.#f && this.#r) {
-			let g = this.#r, f;
-			for (; f = g?.shift();) this.#w?.(...f);
-		}
-		return this;
-	}
-	pop() {
-		try {
-			for (; this.#n;) {
-				let e = this.#t[this.#a];
-				if (this.#G(!0), this.#e(e)) {
-					if (e.__staleWhileFetching) return e.__staleWhileFetching;
-				} else if (e !== void 0) return e;
-			}
-		} finally {
-			if (this.#f && this.#r) {
-				let e = this.#r, t;
-				for (; t = e?.shift();) this.#w?.(...t);
-			}
-		}
-	}
-	#G(e) {
-		let t = this.#a, i = this.#i[t], s = this.#t[t], n = this.#e(s);
-		n && s.__abortController.abort(/* @__PURE__ */ new Error("evicted"));
-		let o = n ? s.__staleWhileFetching : s;
-		return (this.#T || this.#f) && o !== void 0 && (this.#T && this.#S?.(o, i, "evict"), this.#f && this.#r?.push([
-			o,
-			i,
-			"evict"
-		])), this.#x(t), this.#g?.[t] && (clearTimeout(this.#g[t]), this.#g[t] = void 0), e && (this.#i[t] = void 0, this.#t[t] = void 0, this.#y.push(t)), this.#n === 1 ? (this.#a = this.#h = 0, this.#y.length = 0) : this.#a = this.#l[t], this.#s.delete(i), this.#n--, t;
-	}
-	has(e, t = {}) {
-		let { status: i = S.hasSubscribers ? {} : void 0 } = t;
-		t.status = i, i && (i.op = "has", i.key = e, i.cache = this);
-		let s = this.#Y(e, t);
-		return S.hasSubscribers && S.publish(i), s;
-	}
-	#Y(e, t = {}) {
-		let { updateAgeOnHas: i = this.updateAgeOnHas, status: s } = t, n = this.#s.get(e);
-		if (n !== void 0) {
-			let o = this.#t[n];
-			if (this.#e(o) && o.__staleWhileFetching === void 0) return !1;
-			if (this.#p(n)) s && (s.has = "stale", this.#v(s, n));
-			else return i && this.#R(n), s && (s.has = "hit", this.#v(s, n)), !0;
-		} else s && (s.has = "miss");
-		return !1;
-	}
-	peek(e, t = {}) {
-		let { status: i = R() ? {} : void 0 } = t;
-		i && (i.op = "peek", i.key = e, i.cache = this), t.status = i;
-		let s = this.#J(e, t);
-		return S.hasSubscribers && S.publish(i), s;
-	}
-	#J(e, t) {
-		let { status: i, allowStale: s = this.allowStale } = t, n = this.#s.get(e);
-		if (n === void 0 || !s && this.#p(n)) {
-			i && (i.peek = n === void 0 ? "miss" : "stale");
-			return;
-		}
-		let o = this.#t[n], l = this.#e(o) ? o.__staleWhileFetching : o;
-		return i && (l !== void 0 ? (i.peek = "hit", i.value = l) : i.peek = "miss"), l;
-	}
-	#P(e, t, i, s) {
-		let n = t === void 0 ? void 0 : this.#t[t];
-		if (this.#e(n)) return n;
-		let o = new AbortController(), { signal: l } = i;
-		l?.addEventListener("abort", () => o.abort(l.reason), { signal: o.signal });
-		let h = {
-			signal: o.signal,
-			options: i,
-			context: s
-		}, r = (f, y = !1) => {
-			let { aborted: a } = o.signal, w = i.ignoreFetchAbort && f !== void 0, F = i.ignoreFetchAbort || !!(i.allowStaleOnFetchAbort && f !== void 0);
-			if (i.status && (a && !y ? (i.status.fetchAborted = !0, i.status.fetchError = o.signal.reason, w && (i.status.fetchAbortIgnored = !0)) : i.status.fetchResolved = !0), a && !w && !y) return m(o.signal.reason, F);
-			let b = u, p = this.#t[t];
-			return (p === u || p === void 0 && w && y) && (f === void 0 ? b.__staleWhileFetching !== void 0 ? this.#t[t] = b.__staleWhileFetching : this.#E(e, "fetch") : (i.status && (i.status.fetchUpdated = !0), this.#W(e, f, h.options, b))), f;
-		}, c = (f) => (i.status && (i.status.fetchRejected = !0, i.status.fetchError = f), m(f, !1)), m = (f, y) => {
-			let { aborted: a } = o.signal, w = a && i.allowStaleOnFetchAbort, F = w || i.allowStaleOnFetchRejection, b = F || i.noDeleteOnFetchRejection, p = u;
-			if (this.#t[t] === u && (!b || !y && p.__staleWhileFetching === void 0 ? this.#E(e, "fetch") : w || (this.#t[t] = p.__staleWhileFetching)), F) return i.status && p.__staleWhileFetching !== void 0 && (i.status.returnedStale = !0), p.__staleWhileFetching;
-			if (p.__returned === p) throw f;
-		}, _ = (f, y) => {
-			let a = this.#M?.(e, n, h);
-			o.signal.addEventListener("abort", () => {
-				(!i.ignoreFetchAbort || i.allowStaleOnFetchAbort) && (f(void 0), i.allowStaleOnFetchAbort && (f = (w) => r(w, !0)));
-			}), a && a instanceof Promise ? a.then((w) => f(w === void 0 ? void 0 : w), y) : a !== void 0 && f(a);
-		};
-		i.status && (i.status.fetchDispatched = !0);
-		let u = new Promise(_).then(r, c), g = Object.assign(u, {
-			__abortController: o,
-			__staleWhileFetching: n,
-			__returned: void 0
-		});
-		return t === void 0 ? (this.#W(e, g, {
-			...h.options,
-			status: void 0
-		}), t = this.#s.get(e)) : this.#t[t] = g, g;
-	}
-	#e(e) {
-		if (!this.#U) return !1;
-		let t = e;
-		return !!t && t instanceof Promise && t.hasOwnProperty("__staleWhileFetching") && t.__abortController instanceof AbortController;
-	}
-	fetch(e, t = {}) {
-		let i = W.hasSubscribers, { status: s = R() ? {} : void 0 } = t;
-		t.status = s, s && t.context && (s.context = t.context);
-		let n = this.#B(e, t);
-		return s && i && (s.trace = !0, W.tracePromise(() => n, s).catch(() => {})), n;
-	}
-	async #B(e, t = {}) {
-		let { allowStale: i = this.allowStale, updateAgeOnGet: s = this.updateAgeOnGet, noDeleteOnStaleGet: n = this.noDeleteOnStaleGet, ttl: o = this.ttl, noDisposeOnSet: l = this.noDisposeOnSet, size: h = 0, sizeCalculation: r = this.sizeCalculation, noUpdateTTL: c = this.noUpdateTTL, noDeleteOnFetchRejection: m = this.noDeleteOnFetchRejection, allowStaleOnFetchRejection: _ = this.allowStaleOnFetchRejection, ignoreFetchAbort: u = this.ignoreFetchAbort, allowStaleOnFetchAbort: g = this.allowStaleOnFetchAbort, context: f, forceRefresh: y = !1, status: a, signal: w } = t;
-		if (a && (a.op = "fetch", a.key = e, y && (a.forceRefresh = !0), a.cache = this), !this.#U) return a && (a.fetch = "get"), this.#C(e, {
-			allowStale: i,
-			updateAgeOnGet: s,
-			noDeleteOnStaleGet: n,
-			status: a
-		});
-		let F = {
-			allowStale: i,
-			updateAgeOnGet: s,
-			noDeleteOnStaleGet: n,
-			ttl: o,
-			noDisposeOnSet: l,
-			size: h,
-			sizeCalculation: r,
-			noUpdateTTL: c,
-			noDeleteOnFetchRejection: m,
-			allowStaleOnFetchRejection: _,
-			allowStaleOnFetchAbort: g,
-			ignoreFetchAbort: u,
-			status: a,
-			signal: w
-		}, b = this.#s.get(e);
-		if (b === void 0) {
-			a && (a.fetch = "miss");
-			let p = this.#P(e, b, F, f);
-			return p.__returned = p;
-		} else {
-			let p = this.#t[b];
-			if (this.#e(p)) {
-				let v = i && p.__staleWhileFetching !== void 0;
-				return a && (a.fetch = "inflight", v && (a.returnedStale = !0)), v ? p.__staleWhileFetching : p.__returned = p;
-			}
-			let A = this.#p(b);
-			if (!y && !A) return a && (a.fetch = "hit"), this.#L(b), s && this.#R(b), a && this.#v(a, b), p;
-			let z = this.#P(e, b, F, f), E = z.__staleWhileFetching !== void 0 && i;
-			return a && (a.fetch = A ? "stale" : "refresh", E && A && (a.returnedStale = !0)), E ? z.__staleWhileFetching : z.__returned = z;
-		}
-	}
-	forceFetch(e, t = {}) {
-		let i = W.hasSubscribers, { status: s = R() ? {} : void 0 } = t;
-		t.status = s, s && t.context && (s.context = t.context);
-		let n = this.#K(e, t);
-		return s && i && (s.trace = !0, W.tracePromise(() => n, s).catch(() => {})), n;
-	}
-	async #K(e, t = {}) {
-		let i = await this.#B(e, t);
-		if (i === void 0) throw new Error("fetch() returned undefined");
-		return i;
-	}
-	memo(e, t = {}) {
-		let { status: i = S.hasSubscribers ? {} : void 0 } = t;
-		t.status = i, i && (i.op = "memo", i.key = e, t.context && (i.context = t.context), i.cache = this);
-		let s = this.#Q(e, t);
-		return i && (i.value = s), S.hasSubscribers && S.publish(i), s;
-	}
-	#Q(e, t = {}) {
-		let i = this.#I;
-		if (!i) throw new Error("no memoMethod provided to constructor");
-		let { context: s, status: n, forceRefresh: o, ...l } = t;
-		n && o && (n.forceRefresh = !0);
-		let h = this.#C(e, l), r = o || h === void 0;
-		if (n && (n.memo = r ? "miss" : "hit", r || (n.value = h)), !r) return h;
-		let c = i(e, h, {
-			options: l,
-			context: s
-		});
-		return n && (n.value = c), this.#W(e, c, l), c;
-	}
-	get(e, t = {}) {
-		let { status: i = S.hasSubscribers ? {} : void 0 } = t;
-		t.status = i, i && (i.op = "get", i.key = e, i.cache = this);
-		let s = this.#C(e, t);
-		return i && (s !== void 0 && (i.value = s), S.hasSubscribers && S.publish(i)), s;
-	}
-	#C(e, t = {}) {
-		let { allowStale: i = this.allowStale, updateAgeOnGet: s = this.updateAgeOnGet, noDeleteOnStaleGet: n = this.noDeleteOnStaleGet, status: o } = t, l = this.#s.get(e);
-		if (l === void 0) {
-			o && (o.get = "miss");
-			return;
-		}
-		let h = this.#t[l], r = this.#e(h);
-		return o && this.#v(o, l), this.#p(l) ? r ? (o && (o.get = "stale-fetching"), i && h.__staleWhileFetching !== void 0 ? (o && (o.returnedStale = !0), h.__staleWhileFetching) : void 0) : (n || this.#E(e, "expire"), o && (o.get = "stale"), i ? (o && (o.returnedStale = !0), h) : void 0) : (o && (o.get = r ? "fetching" : "hit"), this.#L(l), s && this.#R(l), r ? h.__staleWhileFetching : h);
-	}
-	#$(e, t) {
-		this.#u[t] = e, this.#l[e] = t;
-	}
-	#L(e) {
-		e !== this.#h && (e === this.#a ? this.#a = this.#l[e] : this.#$(this.#u[e], this.#l[e]), this.#$(this.#h, e), this.#h = e);
-	}
-	delete(e) {
-		return this.#E(e, "delete");
-	}
-	#E(e, t) {
-		S.hasSubscribers && S.publish({
-			op: "delete",
-			delete: t,
-			key: e,
-			cache: this
-		});
-		let i = !1;
-		if (this.#n !== 0) {
-			let s = this.#s.get(e);
-			if (s !== void 0) if (this.#g?.[s] && (clearTimeout(this.#g[s]), this.#g[s] = void 0), i = !0, this.#n === 1) this.#q(t);
-			else {
-				this.#x(s);
-				let n = this.#t[s];
-				if (this.#e(n) ? n.__abortController.abort(/* @__PURE__ */ new Error("deleted")) : (this.#T || this.#f) && (this.#T && this.#S?.(n, e, t), this.#f && this.#r?.push([
-					n,
-					e,
-					t
-				])), this.#s.delete(e), this.#i[s] = void 0, this.#t[s] = void 0, s === this.#h) this.#h = this.#u[s];
-				else if (s === this.#a) this.#a = this.#l[s];
-				else {
-					let o = this.#u[s];
-					this.#l[o] = this.#l[s];
-					let l = this.#l[s];
-					this.#u[l] = this.#u[s];
-				}
-				this.#n--, this.#y.push(s);
-			}
-		}
-		if (this.#f && this.#r?.length) {
-			let s = this.#r, n;
-			for (; n = s?.shift();) this.#w?.(...n);
-		}
-		return i;
-	}
-	clear() {
-		return this.#q("delete");
-	}
-	#q(e) {
-		for (let t of this.#z({ allowStale: !0 })) {
-			let i = this.#t[t];
-			if (this.#e(i)) i.__abortController.abort(/* @__PURE__ */ new Error("deleted"));
-			else {
-				let s = this.#i[t];
-				this.#T && this.#S?.(i, s, e), this.#f && this.#r?.push([
-					i,
-					s,
-					e
-				]);
-			}
-		}
-		if (this.#s.clear(), this.#t.fill(void 0), this.#i.fill(void 0), this.#d && this.#F) {
-			this.#d.fill(0), this.#F.fill(0);
-			for (let t of this.#g ?? []) t !== void 0 && clearTimeout(t);
-			this.#g?.fill(void 0);
-		}
-		if (this.#_ && this.#_.fill(0), this.#a = 0, this.#h = 0, this.#y.length = 0, this.#b = 0, this.#n = 0, this.#f && this.#r) {
-			let t = this.#r, i;
-			for (; i = t?.shift();) this.#w?.(...i);
-		}
-	}
-};
-// node_modules/minipass/dist/esm/index.js
-const proc = typeof process === "object" && process ? process : {
-	stdout: null,
-	stderr: null
-};
-/**
-* Return true if the argument is a Minipass stream, Node stream, or something
-* else that Minipass can interact with.
-*/
-const isStream = (s) => !!s && typeof s === "object" && (s instanceof Minipass || s instanceof Stream || isReadable(s) || isWritable(s));
-/**
-* Return true if the argument is a valid {@link Minipass.Readable}
-*/
-const isReadable = (s) => !!s && typeof s === "object" && s instanceof EventEmitter && typeof s.pipe === "function" && s.pipe !== Stream.Writable.prototype.pipe;
-/**
-* Return true if the argument is a valid {@link Minipass.Writable}
-*/
-const isWritable = (s) => !!s && typeof s === "object" && s instanceof EventEmitter && typeof s.write === "function" && typeof s.end === "function";
-const EOF = Symbol("EOF");
-const MAYBE_EMIT_END = Symbol("maybeEmitEnd");
-const EMITTED_END = Symbol("emittedEnd");
-const EMITTING_END = Symbol("emittingEnd");
-const EMITTED_ERROR = Symbol("emittedError");
-const CLOSED = Symbol("closed");
-const READ = Symbol("read");
-const FLUSH = Symbol("flush");
-const FLUSHCHUNK = Symbol("flushChunk");
-const ENCODING = Symbol("encoding");
-const DECODER = Symbol("decoder");
-const FLOWING = Symbol("flowing");
-const PAUSED = Symbol("paused");
-const RESUME = Symbol("resume");
-const BUFFER = Symbol("buffer");
-const PIPES = Symbol("pipes");
-const BUFFERLENGTH = Symbol("bufferLength");
-const BUFFERPUSH = Symbol("bufferPush");
-const BUFFERSHIFT = Symbol("bufferShift");
-const OBJECTMODE = Symbol("objectMode");
-const DESTROYED = Symbol("destroyed");
-const ERROR = Symbol("error");
-const EMITDATA = Symbol("emitData");
-const EMITEND = Symbol("emitEnd");
-const EMITEND2 = Symbol("emitEnd2");
-const ASYNC = Symbol("async");
-const ABORT = Symbol("abort");
-const ABORTED = Symbol("aborted");
-const SIGNAL = Symbol("signal");
-const DATALISTENERS = Symbol("dataListeners");
-const DISCARDED = Symbol("discarded");
-const defer = (fn) => Promise.resolve().then(fn);
-const nodefer = (fn) => fn();
-const isEndish = (ev) => ev === "end" || ev === "finish" || ev === "prefinish";
-const isArrayBufferLike = (b) => b instanceof ArrayBuffer || !!b && typeof b === "object" && b.constructor && b.constructor.name === "ArrayBuffer" && b.byteLength >= 0;
-const isArrayBufferView = (b) => !Buffer.isBuffer(b) && ArrayBuffer.isView(b);
-/**
-* Internal class representing a pipe to a destination stream.
-*
-* @internal
-*/
-var Pipe = class {
-	src;
-	dest;
-	opts;
-	ondrain;
-	constructor(src, dest, opts) {
-		this.src = src;
-		this.dest = dest;
-		this.opts = opts;
-		this.ondrain = () => src[RESUME]();
-		this.dest.on("drain", this.ondrain);
-	}
-	unpipe() {
-		this.dest.removeListener("drain", this.ondrain);
-	}
-	/* c8 ignore start */
-	proxyErrors(_er) {}
-	/* c8 ignore stop */
-	end() {
-		this.unpipe();
-		if (this.opts.end) this.dest.end();
-	}
-};
-/**
-* Internal class representing a pipe to a destination stream where
-* errors are proxied.
-*
-* @internal
-*/
-var PipeProxyErrors = class extends Pipe {
-	unpipe() {
-		this.src.removeListener("error", this.proxyErrors);
-		super.unpipe();
-	}
-	constructor(src, dest, opts) {
-		super(src, dest, opts);
-		this.proxyErrors = (er) => this.dest.emit("error", er);
-		src.on("error", this.proxyErrors);
-	}
-};
-const isObjectModeOptions = (o) => !!o.objectMode;
-const isEncodingOptions = (o) => !o.objectMode && !!o.encoding && o.encoding !== "buffer";
-/**
-* Main export, the Minipass class
-*
-* `RType` is the type of data emitted, defaults to Buffer
-*
-* `WType` is the type of data to be written, if RType is buffer or string,
-* then any {@link Minipass.ContiguousData} is allowed.
-*
-* `Events` is the set of event handler signatures that this object
-* will emit, see {@link Minipass.Events}
-*/
-var Minipass = class extends EventEmitter {
-	[FLOWING] = false;
-	[PAUSED] = false;
-	[PIPES] = [];
-	[BUFFER] = [];
-	[OBJECTMODE];
-	[ENCODING];
-	[ASYNC];
-	[DECODER];
-	[EOF] = false;
-	[EMITTED_END] = false;
-	[EMITTING_END] = false;
-	[CLOSED] = false;
-	[EMITTED_ERROR] = null;
-	[BUFFERLENGTH] = 0;
-	[DESTROYED] = false;
-	[SIGNAL];
-	[ABORTED] = false;
-	[DATALISTENERS] = 0;
-	[DISCARDED] = false;
-	/**
-	* true if the stream can be written
-	*/
-	writable = true;
-	/**
-	* true if the stream can be read
-	*/
-	readable = true;
-	/**
-	* If `RType` is Buffer, then options do not need to be provided.
-	* Otherwise, an options object must be provided to specify either
-	* {@link Minipass.SharedOptions.objectMode} or
-	* {@link Minipass.SharedOptions.encoding}, as appropriate.
-	*/
-	constructor(...args) {
-		const options = args[0] || {};
-		super();
-		if (options.objectMode && typeof options.encoding === "string") throw new TypeError("Encoding and objectMode may not be used together");
-		if (isObjectModeOptions(options)) {
-			this[OBJECTMODE] = true;
-			this[ENCODING] = null;
-		} else if (isEncodingOptions(options)) {
-			this[ENCODING] = options.encoding;
-			this[OBJECTMODE] = false;
-		} else {
-			this[OBJECTMODE] = false;
-			this[ENCODING] = null;
-		}
-		this[ASYNC] = !!options.async;
-		this[DECODER] = this[ENCODING] ? new StringDecoder$1(this[ENCODING]) : null;
-		if (options && options.debugExposeBuffer === true) Object.defineProperty(this, "buffer", { get: () => this[BUFFER] });
-		if (options && options.debugExposePipes === true) Object.defineProperty(this, "pipes", { get: () => this[PIPES] });
-		const { signal } = options;
-		if (signal) {
-			this[SIGNAL] = signal;
-			if (signal.aborted) this[ABORT]();
-			else signal.addEventListener("abort", () => this[ABORT]());
-		}
-	}
-	/**
-	* The amount of data stored in the buffer waiting to be read.
-	*
-	* For Buffer strings, this will be the total byte length.
-	* For string encoding streams, this will be the string character length,
-	* according to JavaScript's `string.length` logic.
-	* For objectMode streams, this is a count of the items waiting to be
-	* emitted.
-	*/
-	get bufferLength() {
-		return this[BUFFERLENGTH];
-	}
-	/**
-	* The `BufferEncoding` currently in use, or `null`
-	*/
-	get encoding() {
-		return this[ENCODING];
-	}
-	/**
-	* @deprecated - This is a read only property
-	*/
-	set encoding(_enc) {
-		throw new Error("Encoding must be set at instantiation time");
-	}
-	/**
-	* @deprecated - Encoding may only be set at instantiation time
-	*/
-	setEncoding(_enc) {
-		throw new Error("Encoding must be set at instantiation time");
-	}
-	/**
-	* True if this is an objectMode stream
-	*/
-	get objectMode() {
-		return this[OBJECTMODE];
-	}
-	/**
-	* @deprecated - This is a read-only property
-	*/
-	set objectMode(_om) {
-		throw new Error("objectMode must be set at instantiation time");
-	}
-	/**
-	* true if this is an async stream
-	*/
-	get ["async"]() {
-		return this[ASYNC];
-	}
-	/**
-	* Set to true to make this stream async.
-	*
-	* Once set, it cannot be unset, as this would potentially cause incorrect
-	* behavior.  Ie, a sync stream can be made async, but an async stream
-	* cannot be safely made sync.
-	*/
-	set ["async"](a) {
-		this[ASYNC] = this[ASYNC] || !!a;
-	}
-	[ABORT]() {
-		this[ABORTED] = true;
-		this.emit("abort", this[SIGNAL]?.reason);
-		this.destroy(this[SIGNAL]?.reason);
-	}
-	/**
-	* True if the stream has been aborted.
-	*/
-	get aborted() {
-		return this[ABORTED];
-	}
-	/**
-	* No-op setter. Stream aborted status is set via the AbortSignal provided
-	* in the constructor options.
-	*/
-	set aborted(_) {}
-	write(chunk, encoding, cb) {
-		if (this[ABORTED]) return false;
-		if (this[EOF]) throw new Error("write after end");
-		if (this[DESTROYED]) {
-			this.emit("error", Object.assign(/* @__PURE__ */ new Error("Cannot call write after a stream was destroyed"), { code: "ERR_STREAM_DESTROYED" }));
-			return true;
-		}
-		if (typeof encoding === "function") {
-			cb = encoding;
-			encoding = "utf8";
-		}
-		if (!encoding) encoding = "utf8";
-		const fn = this[ASYNC] ? defer : nodefer;
-		if (!this[OBJECTMODE] && !Buffer.isBuffer(chunk)) {
-			if (isArrayBufferView(chunk)) chunk = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-			else if (isArrayBufferLike(chunk)) chunk = Buffer.from(chunk);
-			else if (typeof chunk !== "string") throw new Error("Non-contiguous data written to non-objectMode stream");
-		}
-		if (this[OBJECTMODE]) {
-			/* c8 ignore start */
-			if (this[FLOWING] && this[BUFFERLENGTH] !== 0) this[FLUSH](true);
-			/* c8 ignore stop */
-			if (this[FLOWING]) this.emit("data", chunk);
-			else this[BUFFERPUSH](chunk);
-			if (this[BUFFERLENGTH] !== 0) this.emit("readable");
-			if (cb) fn(cb);
-			return this[FLOWING];
-		}
-		if (!chunk.length) {
-			if (this[BUFFERLENGTH] !== 0) this.emit("readable");
-			if (cb) fn(cb);
-			return this[FLOWING];
-		}
-		if (typeof chunk === "string" && !(encoding === this[ENCODING] && !this[DECODER]?.lastNeed)) chunk = Buffer.from(chunk, encoding);
-		if (Buffer.isBuffer(chunk) && this[ENCODING]) chunk = this[DECODER].write(chunk);
-		if (this[FLOWING] && this[BUFFERLENGTH] !== 0) this[FLUSH](true);
-		if (this[FLOWING]) this.emit("data", chunk);
-		else this[BUFFERPUSH](chunk);
-		if (this[BUFFERLENGTH] !== 0) this.emit("readable");
-		if (cb) fn(cb);
-		return this[FLOWING];
-	}
-	/**
-	* Low-level explicit read method.
-	*
-	* In objectMode, the argument is ignored, and one item is returned if
-	* available.
-	*
-	* `n` is the number of bytes (or in the case of encoding streams,
-	* characters) to consume. If `n` is not provided, then the entire buffer
-	* is returned, or `null` is returned if no data is available.
-	*
-	* If `n` is greater that the amount of data in the internal buffer,
-	* then `null` is returned.
-	*/
-	read(n) {
-		if (this[DESTROYED]) return null;
-		this[DISCARDED] = false;
-		if (this[BUFFERLENGTH] === 0 || n === 0 || n && n > this[BUFFERLENGTH]) {
-			this[MAYBE_EMIT_END]();
-			return null;
-		}
-		if (this[OBJECTMODE]) n = null;
-		if (this[BUFFER].length > 1 && !this[OBJECTMODE]) this[BUFFER] = [this[ENCODING] ? this[BUFFER].join("") : Buffer.concat(this[BUFFER], this[BUFFERLENGTH])];
-		const ret = this[READ](n || null, this[BUFFER][0]);
-		this[MAYBE_EMIT_END]();
-		return ret;
-	}
-	[READ](n, chunk) {
-		if (this[OBJECTMODE]) this[BUFFERSHIFT]();
-		else {
-			const c = chunk;
-			if (n === c.length || n === null) this[BUFFERSHIFT]();
-			else if (typeof c === "string") {
-				this[BUFFER][0] = c.slice(n);
-				chunk = c.slice(0, n);
-				this[BUFFERLENGTH] -= n;
-			} else {
-				this[BUFFER][0] = c.subarray(n);
-				chunk = c.subarray(0, n);
-				this[BUFFERLENGTH] -= n;
-			}
-		}
-		this.emit("data", chunk);
-		if (!this[BUFFER].length && !this[EOF]) this.emit("drain");
-		return chunk;
-	}
-	end(chunk, encoding, cb) {
-		if (typeof chunk === "function") {
-			cb = chunk;
-			chunk = void 0;
-		}
-		if (typeof encoding === "function") {
-			cb = encoding;
-			encoding = "utf8";
-		}
-		if (chunk !== void 0) this.write(chunk, encoding);
-		if (cb) this.once("end", cb);
-		this[EOF] = true;
-		this.writable = false;
-		if (this[FLOWING] || !this[PAUSED]) this[MAYBE_EMIT_END]();
-		return this;
-	}
-	[RESUME]() {
-		if (this[DESTROYED]) return;
-		if (!this[DATALISTENERS] && !this[PIPES].length) this[DISCARDED] = true;
-		this[PAUSED] = false;
-		this[FLOWING] = true;
-		this.emit("resume");
-		if (this[BUFFER].length) this[FLUSH]();
-		else if (this[EOF]) this[MAYBE_EMIT_END]();
-		else this.emit("drain");
-	}
-	/**
-	* Resume the stream if it is currently in a paused state
-	*
-	* If called when there are no pipe destinations or `data` event listeners,
-	* this will place the stream in a "discarded" state, where all data will
-	* be thrown away. The discarded state is removed if a pipe destination or
-	* data handler is added, if pause() is called, or if any synchronous or
-	* asynchronous iteration is started.
-	*/
-	resume() {
-		return this[RESUME]();
-	}
-	/**
-	* Pause the stream
-	*/
-	pause() {
-		this[FLOWING] = false;
-		this[PAUSED] = true;
-		this[DISCARDED] = false;
-	}
-	/**
-	* true if the stream has been forcibly destroyed
-	*/
-	get destroyed() {
-		return this[DESTROYED];
-	}
-	/**
-	* true if the stream is currently in a flowing state, meaning that
-	* any writes will be immediately emitted.
-	*/
-	get flowing() {
-		return this[FLOWING];
-	}
-	/**
-	* true if the stream is currently in a paused state
-	*/
-	get paused() {
-		return this[PAUSED];
-	}
-	[BUFFERPUSH](chunk) {
-		if (this[OBJECTMODE]) this[BUFFERLENGTH] += 1;
-		else this[BUFFERLENGTH] += chunk.length;
-		this[BUFFER].push(chunk);
-	}
-	[BUFFERSHIFT]() {
-		if (this[OBJECTMODE]) this[BUFFERLENGTH] -= 1;
-		else this[BUFFERLENGTH] -= this[BUFFER][0].length;
-		return this[BUFFER].shift();
-	}
-	[FLUSH](noDrain = false) {
-		do;
-		while (this[FLUSHCHUNK](this[BUFFERSHIFT]()) && this[BUFFER].length);
-		if (!noDrain && !this[BUFFER].length && !this[EOF]) this.emit("drain");
-	}
-	[FLUSHCHUNK](chunk) {
-		this.emit("data", chunk);
-		return this[FLOWING];
-	}
-	/**
-	* Pipe all data emitted by this stream into the destination provided.
-	*
-	* Triggers the flow of data.
-	*/
-	pipe(dest, opts) {
-		if (this[DESTROYED]) return dest;
-		this[DISCARDED] = false;
-		const ended = this[EMITTED_END];
-		opts = opts || {};
-		if (dest === proc.stdout || dest === proc.stderr) opts.end = false;
-		else opts.end = opts.end !== false;
-		opts.proxyErrors = !!opts.proxyErrors;
-		if (ended) {
-			if (opts.end) dest.end();
-		} else {
-			this[PIPES].push(!opts.proxyErrors ? new Pipe(this, dest, opts) : new PipeProxyErrors(this, dest, opts));
-			if (this[ASYNC]) defer(() => this[RESUME]());
-			else this[RESUME]();
-		}
-		return dest;
-	}
-	/**
-	* Fully unhook a piped destination stream.
-	*
-	* If the destination stream was the only consumer of this stream (ie,
-	* there are no other piped destinations or `'data'` event listeners)
-	* then the flow of data will stop until there is another consumer or
-	* {@link Minipass#resume} is explicitly called.
-	*/
-	unpipe(dest) {
-		const p = this[PIPES].find((p) => p.dest === dest);
-		if (p) {
-			if (this[PIPES].length === 1) {
-				if (this[FLOWING] && this[DATALISTENERS] === 0) this[FLOWING] = false;
-				this[PIPES] = [];
-			} else this[PIPES].splice(this[PIPES].indexOf(p), 1);
-			p.unpipe();
-		}
-	}
-	/**
-	* Alias for {@link Minipass#on}
-	*/
-	addListener(ev, handler) {
-		return this.on(ev, handler);
-	}
-	/**
-	* Mostly identical to `EventEmitter.on`, with the following
-	* behavior differences to prevent data loss and unnecessary hangs:
-	*
-	* - Adding a 'data' event handler will trigger the flow of data
-	*
-	* - Adding a 'readable' event handler when there is data waiting to be read
-	*   will cause 'readable' to be emitted immediately.
-	*
-	* - Adding an 'endish' event handler ('end', 'finish', etc.) which has
-	*   already passed will cause the event to be emitted immediately and all
-	*   handlers removed.
-	*
-	* - Adding an 'error' event handler after an error has been emitted will
-	*   cause the event to be re-emitted immediately with the error previously
-	*   raised.
-	*/
-	on(ev, handler) {
-		const ret = super.on(ev, handler);
-		if (ev === "data") {
-			this[DISCARDED] = false;
-			this[DATALISTENERS]++;
-			if (!this[PIPES].length && !this[FLOWING]) this[RESUME]();
-		} else if (ev === "readable" && this[BUFFERLENGTH] !== 0) super.emit("readable");
-		else if (isEndish(ev) && this[EMITTED_END]) {
-			super.emit(ev);
-			this.removeAllListeners(ev);
-		} else if (ev === "error" && this[EMITTED_ERROR]) {
-			const h = handler;
-			if (this[ASYNC]) defer(() => h.call(this, this[EMITTED_ERROR]));
-			else h.call(this, this[EMITTED_ERROR]);
-		}
-		return ret;
-	}
-	/**
-	* Alias for {@link Minipass#off}
-	*/
-	removeListener(ev, handler) {
-		return this.off(ev, handler);
-	}
-	/**
-	* Mostly identical to `EventEmitter.off`
-	*
-	* If a 'data' event handler is removed, and it was the last consumer
-	* (ie, there are no pipe destinations or other 'data' event listeners),
-	* then the flow of data will stop until there is another consumer or
-	* {@link Minipass#resume} is explicitly called.
-	*/
-	off(ev, handler) {
-		const ret = super.off(ev, handler);
-		if (ev === "data") {
-			this[DATALISTENERS] = this.listeners("data").length;
-			if (this[DATALISTENERS] === 0 && !this[DISCARDED] && !this[PIPES].length) this[FLOWING] = false;
-		}
-		return ret;
-	}
-	/**
-	* Mostly identical to `EventEmitter.removeAllListeners`
-	*
-	* If all 'data' event handlers are removed, and they were the last consumer
-	* (ie, there are no pipe destinations), then the flow of data will stop
-	* until there is another consumer or {@link Minipass#resume} is explicitly
-	* called.
-	*/
-	removeAllListeners(ev) {
-		const ret = super.removeAllListeners(ev);
-		if (ev === "data" || ev === void 0) {
-			this[DATALISTENERS] = 0;
-			if (!this[DISCARDED] && !this[PIPES].length) this[FLOWING] = false;
-		}
-		return ret;
-	}
-	/**
-	* true if the 'end' event has been emitted
-	*/
-	get emittedEnd() {
-		return this[EMITTED_END];
-	}
-	[MAYBE_EMIT_END]() {
-		if (!this[EMITTING_END] && !this[EMITTED_END] && !this[DESTROYED] && this[BUFFER].length === 0 && this[EOF]) {
-			this[EMITTING_END] = true;
-			this.emit("end");
-			this.emit("prefinish");
-			this.emit("finish");
-			if (this[CLOSED]) this.emit("close");
-			this[EMITTING_END] = false;
-		}
-	}
-	/**
-	* Mostly identical to `EventEmitter.emit`, with the following
-	* behavior differences to prevent data loss and unnecessary hangs:
-	*
-	* If the stream has been destroyed, and the event is something other
-	* than 'close' or 'error', then `false` is returned and no handlers
-	* are called.
-	*
-	* If the event is 'end', and has already been emitted, then the event
-	* is ignored. If the stream is in a paused or non-flowing state, then
-	* the event will be deferred until data flow resumes. If the stream is
-	* async, then handlers will be called on the next tick rather than
-	* immediately.
-	*
-	* If the event is 'close', and 'end' has not yet been emitted, then
-	* the event will be deferred until after 'end' is emitted.
-	*
-	* If the event is 'error', and an AbortSignal was provided for the stream,
-	* and there are no listeners, then the event is ignored, matching the
-	* behavior of node core streams in the presense of an AbortSignal.
-	*
-	* If the event is 'finish' or 'prefinish', then all listeners will be
-	* removed after emitting the event, to prevent double-firing.
-	*/
-	emit(ev, ...args) {
-		const data = args[0];
-		if (ev !== "error" && ev !== "close" && ev !== DESTROYED && this[DESTROYED]) return false;
-		else if (ev === "data") return !this[OBJECTMODE] && !data ? false : this[ASYNC] ? (defer(() => this[EMITDATA](data)), true) : this[EMITDATA](data);
-		else if (ev === "end") return this[EMITEND]();
-		else if (ev === "close") {
-			this[CLOSED] = true;
-			if (!this[EMITTED_END] && !this[DESTROYED]) return false;
-			const ret = super.emit("close");
-			this.removeAllListeners("close");
-			return ret;
-		} else if (ev === "error") {
-			this[EMITTED_ERROR] = data;
-			super.emit(ERROR, data);
-			const ret = !this[SIGNAL] || this.listeners("error").length ? super.emit("error", data) : false;
-			this[MAYBE_EMIT_END]();
-			return ret;
-		} else if (ev === "resume") {
-			const ret = super.emit("resume");
-			this[MAYBE_EMIT_END]();
-			return ret;
-		} else if (ev === "finish" || ev === "prefinish") {
-			const ret = super.emit(ev);
-			this.removeAllListeners(ev);
-			return ret;
-		}
-		const ret = super.emit(ev, ...args);
-		this[MAYBE_EMIT_END]();
-		return ret;
-	}
-	[EMITDATA](data) {
-		for (const p of this[PIPES]) if (p.dest.write(data) === false) this.pause();
-		const ret = this[DISCARDED] ? false : super.emit("data", data);
-		this[MAYBE_EMIT_END]();
-		return ret;
-	}
-	[EMITEND]() {
-		if (this[EMITTED_END]) return false;
-		this[EMITTED_END] = true;
-		this.readable = false;
-		return this[ASYNC] ? (defer(() => this[EMITEND2]()), true) : this[EMITEND2]();
-	}
-	[EMITEND2]() {
-		if (this[DECODER]) {
-			const data = this[DECODER].end();
-			if (data) {
-				for (const p of this[PIPES]) p.dest.write(data);
-				if (!this[DISCARDED]) super.emit("data", data);
-			}
-		}
-		for (const p of this[PIPES]) p.end();
-		const ret = super.emit("end");
-		this.removeAllListeners("end");
-		return ret;
-	}
-	/**
-	* Return a Promise that resolves to an array of all emitted data once
-	* the stream ends.
-	*/
-	async collect() {
-		const buf = Object.assign([], { dataLength: 0 });
-		if (!this[OBJECTMODE]) buf.dataLength = 0;
-		const p = this.promise();
-		this.on("data", (c) => {
-			buf.push(c);
-			if (!this[OBJECTMODE]) buf.dataLength += c.length;
-		});
-		await p;
-		return buf;
-	}
-	/**
-	* Return a Promise that resolves to the concatenation of all emitted data
-	* once the stream ends.
-	*
-	* Not allowed on objectMode streams.
-	*/
-	async concat() {
-		if (this[OBJECTMODE]) throw new Error("cannot concat in objectMode");
-		const buf = await this.collect();
-		return this[ENCODING] ? buf.join("") : Buffer.concat(buf, buf.dataLength);
-	}
-	/**
-	* Return a void Promise that resolves once the stream ends.
-	*/
-	async promise() {
-		return new Promise((resolve, reject) => {
-			this.on(DESTROYED, () => reject(/* @__PURE__ */ new Error("stream destroyed")));
-			this.on("error", (er) => reject(er));
-			this.on("end", () => resolve());
-		});
-	}
-	/**
-	* Asynchronous `for await of` iteration.
-	*
-	* This will continue emitting all chunks until the stream terminates.
-	*/
-	[Symbol.asyncIterator]() {
-		this[DISCARDED] = false;
-		let stopped = false;
-		const stop = async () => {
-			this.pause();
-			stopped = true;
-			return {
-				value: void 0,
-				done: true
-			};
-		};
-		const next = () => {
-			if (stopped) return stop();
-			const res = this.read();
-			if (res !== null) return Promise.resolve({
-				done: false,
-				value: res
-			});
-			if (this[EOF]) return stop();
-			let resolve;
-			let reject;
-			const onerr = (er) => {
-				this.off("data", ondata);
-				this.off("end", onend);
-				this.off(DESTROYED, ondestroy);
-				stop();
-				reject(er);
-			};
-			const ondata = (value) => {
-				this.off("error", onerr);
-				this.off("end", onend);
-				this.off(DESTROYED, ondestroy);
-				this.pause();
-				resolve({
-					value,
-					done: !!this[EOF]
-				});
-			};
-			const onend = () => {
-				this.off("error", onerr);
-				this.off("data", ondata);
-				this.off(DESTROYED, ondestroy);
-				stop();
-				resolve({
-					done: true,
-					value: void 0
-				});
-			};
-			const ondestroy = () => onerr(/* @__PURE__ */ new Error("stream destroyed"));
-			return new Promise((res, rej) => {
-				reject = rej;
-				resolve = res;
-				this.once(DESTROYED, ondestroy);
-				this.once("error", onerr);
-				this.once("end", onend);
-				this.once("data", ondata);
-			});
-		};
-		return {
-			next,
-			throw: stop,
-			return: stop,
-			[Symbol.asyncIterator]() {
-				return this;
-			},
-			[Symbol.asyncDispose]: async () => {}
-		};
-	}
-	/**
-	* Synchronous `for of` iteration.
-	*
-	* The iteration will terminate when the internal buffer runs out, even
-	* if the stream has not yet terminated.
-	*/
-	[Symbol.iterator]() {
-		this[DISCARDED] = false;
-		let stopped = false;
-		const stop = () => {
-			this.pause();
-			this.off(ERROR, stop);
-			this.off(DESTROYED, stop);
-			this.off("end", stop);
-			stopped = true;
-			return {
-				done: true,
-				value: void 0
-			};
-		};
-		const next = () => {
-			if (stopped) return stop();
-			const value = this.read();
-			return value === null ? stop() : {
-				done: false,
-				value
-			};
-		};
-		this.once("end", stop);
-		this.once(ERROR, stop);
-		this.once(DESTROYED, stop);
-		return {
-			next,
-			throw: stop,
-			return: stop,
-			[Symbol.iterator]() {
-				return this;
-			},
-			[Symbol.dispose]: () => {}
-		};
-	}
-	/**
-	* Destroy a stream, preventing it from being used for any further purpose.
-	*
-	* If the stream has a `close()` method, then it will be called on
-	* destruction.
-	*
-	* After destruction, any attempt to write data, read data, or emit most
-	* events will be ignored.
-	*
-	* If an error argument is provided, then it will be emitted in an
-	* 'error' event.
-	*/
-	destroy(er) {
-		if (this[DESTROYED]) {
-			if (er) this.emit("error", er);
-			else this.emit(DESTROYED);
-			return this;
-		}
-		this[DESTROYED] = true;
-		this[DISCARDED] = true;
-		this[BUFFER].length = 0;
-		this[BUFFERLENGTH] = 0;
-		const wc = this;
-		if (typeof wc.close === "function" && !this[CLOSED]) wc.close();
-		if (er) this.emit("error", er);
-		else this.emit(DESTROYED);
-		return this;
-	}
-	/**
-	* Alias for {@link isStream}
-	*
-	* Former export location, maintained for backwards compatibility.
-	*
-	* @deprecated
-	*/
-	static get isStream() {
-		return isStream;
-	}
-};
-// node_modules/path-scurry/dist/esm/index.js
-const realpathSync = realpathSync$1.native;
-const defaultFS = {
-	lstatSync,
-	readdir: readdir$1,
-	readdirSync,
-	readlinkSync,
-	realpathSync,
-	promises: {
-		lstat: lstat$1,
-		readdir: readdir$2,
-		readlink,
-		realpath
-	}
-};
-const fsFromOption = (fsOption) => !fsOption || fsOption === defaultFS || fsOption === actualFS ? defaultFS : {
-	...defaultFS,
-	...fsOption,
-	promises: {
-		...defaultFS.promises,
-		...fsOption.promises
-	}
-};
-const uncDriveRegexp = /^\\\\\?\\([a-z]:)\\?$/i;
-const uncLongRegexp = /^\\\\\?\\UNC\\([^\\]+\\[^\\]+)\\?$/i;
-const uncShareRegexp = /^\\\\[^\\?]+\\[^\\]+$/;
-const uncToDrive = (rootPath) => rootPath.replace(/\//g, "\\").replace(uncDriveRegexp, "$1\\").replace(uncLongRegexp, "\\\\$1\\").replace(uncShareRegexp, "$&\\");
-const longUncRoot = /^[\\/]{2}\?[\\/]unc[\\/][^\\/]+[\\/][^\\/]+(?:[\\/]|$)/i;
-const longDrivePrefix = /^[\\/]{2}\?[\\/](?=[a-z]:)/i;
-const longUncPrefix = /^[\\/]{2}\?[\\/]unc(?=[\\/][^\\/]+[\\/][^\\/])/i;
-const eitherSep = /[\\/]/;
-const UNKNOWN = 0;
-const IFIFO = 1;
-const IFCHR = 2;
-const IFDIR = 4;
-const IFBLK = 6;
-const IFREG = 8;
-const IFLNK = 10;
-const IFSOCK = 12;
-const IFMT = 15;
-const IFMT_UNKNOWN = -16;
-const READDIR_CALLED = 16;
-const LSTAT_CALLED = 32;
-const ENOTDIR = 64;
-const ENOENT = 128;
-const ENOREADLINK = 256;
-const ENOREALPATH = 512;
-const ENOCHILD = 704;
-const TYPEMASK = 1023;
-const entToType = (s) => s.isFile() ? IFREG : s.isDirectory() ? IFDIR : s.isSymbolicLink() ? IFLNK : s.isCharacterDevice() ? IFCHR : s.isBlockDevice() ? IFBLK : s.isSocket() ? IFSOCK : s.isFIFO() ? IFIFO : UNKNOWN;
-const normalizeCache = new I({ max: 4096 });
-const normalize = (s) => {
-	const c = normalizeCache.get(s);
-	if (c) return c;
-	const n = s.normalize("NFKD");
-	normalizeCache.set(s, n);
-	return n;
-};
-const normalizeNocaseCache = new I({ max: 4096 });
-const normalizeNocase = (s) => {
-	const c = normalizeNocaseCache.get(s);
-	if (c) return c;
-	const n = normalize(s.toLowerCase());
-	normalizeNocaseCache.set(s, n);
-	return n;
-};
-/**
-* An LRUCache for storing resolved path strings or Path objects.
-* @internal
-*/
-var ResolveCache = class extends I {
 	constructor() {
-		super({ max: 256 });
+		/** @type {Record<string, number>} */
+		this.occurrences;
+		this.reset();
 	}
-};
-/**
-* an LRUCache for storing child entries.
-* @internal
-*/
-var ChildrenCache = class extends I {
-	constructor(maxSize = 16384) {
-		super({
-			maxSize,
-			sizeCalculation: (a) => a.length + 1
-		});
-	}
-};
-const setAsCwd = Symbol("PathScurry setAsCwd");
-/**
-* Path objects are sort of like a super-powered
-* {@link https://nodejs.org/docs/latest/api/fs.html#class-fsdirent fs.Dirent}
-*
-* Each one represents a single filesystem entry on disk, which may or may not
-* exist. It includes methods for reading various types of information via
-* lstat, readlink, and readdir, and caches all information to the greatest
-* degree possible.
-*
-* Note that fs operations that would normally throw will instead return an
-* "empty" value. This is in order to prevent excessive overhead from error
-* stack traces.
-*/
-var PathBase = class {
 	/**
-	* the basename of this path
+	* Generate a unique slug.
 	*
-	* **Important**: *always* test the path name against any test string
-	* usingthe {@link isNamed} method, and not by directly comparing this
-	* string. Otherwise, unicode path strings that the system sees as identical
-	* will not be properly treated as the same path, leading to incorrect
-	* behavior and possible security issues.
-	*/
-	name;
-	/**
-	* the Path entry corresponding to the path root.
+	* Tracks previously generated slugs: repeated calls with the same value
+	* will result in different slugs.
+	* Use the `slug` function to get same slugs.
 	*
-	* @internal
+	* @param  {string} value
+	*   String of text to slugify
+	* @param  {boolean} [maintainCase=false]
+	*   Keep the current case, otherwise make all lowercase
+	* @return {string}
+	*   A unique slug string
 	*/
-	root;
-	/**
-	* All roots found within the current PathScurry family
-	*
-	* @internal
-	*/
-	roots;
-	/**
-	* a reference to the parent path, or undefined in the case of root entries
-	*
-	* @internal
-	*/
-	parent;
-	/**
-	* boolean indicating whether paths are compared case-insensitively
-	* @internal
-	*/
-	nocase;
-	/**
-	* boolean indicating that this path is the current working directory
-	* of the PathScurry collection that contains it.
-	*/
-	isCWD = false;
-	#fs;
-	#dev;
-	get dev() {
-		return this.#dev;
-	}
-	#mode;
-	get mode() {
-		return this.#mode;
-	}
-	#nlink;
-	get nlink() {
-		return this.#nlink;
-	}
-	#uid;
-	get uid() {
-		return this.#uid;
-	}
-	#gid;
-	get gid() {
-		return this.#gid;
-	}
-	#rdev;
-	get rdev() {
-		return this.#rdev;
-	}
-	#blksize;
-	get blksize() {
-		return this.#blksize;
-	}
-	#ino;
-	get ino() {
-		return this.#ino;
-	}
-	#size;
-	get size() {
-		return this.#size;
-	}
-	#blocks;
-	get blocks() {
-		return this.#blocks;
-	}
-	#atimeMs;
-	get atimeMs() {
-		return this.#atimeMs;
-	}
-	#mtimeMs;
-	get mtimeMs() {
-		return this.#mtimeMs;
-	}
-	#ctimeMs;
-	get ctimeMs() {
-		return this.#ctimeMs;
-	}
-	#birthtimeMs;
-	get birthtimeMs() {
-		return this.#birthtimeMs;
-	}
-	#atime;
-	get atime() {
-		return this.#atime;
-	}
-	#mtime;
-	get mtime() {
-		return this.#mtime;
-	}
-	#ctime;
-	get ctime() {
-		return this.#ctime;
-	}
-	#birthtime;
-	get birthtime() {
-		return this.#birthtime;
-	}
-	#matchName;
-	#depth;
-	#fullpath;
-	#fullpathPosix;
-	#relative;
-	#relativePosix;
-	#type;
-	#children;
-	#linkTarget;
-	#realpath;
-	/**
-	* This property is for compatibility with the Dirent class as of
-	* Node v20, where Dirent['parentPath'] refers to the path of the
-	* directory that was passed to readdir. For root entries, it's the path
-	* to the entry itself.
-	*/
-	get parentPath() {
-		return (this.parent || this).fullpath();
-	}
-	/* c8 ignore start */
-	/**
-	* Deprecated alias for Dirent['parentPath'] Somewhat counterintuitively,
-	* this property refers to the *parent* path, not the path object itself.
-	*
-	* @deprecated
-	*/
-	get path() {
-		return this.parentPath;
-	}
-	/* c8 ignore stop */
-	/**
-	* Do not create new Path objects directly.  They should always be accessed
-	* via the PathScurry class or other methods on the Path class.
-	*
-	* @internal
-	*/
-	constructor(name, type = UNKNOWN, root, roots, nocase, children, opts) {
-		this.name = name;
-		this.#matchName = nocase ? normalizeNocase(name) : normalize(name);
-		this.#type = type & TYPEMASK;
-		this.nocase = nocase;
-		this.roots = roots;
-		this.root = root || this;
-		this.#children = children;
-		this.#fullpath = opts.fullpath;
-		this.#relative = opts.relative;
-		this.#relativePosix = opts.relativePosix;
-		this.parent = opts.parent;
-		if (this.parent) this.#fs = this.parent.#fs;
-		else this.#fs = fsFromOption(opts.fs);
-	}
-	/**
-	* The file system methods that this Path uses, for a new root on
-	* another drive or UNC share.
-	*
-	* @internal
-	*/
-	get fs() {
-		return this.#fs;
-	}
-	/**
-	* Returns the depth of the Path object from its root.
-	*
-	* For example, a path at `/foo/bar` would have a depth of 2.
-	*/
-	depth() {
-		if (this.#depth !== void 0) return this.#depth;
-		if (!this.parent) return this.#depth = 0;
-		return this.#depth = this.parent.depth() + 1;
-	}
-	/**
-	* @internal
-	*/
-	childrenCache() {
-		return this.#children;
-	}
-	/**
-	* Get the Path object referenced by the string path, resolved from this Path
-	*/
-	resolve(path) {
-		if (!path) return this;
-		const rootPath = this.getRootString(path);
-		const dirParts = path.substring(rootPath.length).split(this.splitSep);
-		return rootPath ? this.getRoot(rootPath).#resolveParts(dirParts) : this.#resolveParts(dirParts);
-	}
-	#resolveParts(dirParts) {
-		let p = this;
-		for (const part of dirParts) p = p.child(part);
-		return p;
-	}
-	/**
-	* Returns the cached children Path objects, if still available.  If they
-	* have fallen out of the cache, then returns an empty array, and resets the
-	* READDIR_CALLED bit, so that future calls to readdir() will require an fs
-	* lookup.
-	*
-	* @internal
-	*/
-	children() {
-		const cached = this.#children.get(this);
-		if (cached) return cached;
-		const children = Object.assign([], { provisional: 0 });
-		this.#children.set(this, children);
-		this.#type &= -17;
-		return children;
-	}
-	/**
-	* Resolves a path portion and returns or creates the child Path.
-	*
-	* Returns `this` if pathPart is `''` or `'.'`, or `parent` if pathPart is
-	* `'..'`.
-	*
-	* This should not be called directly.  If `pathPart` contains any path
-	* separators, it will lead to unsafe undefined behavior.
-	*
-	* Use `Path.resolve()` instead.
-	*
-	* @internal
-	*/
-	child(pathPart, opts) {
-		if (pathPart === "" || pathPart === ".") return this;
-		if (pathPart === "..") return this.parent || this;
-		const children = this.children();
-		const name = this.nocase ? normalizeNocase(pathPart) : normalize(pathPart);
-		for (const p of children) if (p.#matchName === name) return p;
-		const s = this.parent ? this.sep : "";
-		const fullpath = this.#fullpath ? this.#fullpath + s + pathPart : void 0;
-		const pchild = this.newChild(pathPart, UNKNOWN, {
-			...opts,
-			parent: this,
-			fullpath
-		});
-		if (!this.canReaddir()) pchild.#type |= ENOENT;
-		children.push(pchild);
-		return pchild;
-	}
-	/**
-	* The relative path from the cwd. If it does not share an ancestor with
-	* the cwd, then this ends up being equivalent to the fullpath()
-	*/
-	relative() {
-		if (this.isCWD) return "";
-		if (this.#relative !== void 0) return this.#relative;
-		const name = this.name;
-		const p = this.parent;
-		if (!p) return this.#relative = this.name;
-		const pv = p.relative();
-		return pv + (!pv || !p.parent ? "" : this.sep) + name;
-	}
-	/**
-	* The relative path from the cwd, using / as the path separator.
-	* If it does not share an ancestor with
-	* the cwd, then this ends up being equivalent to the fullpathPosix()
-	* On posix systems, this is identical to relative().
-	*/
-	relativePosix() {
-		if (this.sep === "/") return this.relative();
-		if (this.isCWD) return "";
-		if (this.#relativePosix !== void 0) return this.#relativePosix;
-		const name = this.name;
-		const p = this.parent;
-		if (!p) return this.#relativePosix = this.fullpathPosix();
-		const pv = p.relativePosix();
-		return pv + (!pv || !p.parent ? "" : "/") + name;
-	}
-	/**
-	* The fully resolved path string for this Path entry
-	*/
-	fullpath() {
-		if (this.#fullpath !== void 0) return this.#fullpath;
-		const name = this.name;
-		const p = this.parent;
-		if (!p) return this.#fullpath = this.name;
-		const fp = p.fullpath() + (!p.parent ? "" : this.sep) + name;
-		return this.#fullpath = fp;
-	}
-	/**
-	* On platforms other than windows, this is identical to fullpath.
-	*
-	* On windows, this is overridden to return the forward-slash form of the
-	* full UNC path.
-	*/
-	fullpathPosix() {
-		if (this.#fullpathPosix !== void 0) return this.#fullpathPosix;
-		if (this.sep === "/") return this.#fullpathPosix = this.fullpath();
-		if (!this.parent) {
-			const p = this.fullpath().replace(/\\/g, "/");
-			if (/^[a-z]:\//i.test(p)) return this.#fullpathPosix = `//?/${p}`;
-			else return this.#fullpathPosix = p;
+	slug(value, maintainCase) {
+		const self = this;
+		let result = slug(value, maintainCase === true);
+		const originalSlug = result;
+		while (own$6.call(self.occurrences, result)) {
+			self.occurrences[originalSlug]++;
+			result = originalSlug + "-" + self.occurrences[originalSlug];
 		}
-		const p = this.parent;
-		const pfpp = p.fullpathPosix();
-		const fpp = pfpp + (!pfpp || !p.parent ? "" : "/") + this.name;
-		return this.#fullpathPosix = fpp;
-	}
-	/**
-	* Is the Path of an unknown type?
-	*
-	* Note that we might know *something* about it if there has been a previous
-	* filesystem operation, for example that it does not exist, or is not a
-	* link, or whether it has child entries.
-	*/
-	isUnknown() {
-		return (this.#type & IFMT) === UNKNOWN;
-	}
-	isType(type) {
-		return this[`is${type}`]();
-	}
-	getType() {
-		return this.isUnknown() ? "Unknown" : this.isDirectory() ? "Directory" : this.isFile() ? "File" : this.isSymbolicLink() ? "SymbolicLink" : this.isFIFO() ? "FIFO" : this.isCharacterDevice() ? "CharacterDevice" : this.isBlockDevice() ? "BlockDevice" : /* c8 ignore start */ this.isSocket() ? "Socket" : "Unknown";
-		/* c8 ignore stop */
-	}
-	/**
-	* Is the Path a regular file?
-	*/
-	isFile() {
-		return (this.#type & IFMT) === IFREG;
-	}
-	/**
-	* Is the Path a directory?
-	*/
-	isDirectory() {
-		return (this.#type & IFMT) === IFDIR;
-	}
-	/**
-	* Is the path a character device?
-	*/
-	isCharacterDevice() {
-		return (this.#type & IFMT) === IFCHR;
-	}
-	/**
-	* Is the path a block device?
-	*/
-	isBlockDevice() {
-		return (this.#type & IFMT) === IFBLK;
-	}
-	/**
-	* Is the path a FIFO pipe?
-	*/
-	isFIFO() {
-		return (this.#type & IFMT) === IFIFO;
-	}
-	/**
-	* Is the path a socket?
-	*/
-	isSocket() {
-		return (this.#type & IFMT) === IFSOCK;
-	}
-	/**
-	* Is the path a symbolic link?
-	*/
-	isSymbolicLink() {
-		return (this.#type & IFLNK) === IFLNK;
-	}
-	/**
-	* Return the entry if it has been subject of a successful lstat, or
-	* undefined otherwise.
-	*
-	* Does not read the filesystem, so an undefined result *could* simply
-	* mean that we haven't called lstat on it.
-	*/
-	lstatCached() {
-		return this.#type & LSTAT_CALLED ? this : void 0;
-	}
-	/**
-	* Return the cached link target if the entry has been the subject of a
-	* successful readlink, or undefined otherwise.
-	*
-	* Does not read the filesystem, so an undefined result *could* just mean we
-	* don't have any cached data. Only use it if you are very sure that a
-	* readlink() has been called at some point.
-	*/
-	readlinkCached() {
-		return this.#linkTarget;
-	}
-	/**
-	* Returns the cached realpath target if the entry has been the subject
-	* of a successful realpath, or undefined otherwise.
-	*
-	* Does not read the filesystem, so an undefined result *could* just mean we
-	* don't have any cached data. Only use it if you are very sure that a
-	* realpath() has been called at some point.
-	*/
-	realpathCached() {
-		return this.#realpath;
-	}
-	/**
-	* Returns the cached child Path entries array if the entry has been the
-	* subject of a successful readdir(), or [] otherwise.
-	*
-	* Does not read the filesystem, so an empty array *could* just mean we
-	* don't have any cached data. Only use it if you are very sure that a
-	* readdir() has been called recently enough to still be valid.
-	*/
-	readdirCached() {
-		const children = this.children();
-		return children.slice(0, children.provisional);
-	}
-	/**
-	* Return true if it's worth trying to readlink.  Ie, we don't (yet) have
-	* any indication that readlink will definitely fail.
-	*
-	* Returns false if the path is known to not be a symlink, if a previous
-	* readlink failed, or if the entry does not exist.
-	*/
-	canReadlink() {
-		if (this.#linkTarget) return true;
-		if (!this.parent) return false;
-		const ifmt = this.#type & IFMT;
-		return !(ifmt !== UNKNOWN && ifmt !== IFLNK || this.#type & ENOREADLINK || this.#type & ENOENT);
-	}
-	/**
-	* Return true if readdir has previously been successfully called on this
-	* path, indicating that cachedReaddir() is likely valid.
-	*/
-	calledReaddir() {
-		return !!(this.#type & READDIR_CALLED);
-	}
-	/**
-	* Returns true if the path is known to not exist. That is, a previous lstat
-	* or readdir failed to verify its existence when that would have been
-	* expected, or a parent entry was marked either enoent or enotdir.
-	*/
-	isENOENT() {
-		return !!(this.#type & ENOENT);
-	}
-	/**
-	* Return true if the path is a match for the given path name.  This handles
-	* case sensitivity and unicode normalization.
-	*
-	* Note: even on case-sensitive systems, it is **not** safe to test the
-	* equality of the `.name` property to determine whether a given pathname
-	* matches, due to unicode normalization mismatches.
-	*
-	* Always use this method instead of testing the `path.name` property
-	* directly.
-	*/
-	isNamed(n) {
-		return !this.nocase ? this.#matchName === normalize(n) : this.#matchName === normalizeNocase(n);
-	}
-	/**
-	* Return the Path object corresponding to the target of a symbolic link.
-	*
-	* If the Path is not a symbolic link, or if the readlink call fails for any
-	* reason, `undefined` is returned.
-	*
-	* Result is cached, and thus may be outdated if the filesystem is mutated.
-	*/
-	async readlink() {
-		const target = this.#linkTarget;
-		if (target) return target;
-		if (!this.canReadlink()) return;
-		/* c8 ignore start */
-		if (!this.parent) return;
-		/* c8 ignore stop */
-		try {
-			const read = await this.#fs.promises.readlink(this.fullpath());
-			const linkTarget = (await this.parent.realpath())?.resolve(read);
-			if (linkTarget) return this.#linkTarget = linkTarget;
-		} catch (er) {
-			this.#readlinkFail(er.code);
-			return;
-		}
-	}
-	/**
-	* Synchronous {@link PathBase.readlink}
-	*/
-	readlinkSync() {
-		const target = this.#linkTarget;
-		if (target) return target;
-		if (!this.canReadlink()) return;
-		/* c8 ignore start */
-		if (!this.parent) return;
-		/* c8 ignore stop */
-		try {
-			const read = this.#fs.readlinkSync(this.fullpath());
-			const linkTarget = this.parent.realpathSync()?.resolve(read);
-			if (linkTarget) return this.#linkTarget = linkTarget;
-		} catch (er) {
-			this.#readlinkFail(er.code);
-			return;
-		}
-	}
-	#readdirSuccess(children) {
-		this.#type |= READDIR_CALLED;
-		for (let p = children.provisional; p < children.length; p++) {
-			const c = children[p];
-			if (c) c.#markENOENT();
-		}
-	}
-	#markENOENT() {
-		if (this.#type & ENOENT) return;
-		this.#type = (this.#type | ENOENT) & IFMT_UNKNOWN;
-		this.#markChildrenENOENT();
-	}
-	#markChildrenENOENT() {
-		const children = this.children();
-		children.provisional = 0;
-		for (const p of children) p.#markENOENT();
-	}
-	#markENOREALPATH() {
-		this.#type |= ENOREALPATH;
-		this.#markENOTDIR();
-	}
-	#markENOTDIR() {
-		/* c8 ignore start */
-		if (this.#type & ENOTDIR) return;
-		/* c8 ignore stop */
-		let t = this.#type;
-		if ((t & IFMT) === IFDIR) t &= IFMT_UNKNOWN;
-		this.#type = t | ENOTDIR;
-		this.#markChildrenENOENT();
-	}
-	#readdirFail(code = "") {
-		if (code === "ENOTDIR" || code === "EPERM") this.#markENOTDIR();
-		else if (code === "ENOENT") this.#markENOENT();
-		else this.children().provisional = 0;
-	}
-	#lstatFail(code = "") {
-		/* c8 ignore start */
-		if (code === "ENOTDIR") this.parent.#markENOTDIR();
-		else if (code === "ENOENT")
- /* c8 ignore stop */
-		this.#markENOENT();
-	}
-	#readlinkFail(code = "") {
-		let ter = this.#type;
-		ter |= ENOREADLINK;
-		if (code === "ENOENT") ter |= ENOENT;
-		if (code === "EINVAL" || code === "UNKNOWN") ter &= IFMT_UNKNOWN;
-		this.#type = ter;
-		/* c8 ignore start */
-		if (code === "ENOTDIR" && this.parent) this.parent.#markENOTDIR();
-		/* c8 ignore stop */
-	}
-	#readdirAddChild(e, c) {
-		return this.#readdirMaybePromoteChild(e, c) || this.#readdirAddNewChild(e, c);
-	}
-	#readdirAddNewChild(e, c) {
-		const type = entToType(e);
-		const child = this.newChild(e.name, type, { parent: this });
-		const ifmt = child.#type & IFMT;
-		if (ifmt !== IFDIR && ifmt !== IFLNK && ifmt !== UNKNOWN) child.#type |= ENOTDIR;
-		c.unshift(child);
-		c.provisional++;
-		return child;
-	}
-	#readdirMaybePromoteChild(e, c) {
-		for (let p = c.provisional; p < c.length; p++) {
-			const pchild = c[p];
-			if ((this.nocase ? normalizeNocase(e.name) : normalize(e.name)) !== pchild.#matchName) continue;
-			return this.#readdirPromoteChild(e, pchild, p, c);
-		}
-	}
-	#readdirPromoteChild(e, p, index, c) {
-		const v = p.name;
-		p.#type = p.#type & IFMT_UNKNOWN | entToType(e);
-		if (v !== e.name) p.name = e.name;
-		if (index !== c.provisional) {
-			if (index === c.length - 1) c.pop();
-			else c.splice(index, 1);
-			c.unshift(p);
-		}
-		c.provisional++;
-		return p;
-	}
-	/**
-	* Call lstat() on this Path, and update all known information that can be
-	* determined.
-	*
-	* Note that unlike `fs.lstat()`, the returned value does not contain some
-	* information, such as `mode`, `dev`, `nlink`, and `ino`.  If that
-	* information is required, you will need to call `fs.lstat` yourself.
-	*
-	* If the Path refers to a nonexistent file, or if the lstat call fails for
-	* any reason, `undefined` is returned.  Otherwise the updated Path object is
-	* returned.
-	*
-	* Results are cached, and thus may be out of date if the filesystem is
-	* mutated.
-	*/
-	async lstat() {
-		if ((this.#type & ENOENT) === 0) try {
-			this.#applyStat(await this.#fs.promises.lstat(this.fullpath()));
-			return this;
-		} catch (er) {
-			this.#lstatFail(er.code);
-		}
-	}
-	/**
-	* synchronous {@link PathBase.lstat}
-	*/
-	lstatSync() {
-		if ((this.#type & ENOENT) === 0) try {
-			this.#applyStat(this.#fs.lstatSync(this.fullpath()));
-			return this;
-		} catch (er) {
-			this.#lstatFail(er.code);
-		}
-	}
-	#applyStat(st) {
-		const { atime, atimeMs, birthtime, birthtimeMs, blksize, blocks, ctime, ctimeMs, dev, gid, ino, mode, mtime, mtimeMs, nlink, rdev, size, uid } = st;
-		this.#atime = atime;
-		this.#atimeMs = atimeMs;
-		this.#birthtime = birthtime;
-		this.#birthtimeMs = birthtimeMs;
-		this.#blksize = blksize;
-		this.#blocks = blocks;
-		this.#ctime = ctime;
-		this.#ctimeMs = ctimeMs;
-		this.#dev = dev;
-		this.#gid = gid;
-		this.#ino = ino;
-		this.#mode = mode;
-		this.#mtime = mtime;
-		this.#mtimeMs = mtimeMs;
-		this.#nlink = nlink;
-		this.#rdev = rdev;
-		this.#size = size;
-		this.#uid = uid;
-		const ifmt = entToType(st);
-		this.#type = this.#type & IFMT_UNKNOWN | ifmt | LSTAT_CALLED;
-		if (ifmt !== UNKNOWN && ifmt !== IFDIR && ifmt !== IFLNK) this.#type |= ENOTDIR;
-	}
-	#onReaddirCB = [];
-	#readdirCBInFlight = false;
-	#callOnReaddirCB(children) {
-		this.#readdirCBInFlight = false;
-		const cbs = this.#onReaddirCB.slice();
-		this.#onReaddirCB.length = 0;
-		cbs.forEach((cb) => cb(null, children));
-	}
-	/**
-	* Standard node-style callback interface to get list of directory entries.
-	*
-	* If the Path cannot or does not contain any children, then an empty array
-	* is returned.
-	*
-	* Results are cached, and thus may be out of date if the filesystem is
-	* mutated.
-	*
-	* @param cb The callback called with (er, entries).  Note that the `er`
-	* param is somewhat extraneous, as all readdir() errors are handled and
-	* simply result in an empty set of entries being returned.
-	* @param allowZalgo Boolean indicating that immediately known results should
-	* *not* be deferred with `queueMicrotask`. Defaults to `false`. Release
-	* zalgo at your peril, the dark pony lord is devious and unforgiving.
-	*/
-	readdirCB(cb, allowZalgo = false) {
-		if (!this.canReaddir()) {
-			if (allowZalgo) cb(null, []);
-			else queueMicrotask(() => cb(null, []));
-			return;
-		}
-		const children = this.children();
-		if (this.calledReaddir()) {
-			const c = children.slice(0, children.provisional);
-			if (allowZalgo) cb(null, c);
-			else queueMicrotask(() => cb(null, c));
-			return;
-		}
-		this.#onReaddirCB.push(cb);
-		if (this.#readdirCBInFlight) return;
-		this.#readdirCBInFlight = true;
-		const fullpath = this.fullpath();
-		this.#fs.readdir(fullpath, { withFileTypes: true }, (er, entries) => {
-			if (er) {
-				this.#readdirFail(er.code);
-				children.provisional = 0;
-			} else {
-				for (const e of entries) this.#readdirAddChild(e, children);
-				this.#readdirSuccess(children);
-			}
-			this.#callOnReaddirCB(children.slice(0, children.provisional));
-		});
-	}
-	#asyncReaddirInFlight;
-	/**
-	* Return an array of known child entries.
-	*
-	* If the Path cannot or does not contain any children, then an empty array
-	* is returned.
-	*
-	* Results are cached, and thus may be out of date if the filesystem is
-	* mutated.
-	*/
-	async readdir() {
-		if (!this.canReaddir()) return [];
-		const children = this.children();
-		if (this.calledReaddir()) return children.slice(0, children.provisional);
-		const fullpath = this.fullpath();
-		if (this.#asyncReaddirInFlight) await this.#asyncReaddirInFlight;
-		else {
-			/* c8 ignore start */
-			let resolve = () => {};
-			/* c8 ignore stop */
-			this.#asyncReaddirInFlight = new Promise((res) => resolve = res);
-			try {
-				for (const e of await this.#fs.promises.readdir(fullpath, { withFileTypes: true })) this.#readdirAddChild(e, children);
-				this.#readdirSuccess(children);
-			} catch (er) {
-				this.#readdirFail(er.code);
-				children.provisional = 0;
-			}
-			this.#asyncReaddirInFlight = void 0;
-			resolve();
-		}
-		return children.slice(0, children.provisional);
-	}
-	/**
-	* synchronous {@link PathBase.readdir}
-	*/
-	readdirSync() {
-		if (!this.canReaddir()) return [];
-		const children = this.children();
-		if (this.calledReaddir()) return children.slice(0, children.provisional);
-		const fullpath = this.fullpath();
-		try {
-			for (const e of this.#fs.readdirSync(fullpath, { withFileTypes: true })) this.#readdirAddChild(e, children);
-			this.#readdirSuccess(children);
-		} catch (er) {
-			this.#readdirFail(er.code);
-			children.provisional = 0;
-		}
-		return children.slice(0, children.provisional);
-	}
-	canReaddir() {
-		if (this.#type & ENOCHILD) return false;
-		const ifmt = IFMT & this.#type;
-		/* c8 ignore start */
-		if (!(ifmt === UNKNOWN || ifmt === IFDIR || ifmt === IFLNK)) return false;
-		/* c8 ignore stop */
-		return true;
-	}
-	shouldWalk(dirs, walkFilter) {
-		return (this.#type & IFDIR) === IFDIR && !(this.#type & ENOCHILD) && !dirs.has(this) && (!walkFilter || walkFilter(this));
-	}
-	/**
-	* Return the Path object corresponding to path as resolved
-	* by realpath(3).
-	*
-	* If the realpath call fails for any reason, `undefined` is returned.
-	*
-	* Result is cached, and thus may be outdated if the filesystem is mutated.
-	* On success, returns a Path object.
-	*/
-	async realpath() {
-		if (this.#realpath) return this.#realpath;
-		if (896 & this.#type) return void 0;
-		try {
-			const rp = await this.#fs.promises.realpath(this.fullpath());
-			return this.#realpath = this.resolve(rp);
-		} catch {
-			this.#markENOREALPATH();
-		}
-	}
-	/**
-	* Synchronous {@link realpath}
-	*/
-	realpathSync() {
-		if (this.#realpath) return this.#realpath;
-		if (896 & this.#type) return void 0;
-		try {
-			const rp = this.#fs.realpathSync(this.fullpath());
-			return this.#realpath = this.resolve(rp);
-		} catch {
-			this.#markENOREALPATH();
-		}
-	}
-	/**
-	* Internal method to mark this Path object as the scurry cwd,
-	* called by {@link PathScurry#chdir}
-	*
-	* @internal
-	*/
-	[setAsCwd](oldCwd) {
-		if (oldCwd === this) return;
-		oldCwd.isCWD = false;
-		this.isCWD = true;
-		const changed = /* @__PURE__ */ new Set([]);
-		let rp = [];
-		let p = this;
-		while (p && p.parent) {
-			changed.add(p);
-			p.#relative = rp.join(this.sep);
-			p.#relativePosix = rp.join("/");
-			p = p.parent;
-			rp.push("..");
-		}
-		p = oldCwd;
-		while (p && p.parent && !changed.has(p)) {
-			p.#relative = void 0;
-			p.#relativePosix = void 0;
-			p = p.parent;
-		}
-	}
-};
-/**
-* Path class used on win32 systems
-*
-* Uses `'\\'` as the path separator for returned paths, either `'\\'` or `'/'`
-* as the path separator for parsing paths.
-*/
-var PathWin32 = class PathWin32 extends PathBase {
-	/**
-	* Separator for generating path strings.
-	*/
-	sep = "\\";
-	/**
-	* Separator for parsing path strings.
-	*/
-	splitSep = eitherSep;
-	/**
-	* Do not create new Path objects directly.  They should always be accessed
-	* via the PathScurry class or other methods on the Path class.
-	*
-	* @internal
-	*/
-	constructor(name, type = UNKNOWN, root, roots, nocase, children, opts) {
-		super(name, type, root, roots, nocase, children, opts);
-	}
-	/**
-	* @internal
-	*/
-	newChild(name, type = UNKNOWN, opts = {}) {
-		return new PathWin32(name, type, this.root, this.roots, this.nocase, this.childrenCache(), opts);
-	}
-	/**
-	* @internal
-	*/
-	getRootString(path) {
-		return longUncRoot.exec(path)?.[0] ?? win32.parse(path).root;
-	}
-	/**
-	* @internal
-	*/
-	getRoot(rootPath) {
-		rootPath = uncToDrive(rootPath.toUpperCase());
-		if (rootPath === this.root.name || /^[\\/]$/.test(rootPath)) return this.root;
-		for (const [compare, root] of Object.entries(this.roots)) if (this.sameRoot(rootPath, compare)) return this.roots[rootPath] = root;
-		return this.roots[rootPath] = new PathScurryWin32(rootPath, {
-			nocase: this.nocase,
-			fs: this.fs
-		}).root;
-	}
-	/**
-	* @internal
-	*/
-	sameRoot(rootPath, compare = this.root.name) {
-		return uncToDrive(rootPath.toUpperCase()) === compare;
-	}
-};
-/**
-* Path class used on all posix systems.
-*
-* Uses `'/'` as the path separator.
-*/
-var PathPosix = class PathPosix extends PathBase {
-	/**
-	* separator for parsing path strings
-	*/
-	splitSep = "/";
-	/**
-	* separator for generating path strings
-	*/
-	sep = "/";
-	/**
-	* Do not create new Path objects directly.  They should always be accessed
-	* via the PathScurry class or other methods on the Path class.
-	*
-	* @internal
-	*/
-	constructor(name, type = UNKNOWN, root, roots, nocase, children, opts) {
-		super(name, type, root, roots, nocase, children, opts);
-	}
-	/**
-	* @internal
-	*/
-	getRootString(path) {
-		return path.startsWith("/") ? "/" : "";
-	}
-	/**
-	* @internal
-	*/
-	getRoot(_rootPath) {
-		return this.root;
-	}
-	/**
-	* @internal
-	*/
-	newChild(name, type = UNKNOWN, opts = {}) {
-		return new PathPosix(name, type, this.root, this.roots, this.nocase, this.childrenCache(), opts);
-	}
-};
-/**
-* The base class for all PathScurry classes, providing the interface for path
-* resolution and filesystem operations.
-*
-* Typically, you should *not* instantiate this class directly, but rather one
-* of the platform-specific classes, or the exported {@link PathScurry} which
-* defaults to the current platform.
-*/
-var PathScurryBase = class {
-	/**
-	* The root Path entry for the current working directory of this Scurry
-	*/
-	root;
-	/**
-	* The string path for the root of this Scurry's current working directory
-	*/
-	rootPath;
-	/**
-	* A collection of all roots encountered, referenced by rootPath
-	*/
-	roots;
-	/**
-	* The Path entry corresponding to this PathScurry's current working directory.
-	*/
-	cwd;
-	#resolveCache;
-	#resolvePosixCache;
-	#children;
-	/**
-	* Perform path comparisons case-insensitively.
-	*
-	* Defaults true on Darwin and Windows systems, false elsewhere.
-	*/
-	nocase;
-	#fs;
-	/**
-	* This class should not be instantiated directly.
-	*
-	* Use PathScurryWin32, PathScurryDarwin, PathScurryPosix, or PathScurry
-	*
-	* @internal
-	*/
-	constructor(cwd = process.cwd(), pathImpl, sep, { nocase, childrenCacheSize = 16384, fs = defaultFS } = {}) {
-		this.#fs = fsFromOption(fs);
-		if (cwd instanceof URL || cwd.startsWith("file://")) cwd = fileURLToPath(cwd);
-		const cwdPath = pathImpl.resolve(cwd);
-		this.roots = Object.create(null);
-		this.rootPath = this.parseRootPath(cwdPath);
-		this.#resolveCache = new ResolveCache();
-		this.#resolvePosixCache = new ResolveCache();
-		this.#children = new ChildrenCache(childrenCacheSize);
-		const split = cwdPath.substring(this.rootPath.length).split(sep);
-		if (split.length === 1 && !split[0]) split.pop();
-		/* c8 ignore start */
-		if (nocase === void 0) throw new TypeError("must provide nocase setting to PathScurryBase ctor");
-		/* c8 ignore stop */
-		this.nocase = nocase;
-		this.root = this.newRoot(this.#fs);
-		this.roots[this.rootPath] = this.root;
-		let prev = this.root;
-		let len = split.length - 1;
-		const joinSep = pathImpl.sep;
-		let abs = this.rootPath;
-		let sawFirst = false;
-		for (const part of split) {
-			const l = len--;
-			prev = prev.child(part, {
-				relative: new Array(l).fill("..").join(joinSep),
-				relativePosix: new Array(l).fill("..").join("/"),
-				fullpath: abs += (sawFirst ? "" : joinSep) + part
-			});
-			sawFirst = true;
-		}
-		this.cwd = prev;
-	}
-	/**
-	* Get the depth of a provided path, string, or the cwd
-	*/
-	depth(path = this.cwd) {
-		if (typeof path === "string") path = this.cwd.resolve(path);
-		return path.depth();
-	}
-	/**
-	* Return the cache of child entries.  Exposed so subclasses can create
-	* child Path objects in a platform-specific way.
-	*
-	* @internal
-	*/
-	childrenCache() {
-		return this.#children;
-	}
-	/**
-	* Resolve one or more path strings to a resolved string
-	*
-	* Same interface as require('path').resolve.
-	*
-	* Much faster than path.resolve() when called multiple times for the same
-	* path, because the resolved Path objects are cached.  Much slower
-	* otherwise.
-	*/
-	resolve(...paths) {
-		let r = "";
-		for (let i = paths.length - 1; i >= 0; i--) {
-			const p = paths[i];
-			if (!p || p === ".") continue;
-			r = r ? `${p}/${r}` : p;
-			if (this.isAbsolute(p)) break;
-		}
-		const cached = this.#resolveCache.get(r);
-		if (cached !== void 0) return cached;
-		const result = this.cwd.resolve(r).fullpath();
-		this.#resolveCache.set(r, result);
+		self.occurrences[result] = 0;
 		return result;
 	}
 	/**
-	* Resolve one or more path strings to a resolved string, returning
-	* the posix path.  Identical to .resolve() on posix systems, but on
-	* windows will return a forward-slash separated UNC path.
+	* Reset - Forget all previous slugs
 	*
-	* Same interface as require('path').resolve.
-	*
-	* Much faster than path.resolve() when called multiple times for the same
-	* path, because the resolved Path objects are cached.  Much slower
-	* otherwise.
+	* @return void
 	*/
-	resolvePosix(...paths) {
-		let r = "";
-		for (let i = paths.length - 1; i >= 0; i--) {
-			const p = paths[i];
-			if (!p || p === ".") continue;
-			r = r ? `${p}/${r}` : p;
-			if (this.isAbsolute(p)) break;
-		}
-		const cached = this.#resolvePosixCache.get(r);
-		if (cached !== void 0) return cached;
-		const result = this.cwd.resolve(r).fullpathPosix();
-		this.#resolvePosixCache.set(r, result);
-		return result;
-	}
-	/**
-	* find the relative path from the cwd to the supplied path string or entry
-	*/
-	relative(entry = this.cwd) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		return entry.relative();
-	}
-	/**
-	* find the relative path from the cwd to the supplied path string or
-	* entry, using / as the path delimiter, even on Windows.
-	*/
-	relativePosix(entry = this.cwd) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		return entry.relativePosix();
-	}
-	/**
-	* Return the basename for the provided string or Path object
-	*/
-	basename(entry = this.cwd) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		return entry.name;
-	}
-	/**
-	* Return the dirname for the provided string or Path object
-	*/
-	dirname(entry = this.cwd) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		return (entry.parent || entry).fullpath();
-	}
-	async readdir(entry = this.cwd, opts = { withFileTypes: true }) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			opts = entry;
-			entry = this.cwd;
-		}
-		const { withFileTypes } = opts;
-		if (!entry.canReaddir()) return [];
-		else {
-			const p = await entry.readdir();
-			return withFileTypes ? p : p.map((e) => e.name);
-		}
-	}
-	readdirSync(entry = this.cwd, opts = { withFileTypes: true }) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			opts = entry;
-			entry = this.cwd;
-		}
-		const { withFileTypes = true } = opts;
-		if (!entry.canReaddir()) return [];
-		else if (withFileTypes) return entry.readdirSync();
-		else return entry.readdirSync().map((e) => e.name);
-	}
-	/**
-	* Call lstat() on the string or Path object, and update all known
-	* information that can be determined.
-	*
-	* Note that unlike `fs.lstat()`, the returned value does not contain some
-	* information, such as `mode`, `dev`, `nlink`, and `ino`.  If that
-	* information is required, you will need to call `fs.lstat` yourself.
-	*
-	* If the Path refers to a nonexistent file, or if the lstat call fails for
-	* any reason, `undefined` is returned.  Otherwise the updated Path object is
-	* returned.
-	*
-	* Results are cached, and thus may be out of date if the filesystem is
-	* mutated.
-	*/
-	async lstat(entry = this.cwd) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		return entry.lstat();
-	}
-	/**
-	* synchronous {@link PathScurryBase.lstat}
-	*/
-	lstatSync(entry = this.cwd) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		return entry.lstatSync();
-	}
-	async readlink(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			withFileTypes = entry.withFileTypes;
-			entry = this.cwd;
-		}
-		const e = await entry.readlink();
-		return withFileTypes ? e : e?.fullpath();
-	}
-	readlinkSync(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			withFileTypes = entry.withFileTypes;
-			entry = this.cwd;
-		}
-		const e = entry.readlinkSync();
-		return withFileTypes ? e : e?.fullpath();
-	}
-	async realpath(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			withFileTypes = entry.withFileTypes;
-			entry = this.cwd;
-		}
-		const e = await entry.realpath();
-		return withFileTypes ? e : e?.fullpath();
-	}
-	realpathSync(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			withFileTypes = entry.withFileTypes;
-			entry = this.cwd;
-		}
-		const e = entry.realpathSync();
-		return withFileTypes ? e : e?.fullpath();
-	}
-	async walk(entry = this.cwd, opts = {}) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			opts = entry;
-			entry = this.cwd;
-		}
-		const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
-		const results = [];
-		if (!filter || filter(entry)) results.push(withFileTypes ? entry : entry.fullpath());
-		const dirs = /* @__PURE__ */ new Set();
-		const walk = (dir, cb) => {
-			dirs.add(dir);
-			dir.readdirCB((er, entries) => {
-				/* c8 ignore start */
-				if (er) return cb(er);
-				/* c8 ignore stop */
-				let len = entries.length;
-				if (!len) return cb();
-				const next = () => {
-					if (--len === 0) cb();
-				};
-				for (const e of entries) {
-					if (!filter || filter(e)) results.push(withFileTypes ? e : e.fullpath());
-					if (follow && e.isSymbolicLink()) e.realpath().then((r) => r?.isUnknown() ? r.lstat() : r).then((r) => r?.shouldWalk(dirs, walkFilter) ? walk(r, next) : next());
-					else if (e.shouldWalk(dirs, walkFilter)) walk(e, next);
-					else next();
-				}
-			}, true);
-		};
-		const start = entry;
-		return new Promise((res, rej) => {
-			walk(start, (er) => {
-				/* c8 ignore start */
-				if (er) return rej(er);
-				/* c8 ignore stop */
-				res(results);
-			});
-		});
-	}
-	walkSync(entry = this.cwd, opts = {}) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			opts = entry;
-			entry = this.cwd;
-		}
-		const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
-		const results = [];
-		if (!filter || filter(entry)) results.push(withFileTypes ? entry : entry.fullpath());
-		const dirs = /* @__PURE__ */ new Set([entry]);
-		for (const dir of dirs) {
-			const entries = dir.readdirSync();
-			for (const e of entries) {
-				if (!filter || filter(e)) results.push(withFileTypes ? e : e.fullpath());
-				let r = e;
-				if (e.isSymbolicLink()) {
-					if (!(follow && (r = e.realpathSync()))) continue;
-					if (r.isUnknown()) r.lstatSync();
-				}
-				if (r.shouldWalk(dirs, walkFilter)) dirs.add(r);
-			}
-		}
-		return results;
-	}
-	/**
-	* Support for `for await`
-	*
-	* Alias for {@link PathScurryBase.iterate}
-	*
-	* Note: As of Node 19, this is very slow, compared to other methods of
-	* walking.  Consider using {@link PathScurryBase.stream} if memory overhead
-	* and backpressure are concerns, or {@link PathScurryBase.walk} if not.
-	*/
-	[Symbol.asyncIterator]() {
-		return this.iterate();
-	}
-	iterate(entry = this.cwd, options = {}) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			options = entry;
-			entry = this.cwd;
-		}
-		return this.stream(entry, options)[Symbol.asyncIterator]();
-	}
-	/**
-	* Iterating over a PathScurry performs a synchronous walk.
-	*
-	* Alias for {@link PathScurryBase.iterateSync}
-	*/
-	[Symbol.iterator]() {
-		return this.iterateSync();
-	}
-	*iterateSync(entry = this.cwd, opts = {}) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			opts = entry;
-			entry = this.cwd;
-		}
-		const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
-		if (!filter || filter(entry)) yield withFileTypes ? entry : entry.fullpath();
-		const dirs = /* @__PURE__ */ new Set([entry]);
-		for (const dir of dirs) {
-			const entries = dir.readdirSync();
-			for (const e of entries) {
-				if (!filter || filter(e)) yield withFileTypes ? e : e.fullpath();
-				let r = e;
-				if (e.isSymbolicLink()) {
-					if (!(follow && (r = e.realpathSync()))) continue;
-					if (r.isUnknown()) r.lstatSync();
-				}
-				if (r.shouldWalk(dirs, walkFilter)) dirs.add(r);
-			}
-		}
-	}
-	stream(entry = this.cwd, opts = {}) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			opts = entry;
-			entry = this.cwd;
-		}
-		const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
-		const results = new Minipass({ objectMode: true });
-		if (!filter || filter(entry)) results.write(withFileTypes ? entry : entry.fullpath());
-		const dirs = /* @__PURE__ */ new Set();
-		const queue = [entry];
-		let processing = 0;
-		const process = () => {
-			let paused = false;
-			while (!paused) {
-				const dir = queue.shift();
-				if (!dir) {
-					if (processing === 0) results.end();
-					return;
-				}
-				processing++;
-				dirs.add(dir);
-				const onReaddir = (er, entries, didRealpaths = false) => {
-					/* c8 ignore start */
-					if (er) return results.emit("error", er);
-					/* c8 ignore stop */
-					if (follow && !didRealpaths) {
-						const promises = [];
-						for (const e of entries) if (e.isSymbolicLink()) promises.push(e.realpath().then((r) => r?.isUnknown() ? r.lstat() : r));
-						if (promises.length) {
-							Promise.all(promises).then(() => onReaddir(null, entries, true));
-							return;
-						}
-					}
-					for (const e of entries) if (e && (!filter || filter(e))) {
-						if (!results.write(withFileTypes ? e : e.fullpath())) paused = true;
-					}
-					processing--;
-					for (const e of entries) {
-						const r = e.realpathCached() || e;
-						if (r.shouldWalk(dirs, walkFilter)) queue.push(r);
-					}
-					if (paused && !results.flowing) results.once("drain", process);
-					else if (!sync) process();
-				};
-				let sync = true;
-				dir.readdirCB(onReaddir, true);
-				sync = false;
-			}
-		};
-		process();
-		return results;
-	}
-	streamSync(entry = this.cwd, opts = {}) {
-		if (typeof entry === "string") entry = this.cwd.resolve(entry);
-		else if (!(entry instanceof PathBase)) {
-			opts = entry;
-			entry = this.cwd;
-		}
-		const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
-		const results = new Minipass({ objectMode: true });
-		const dirs = /* @__PURE__ */ new Set();
-		if (!filter || filter(entry)) results.write(withFileTypes ? entry : entry.fullpath());
-		const queue = [entry];
-		let processing = 0;
-		const process = () => {
-			let paused = false;
-			while (!paused) {
-				const dir = queue.shift();
-				if (!dir) {
-					if (processing === 0) results.end();
-					return;
-				}
-				processing++;
-				dirs.add(dir);
-				const entries = dir.readdirSync();
-				for (const e of entries) if (!filter || filter(e)) {
-					if (!results.write(withFileTypes ? e : e.fullpath())) paused = true;
-				}
-				processing--;
-				for (const e of entries) {
-					let r = e;
-					if (e.isSymbolicLink()) {
-						if (!(follow && (r = e.realpathSync()))) continue;
-						if (r.isUnknown()) r.lstatSync();
-					}
-					if (r.shouldWalk(dirs, walkFilter)) queue.push(r);
-				}
-			}
-			if (paused && !results.flowing) results.once("drain", process);
-		};
-		process();
-		return results;
-	}
-	chdir(path = this.cwd) {
-		const oldCwd = this.cwd;
-		this.cwd = typeof path === "string" ? this.cwd.resolve(path) : path;
-		this.cwd[setAsCwd](oldCwd);
+	reset() {
+		this.occurrences = Object.create(null);
 	}
 };
 /**
-* Windows implementation of {@link PathScurryBase}
+* Generate a slug.
 *
-* Defaults to case insensitve, uses `'\\'` to generate path strings.  Uses
-* {@link PathWin32} for Path objects.
-*/
-var PathScurryWin32 = class extends PathScurryBase {
-	/**
-	* separator for generating path strings
-	*/
-	sep = "\\";
-	constructor(cwd = process.cwd(), opts = {}) {
-		const { nocase = true } = opts;
-		if (typeof cwd === "string" && !cwd.startsWith("file://")) cwd = cwd.replace(longDrivePrefix, "").replace(longUncPrefix, "\\");
-		super(cwd, win32, "\\", {
-			...opts,
-			nocase
-		});
-		this.nocase = nocase;
-		for (let p = this.cwd; p; p = p.parent) p.nocase = this.nocase;
-	}
-	/**
-	* @internal
-	*/
-	parseRootPath(dir) {
-		return win32.parse(dir).root.toUpperCase();
-	}
-	/**
-	* @internal
-	*/
-	newRoot(fs) {
-		return new PathWin32(this.rootPath, IFDIR, void 0, this.roots, this.nocase, this.childrenCache(), { fs });
-	}
-	/**
-	* Return true if the provided path string is an absolute path
-	*/
-	isAbsolute(p) {
-		return p.startsWith("/") || p.startsWith("\\") || /^[a-z]:(\/|\\)/i.test(p);
-	}
-};
-/**
-* {@link PathScurryBase} implementation for all posix systems other than Darwin.
+* Does not track previously generated slugs: repeated calls with the same value
+* will result in the exact same slug.
+* Use the `GithubSlugger` class to get unique slugs.
 *
-* Defaults to case-sensitive matching, uses `'/'` to generate path strings.
-*
-* Uses {@link PathPosix} for Path objects.
-*/
-var PathScurryPosix = class extends PathScurryBase {
-	/**
-	* separator for generating path strings
-	*/
-	sep = "/";
-	constructor(cwd = process.cwd(), opts = {}) {
-		const { nocase = false } = opts;
-		super(cwd, posix, "/", {
-			...opts,
-			nocase
-		});
-		this.nocase = nocase;
-	}
-	/**
-	* @internal
-	*/
-	parseRootPath(_dir) {
-		return "/";
-	}
-	/**
-	* @internal
-	*/
-	newRoot(fs) {
-		return new PathPosix(this.rootPath, IFDIR, void 0, this.roots, this.nocase, this.childrenCache(), { fs });
-	}
-	/**
-	* Return true if the provided path string is an absolute path
-	*/
-	isAbsolute(p) {
-		return p.startsWith("/");
-	}
-};
-/**
-* {@link PathScurryBase} implementation for Darwin (macOS) systems.
-*
-* Defaults to case-insensitive matching, uses `'/'` for generating path
-* strings.
-*
-* Uses {@link PathPosix} for Path objects.
-*/
-var PathScurryDarwin = class extends PathScurryPosix {
-	constructor(cwd = process.cwd(), opts = {}) {
-		const { nocase = true } = opts;
-		super(cwd, {
-			...opts,
-			nocase
-		});
-	}
-};
-process.platform;
-/**
-* Default {@link PathScurryBase} implementation for the current platform.
-*
-* {@link PathScurryWin32} on Windows systems, {@link PathScurryDarwin} on
-* Darwin (macOS) systems, {@link PathScurryPosix} on all others.
-*/
-const PathScurry = process.platform === "win32" ? PathScurryWin32 : process.platform === "darwin" ? PathScurryDarwin : PathScurryPosix;
-// node_modules/glob/dist/esm/pattern.js
-const isPatternList = (pl) => pl.length >= 1;
-const isGlobList = (gl) => gl.length >= 1;
-const customInspect = Symbol.for("nodejs.util.inspect.custom");
-/**
-* An immutable-ish view on an array of glob parts and their parsed
-* results
-*/
-var Pattern = class Pattern {
-	#patternList;
-	#globList;
-	#index;
-	length;
-	#platform;
-	#rest;
-	#globString;
-	#isDrive;
-	#isUNC;
-	#isAbsolute;
-	#followGlobstar = true;
-	constructor(patternList, globList, index, platform) {
-		if (!isPatternList(patternList)) throw new TypeError("empty pattern list");
-		if (!isGlobList(globList)) throw new TypeError("empty glob list");
-		if (globList.length !== patternList.length) throw new TypeError("mismatched pattern list and glob list lengths");
-		this.length = patternList.length;
-		if (index < 0 || index >= this.length) throw new TypeError("index out of range");
-		this.#patternList = patternList;
-		this.#globList = globList;
-		this.#index = index;
-		this.#platform = platform;
-		if (this.#index === 0) {
-			if (this.isUNC()) {
-				const n = this.#isLongUNC() ? 6 : 4;
-				const proot = this.#patternList.slice(0, n);
-				const groot = this.#globList.slice(0, n);
-				const prest = this.#patternList.slice(n);
-				const grest = this.#globList.slice(n);
-				if (prest[0] === "") {
-					prest.shift();
-					grest.shift();
-				}
-				const p = [...proot, ""].join("/");
-				const g = [...groot, ""].join("/");
-				this.#patternList = [p, ...prest];
-				this.#globList = [g, ...grest];
-				this.length = this.#patternList.length;
-			} else if (this.isDrive() || this.isAbsolute()) {
-				const [p1, ...prest] = this.#patternList;
-				const [g1, ...grest] = this.#globList;
-				if (prest[0] === "") {
-					prest.shift();
-					grest.shift();
-				}
-				const p = `${p1}/`;
-				const g = `${g1}/`;
-				this.#patternList = [p, ...prest];
-				this.#globList = [g, ...grest];
-				this.length = this.#patternList.length;
-			}
-		}
-	}
-	[customInspect]() {
-		return `Pattern <${this.#globList.slice(this.#index).join("/")}>`;
-	}
-	/**
-	* The first entry in the parsed list of patterns
-	*/
-	pattern() {
-		return this.#patternList[this.#index];
-	}
-	/**
-	* true of if pattern() returns a string
-	*/
-	isString() {
-		return typeof this.#patternList[this.#index] === "string";
-	}
-	/**
-	* true of if pattern() returns GLOBSTAR
-	*/
-	isGlobstar() {
-		return this.#patternList[this.#index] === GLOBSTAR;
-	}
-	/**
-	* true if pattern() returns a Matcher, for a portion with magic
-	*/
-	isMatcher() {
-		return typeof this.#patternList[this.#index] === "object";
-	}
-	/**
-	* The /-joined set of glob parts that make up this pattern
-	*/
-	globString() {
-		return this.#globString = this.#globString || (this.#index === 0 ? this.isAbsolute() ? this.#globList[0] + this.#globList.slice(1).join("/") : this.#globList.join("/") : this.#globList.slice(this.#index).join("/"));
-	}
-	/**
-	* true if there are more pattern parts after this one
-	*/
-	hasMore() {
-		return this.length > this.#index + 1;
-	}
-	/**
-	* The rest of the pattern after this part, or null if this is the end
-	*/
-	rest() {
-		if (this.#rest !== void 0) return this.#rest;
-		if (!this.hasMore()) return this.#rest = null;
-		this.#rest = new Pattern(this.#patternList, this.#globList, this.#index + 1, this.#platform);
-		this.#rest.#isAbsolute = this.#isAbsolute;
-		this.#rest.#isUNC = this.#isUNC;
-		this.#rest.#isDrive = this.#isDrive;
-		return this.#rest;
-	}
-	#isLongUNC() {
-		const pl = this.#patternList;
-		return pl[2] === "?" && typeof pl[3] === "string" && /^unc$/i.test(pl[3]);
-	}
-	/**
-	* true if the pattern represents a //unc/path/ on windows
-	*/
-	isUNC() {
-		const pl = this.#patternList;
-		const h = this.#isLongUNC() ? 4 : 2;
-		return this.#isUNC !== void 0 ? this.#isUNC : this.#isUNC = this.#platform === "win32" && this.#index === 0 && pl[0] === "" && pl[1] === "" && typeof pl[h] === "string" && !!pl[h] && typeof pl[h + 1] === "string" && !!pl[h + 1];
-	}
-	/**
-	* True if the pattern starts with a drive letter on Windows
-	*/
-	isDrive() {
-		const pl = this.#patternList;
-		return this.#isDrive !== void 0 ? this.#isDrive : this.#isDrive = this.#platform === "win32" && this.#index === 0 && this.length > 1 && typeof pl[0] === "string" && /^[a-z]:$/i.test(pl[0]);
-	}
-	/**
-	* True if the pattern is rooted on an absolute path
-	*/
-	isAbsolute() {
-		const pl = this.#patternList;
-		return this.#isAbsolute !== void 0 ? this.#isAbsolute : this.#isAbsolute = pl[0] === "" && pl.length > 1 || this.isDrive() || this.isUNC();
-	}
-	/**
-	* consume the root of the pattern, and return it
-	*/
-	root() {
-		const p = this.#patternList[0];
-		return typeof p === "string" && this.isAbsolute() && this.#index === 0 ? p : "";
-	}
-	/**
-	* Check to see if the current globstar pattern is allowed to follow
-	* a symbolic link.
-	*/
-	checkFollowGlobstar() {
-		return !(this.#index === 0 || !this.isGlobstar() || !this.#followGlobstar);
-	}
-	/**
-	* Mark that the current globstar pattern is following a symbolic link
-	*/
-	markFollowGlobstar() {
-		if (this.#index === 0 || !this.isGlobstar() || !this.#followGlobstar) return false;
-		this.#followGlobstar = false;
-		return true;
-	}
-};
-// node_modules/glob/dist/esm/ignore.js
-const defaultPlatform$1 = typeof process === "object" && process && typeof process.platform === "string" ? process.platform : "linux";
-/**
-* Class used to process ignored patterns
-*/
-var Ignore = class {
-	relative;
-	relativeChildren;
-	absolute;
-	absoluteChildren;
-	platform;
-	mmopts;
-	/**
-	* The escaped glob for the directory that a pattern starting with
-	* `/` is rooted at, with no trailing `/`.
-	*/
-	slashRoot;
-	/**
-	* Patterns that start with `/` (but not drive letters or UNC paths
-	* on Windows) start at the `root` option if it is set, or else at
-	* the root of `cwd`, the same as non-ignored patterns. If `cwd` is
-	* not provided, they start at `/`.
-	*/
-	constructor(ignored, { nobrace, nocase, noext, noglobstar, normalize, platform = defaultPlatform$1, root, windowsPathsNoEscape, allowWindowsEscape, braceExpandMax = 1e4 }, cwd) {
-		this.relative = [];
-		this.absolute = [];
-		this.relativeChildren = [];
-		this.absoluteChildren = [];
-		this.platform = platform;
-		windowsPathsNoEscape = !!windowsPathsNoEscape || allowWindowsEscape === false;
-		this.mmopts = {
-			braceExpandMax,
-			dot: true,
-			nobrace,
-			nocase,
-			noext,
-			noglobstar,
-			normalize,
-			optimizationLevel: 2,
-			platform,
-			nocomment: true,
-			nonegate: true,
-			windowsPathsNoEscape
-		};
-		const slashRoot = cwd?.resolve(root ?? "/").fullpath() ?? "/";
-		this.slashRoot = escape(slashRoot.replace(/\\/g, "/").replace(/\/$/, ""), {
-			magicalBraces: true,
-			windowsPathsNoEscape
-		});
-		for (const ign of ignored) this.add(ign);
-	}
-	add(ign) {
-		const mm = new Minimatch(ign, this.mmopts);
-		for (let i = 0; i < mm.set.length; i++) {
-			const parsed = mm.set[i];
-			const globParts = mm.globParts[i];
-			/* c8 ignore start */
-			if (!parsed || !globParts) throw new Error("invalid pattern object");
-			while (parsed[0] === "." && globParts[0] === ".") {
-				parsed.shift();
-				globParts.shift();
-			}
-			/* c8 ignore stop */
-			const p = new Pattern(parsed, globParts, 0, this.platform);
-			const m = new Minimatch(p.root() === "/" ? `${this.slashRoot}/${p.rest()?.globString() ?? ""}` : p.globString(), this.mmopts);
-			const children = globParts[globParts.length - 1] === "**";
-			const absolute = p.isAbsolute();
-			if (absolute) this.absolute.push(m);
-			else this.relative.push(m);
-			if (children) {
-				if (absolute) this.absoluteChildren.push(m);
-				else this.relativeChildren.push(m);
-			}
-		}
-	}
-	ignored(p) {
-		const fullpath = p.fullpath();
-		const fullpaths = `${fullpath}/`;
-		const relative = p.relative() || ".";
-		const relatives = `${relative}/`;
-		for (const m of this.relative) if (m.match(relative) || m.match(relatives)) return true;
-		for (const m of this.absolute) if (m.match(fullpath) || m.match(fullpaths)) return true;
-		return false;
-	}
-	childrenIgnored(p) {
-		const fullpath = `${p.fullpath()}/`;
-		const relative = `${p.relative() || "."}/`;
-		for (const m of this.relativeChildren) if (m.match(relative)) return true;
-		for (const m of this.absoluteChildren) if (m.match(fullpath)) return true;
-		return false;
-	}
-};
-// node_modules/glob/dist/esm/processor.js
-/**
-* A cache of which patterns have been processed for a given Path, in
-* this walk step and the steps that led to it.
-*
-* A step only adds to it before it makes the caches for the next
-* steps, so a copy can look up the chain of caches before it, in
-* place of copying their entries. A pattern for a path that a cache
-* up the chain has already seen is added to that cache's set, so that
-* the other steps that share it see it too. Paths are keyed by their
-* full path, because path-scurry can make a new Path object for the
-* same path once its cache of children is full.
-*/
-var HasWalkedCache = class HasWalkedCache {
-	parent;
-	store;
-	constructor(parent) {
-		this.parent = parent;
-	}
-	copy() {
-		return new HasWalkedCache(this);
-	}
-	#find(fullpath) {
-		const set = this.store?.get(fullpath);
-		return set || !this.parent ? set : this.parent.#find(fullpath);
-	}
-	hasWalked(target, pattern) {
-		return !!this.#find(target.fullpath())?.has(pattern.globString());
-	}
-	storeWalked(target, pattern) {
-		const fullpath = target.fullpath();
-		const cached = this.#find(fullpath);
-		if (cached) cached.add(pattern.globString());
-		else (this.store ??= /* @__PURE__ */ new Map()).set(fullpath, /* @__PURE__ */ new Set([pattern.globString()]));
-	}
-};
-/**
-* A record of which paths have been matched in a given walk step,
-* and whether they only are considered a match if they are a directory,
-* and whether their absolute or relative path should be returned.
-* The store maps each path to {@link MatchRecord.ABSOLUTE} and
-* {@link MatchRecord.IF_DIR} flags.
-*/
-var MatchRecord = class MatchRecord {
-	static ABSOLUTE = 2;
-	static IF_DIR = 1;
-	store = /* @__PURE__ */ new Map();
-	add(target, absolute, ifDir) {
-		const n = (absolute ? MatchRecord.ABSOLUTE : 0) | (ifDir ? MatchRecord.IF_DIR : 0);
-		const current = this.store.get(target);
-		this.store.set(target, current === void 0 ? n : n & current);
-	}
-};
-/**
-* A collection of patterns that must be processed in a subsequent step
-* for a given path.
-*/
-var SubWalks = class {
-	store = /* @__PURE__ */ new Map();
-	add(target, pattern) {
-		if (!target.canReaddir()) return;
-		const subs = this.store.get(target);
-		if (subs) {
-			if (!subs.find((p) => p.globString() === pattern.globString())) subs.push(pattern);
-		} else this.store.set(target, [pattern]);
-	}
-	get(target) {
-		const subs = this.store.get(target);
-		/* c8 ignore start */
-		if (!subs) throw new Error("attempting to walk unknown path");
-		/* c8 ignore stop */
-		return subs;
-	}
-	entries() {
-		return this.keys().map((k) => [k, this.store.get(k)]);
-	}
-	keys() {
-		return [...this.store.keys()].filter((t) => t.canReaddir());
-	}
-};
-/**
-* The class that processes patterns for a given path.
-*
-* Handles child entry filtering, and determining whether a path's
-* directory contents must be read.
-*/
-var Processor = class Processor {
-	hasWalkedCache;
-	matches = new MatchRecord();
-	subwalks = new SubWalks();
-	patterns;
-	follow;
-	dot;
-	opts;
-	constructor(opts, hasWalkedCache) {
-		this.opts = opts;
-		this.follow = !!opts.follow;
-		this.dot = !!opts.dot;
-		this.hasWalkedCache = hasWalkedCache ? hasWalkedCache.copy() : new HasWalkedCache();
-	}
-	processPatterns(target, patterns) {
-		this.patterns = patterns;
-		const processingSet = patterns.map((p) => [target, p]);
-		for (let [t, pattern] of processingSet) {
-			this.hasWalkedCache.storeWalked(t, pattern);
-			const root = pattern.root();
-			const absolute = pattern.isAbsolute() && this.opts.absolute !== false;
-			if (root) {
-				t = t.resolve(root === "/" && this.opts.root !== void 0 ? this.opts.root : root);
-				const rest = pattern.rest();
-				if (!rest) {
-					this.matches.add(t, true, false);
-					continue;
-				} else pattern = rest;
-			}
-			if (t.isENOENT()) continue;
-			let p;
-			let rest;
-			let changed = false;
-			while (typeof (p = pattern.pattern()) === "string" && (rest = pattern.rest())) {
-				t = t.resolve(p);
-				pattern = rest;
-				changed = true;
-			}
-			p = pattern.pattern();
-			rest = pattern.rest();
-			if (changed) {
-				if (this.hasWalkedCache.hasWalked(t, pattern)) continue;
-				this.hasWalkedCache.storeWalked(t, pattern);
-			}
-			if (typeof p === "string") {
-				const ifDir = p === ".." || p === "" || p === ".";
-				this.matches.add(t.resolve(p), absolute, ifDir);
-				continue;
-			} else if (p === GLOBSTAR) {
-				if (!t.isSymbolicLink() || this.follow || pattern.checkFollowGlobstar()) this.subwalks.add(t, pattern);
-				const rp = rest?.pattern();
-				const rrest = rest?.rest();
-				if (!rest || (rp === "" || rp === ".") && !rrest) this.matches.add(t, absolute, rp === "" || rp === ".");
-				else if (rp === "..") {
-					/* c8 ignore start */
-					const tp = t.parent || t;
-					/* c8 ignore stop */
-					if (!rrest) this.matches.add(tp, absolute, true);
-					else if (!this.hasWalkedCache.hasWalked(tp, rrest)) this.subwalks.add(tp, rrest);
-				}
-			} else if (typeof p === "object") this.subwalks.add(t, pattern);
-		}
-		return this;
-	}
-	subwalkTargets() {
-		return this.subwalks.keys();
-	}
-	child() {
-		return new Processor(this.opts, this.hasWalkedCache);
-	}
-	filterEntries(parent, entries) {
-		const patterns = this.subwalks.get(parent);
-		const results = this.child();
-		for (const e of entries) for (const pattern of patterns) {
-			const absolute = pattern.isAbsolute();
-			const p = pattern.pattern();
-			const rest = pattern.rest();
-			if (p === GLOBSTAR) results.testGlobstar(e, pattern, rest, absolute);
-			else if (typeof p === "object") results.testMatcher(e, p, rest, absolute);
-			else results.testString(e, p, rest, absolute);
-		}
-		return results;
-	}
-	testGlobstar(e, pattern, rest, absolute) {
-		if (this.dot || !e.name.startsWith(".")) {
-			if (!pattern.hasMore()) this.matches.add(e, absolute, false);
-			if (e.canReaddir()) {
-				if (this.follow || !e.isSymbolicLink()) this.subwalks.add(e, pattern);
-				else if (e.isSymbolicLink()) {
-					if (rest && pattern.checkFollowGlobstar()) this.subwalks.add(e, rest);
-					else if (pattern.markFollowGlobstar()) this.subwalks.add(e, pattern);
-				}
-			}
-		}
-		if (rest) {
-			const rp = rest.pattern();
-			if (typeof rp === "string" && rp !== ".." && rp !== "" && rp !== ".") this.testString(e, rp, rest.rest(), absolute);
-			else if (rp === "..") {
-				/* c8 ignore start */
-				const ep = e.parent || e;
-				/* c8 ignore stop */
-				this.subwalks.add(ep, rest);
-			} else if (typeof rp === "object") this.testMatcher(e, rp, rest.rest(), absolute);
-		}
-	}
-	testMatcher(e, p, rest, absolute) {
-		if (!p.testUnchecked(e.name)) return;
-		if (!rest) this.matches.add(e, absolute, false);
-		else this.subwalks.add(e, rest);
-	}
-	testString(e, p, rest, absolute) {
-		if (!e.isNamed(p)) return;
-		if (!rest) this.matches.add(e, absolute, false);
-		else this.subwalks.add(e, rest);
-	}
-};
-// node_modules/glob/dist/esm/walker.js
-/**
-* Single-use utility classes to provide functionality to the {@link Glob}
-* methods.
-*
-* @module
-*/
-const { ABSOLUTE, IF_DIR } = MatchRecord;
-const makeIgnore = (ignore, opts, cwd) => typeof ignore === "string" ? new Ignore([ignore], opts, cwd) : Array.isArray(ignore) ? new Ignore(ignore, opts, cwd) : ignore;
-/**
-* basic walking utilities that all the glob walker types use
-*/
-var GlobUtil = class {
-	path;
-	patterns;
-	opts;
-	seen = /* @__PURE__ */ new Set();
-	paused = false;
-	aborted = false;
-	#onResume = [];
-	#ignore;
-	#sep;
-	signal;
-	maxDepth;
-	includeChildMatches;
-	constructor(patterns, path, opts) {
-		this.patterns = patterns;
-		this.path = path;
-		this.opts = opts;
-		this.#sep = !opts.posix && opts.platform === "win32" ? "\\" : "/";
-		this.includeChildMatches = opts.includeChildMatches !== false;
-		if (opts.ignore || !this.includeChildMatches) {
-			this.#ignore = makeIgnore(opts.ignore ?? [], opts, path);
-			if (!this.includeChildMatches && typeof this.#ignore.add !== "function") throw new Error("cannot ignore child matches, ignore lacks add() method.");
-		}
-		/* c8 ignore start */
-		this.maxDepth = opts.maxDepth || 1e400;
-		/* c8 ignore stop */
-		if (opts.signal) {
-			this.signal = opts.signal;
-			this.signal.addEventListener("abort", () => {
-				this.#onResume.length = 0;
-			});
-		}
-	}
-	#ignored(path) {
-		return this.seen.has(path) || !!this.#ignore?.ignored?.(path);
-	}
-	#childrenIgnored(path) {
-		return !!this.#ignore?.childrenIgnored?.(path);
-	}
-	pause() {
-		this.paused = true;
-	}
-	resume() {
-		/* c8 ignore start */
-		if (this.signal?.aborted) return;
-		/* c8 ignore stop */
-		this.paused = false;
-		let fn = void 0;
-		while (!this.paused && (fn = this.#onResume.shift())) fn();
-	}
-	onResume(fn) {
-		/* c8 ignore start */
-		if (!this.paused) fn();
-		else
- /* c8 ignore stop */
-		this.#onResume.push(fn);
-	}
-	async matchCheck(inPath, ifDir) {
-		if (ifDir && this.opts.nodir) return void 0;
-		let rpc;
-		let e;
-		if (this.opts.realpath) {
-			rpc = inPath.realpathCached() || await inPath.realpath();
-			if (!rpc) return void 0;
-			e = rpc;
-		} else e = inPath;
-		const s = e.isUnknown() || this.opts.stat ? await e.lstat() : e;
-		if (this.opts.follow && this.opts.nodir && s?.isSymbolicLink()) {
-			const target = await s.realpath();
-			/* c8 ignore start */
-			if (target && (target.isUnknown() || this.opts.stat)) await target.lstat();
-		}
-		return this.matchCheckTest(s, ifDir);
-	}
-	matchCheckTest(e, ifDir) {
-		return e && (this.maxDepth === 1e400 || e.depth() <= this.maxDepth) && (!ifDir || e.canReaddir()) && (!this.opts.nodir || !e.isDirectory()) && (!this.opts.nodir || !this.opts.follow || !e.isSymbolicLink() || !e.realpathCached()?.isDirectory()) && !this.#ignored(e) ? e : void 0;
-	}
-	matchCheckSync(inPath, ifDir) {
-		if (ifDir && this.opts.nodir) return void 0;
-		let rpc;
-		let e;
-		if (this.opts.realpath) {
-			rpc = inPath.realpathCached() || inPath.realpathSync();
-			if (!rpc) return void 0;
-			e = rpc;
-		} else e = inPath;
-		const s = e.isUnknown() || this.opts.stat ? e.lstatSync() : e;
-		if (this.opts.follow && this.opts.nodir && s?.isSymbolicLink()) {
-			const target = s.realpathSync();
-			if (target && (target?.isUnknown() || this.opts.stat)) target.lstatSync();
-		}
-		return this.matchCheckTest(s, ifDir);
-	}
-	matchFinish(e, absolute) {
-		if (this.#ignored(e)) return;
-		this.#matchEmitChecked(e, absolute);
-	}
-	#matchEmitChecked(e, absolute) {
-		if (!this.includeChildMatches && this.#ignore?.add) {
-			const ign = `${e.relativePosix()}/**`;
-			this.#ignore.add(ign);
-		}
-		const abs = this.opts.absolute === void 0 ? absolute : this.opts.absolute;
-		this.seen.add(e);
-		const mark = this.opts.mark && e.isDirectory() ? this.#sep : "";
-		if (this.opts.withFileTypes) this.matchEmit(e);
-		else if (abs) {
-			const abs = this.opts.posix ? e.fullpathPosix() : e.fullpath();
-			this.matchEmit(abs + mark);
-		} else {
-			const rel = this.opts.posix ? e.relativePosix() : e.relative();
-			const pre = this.opts.dotRelative && !rel.startsWith(`..${this.#sep}`) ? `.${this.#sep}` : "";
-			this.matchEmit(!rel ? `.${mark}` : pre + rel + mark);
-		}
-	}
-	async match(e, absolute, ifDir) {
-		const p = await this.matchCheck(e, ifDir);
-		if (p) this.matchFinish(p, absolute);
-	}
-	matchSync(e, absolute, ifDir) {
-		const p = this.matchCheckSync(e, ifDir);
-		if (p) this.#matchEmitChecked(p, absolute);
-	}
-	walkCB(target, patterns, cb) {
-		/* c8 ignore start */
-		if (this.signal?.aborted) return cb();
-		/* c8 ignore stop */
-		this.walkCB2(target, patterns, new Processor(this.opts), cb);
-	}
-	walkCB2(target, patterns, processor, cb) {
-		if (this.#childrenIgnored(target)) return cb();
-		if (this.signal?.aborted) return cb();
-		if (this.paused) {
-			this.onResume(() => this.walkCB2(target, patterns, processor, cb));
-			return;
-		}
-		processor.processPatterns(target, patterns);
-		let tasks = 1;
-		const next = () => {
-			if (--tasks === 0) cb();
-		};
-		for (const [m, n] of processor.matches.store) {
-			if (this.#ignored(m)) continue;
-			tasks++;
-			this.match(m, !!(n & ABSOLUTE), !!(n & IF_DIR)).then(() => next());
-		}
-		for (const t of processor.subwalkTargets()) {
-			if (this.maxDepth !== 1e400 && t.depth() >= this.maxDepth) continue;
-			tasks++;
-			const childrenCached = t.readdirCached();
-			if (t.calledReaddir()) this.walkCB3(t, childrenCached, processor, next);
-			else t.readdirCB((_, entries) => this.walkCB3(t, entries, processor, next), true);
-		}
-		next();
-	}
-	walkCB3(target, entries, processorx, cb) {
-		const proc = processorx.filterEntries(target, entries);
-		let tasks = 1;
-		const next = () => {
-			if (--tasks === 0) cb();
-		};
-		for (const [m, n] of proc.matches.store) {
-			if (this.#ignored(m)) continue;
-			tasks++;
-			this.match(m, !!(n & ABSOLUTE), !!(n & IF_DIR)).then(() => next());
-		}
-		for (const [target, patterns] of proc.subwalks.entries()) {
-			tasks++;
-			this.walkCB2(target, patterns, proc.child(), next);
-		}
-		next();
-	}
-	walkCBSync(target, patterns, cb) {
-		/* c8 ignore start */
-		if (this.signal?.aborted) return cb();
-		/* c8 ignore stop */
-		this.walkCB2Sync(target, patterns, new Processor(this.opts), cb);
-	}
-	walkCB2Sync(target, patterns, processor, cb) {
-		if (this.#childrenIgnored(target)) return cb();
-		if (this.signal?.aborted) return cb();
-		if (this.paused) {
-			this.onResume(() => this.walkCB2Sync(target, patterns, processor, cb));
-			return;
-		}
-		processor.processPatterns(target, patterns);
-		let tasks = 1;
-		const next = () => {
-			if (--tasks === 0) cb();
-		};
-		for (const [m, n] of processor.matches.store) {
-			if (this.#ignored(m)) continue;
-			this.matchSync(m, !!(n & ABSOLUTE), !!(n & IF_DIR));
-		}
-		for (const t of processor.subwalkTargets()) {
-			if (this.maxDepth !== 1e400 && t.depth() >= this.maxDepth) continue;
-			tasks++;
-			const children = t.readdirSync();
-			this.walkCB3Sync(t, children, processor, next);
-		}
-		next();
-	}
-	walkCB3Sync(target, entries, processor, cb) {
-		const proc = processor.filterEntries(target, entries);
-		let tasks = 1;
-		const next = () => {
-			if (--tasks === 0) cb();
-		};
-		for (const [m, n] of proc.matches.store) {
-			if (this.#ignored(m)) continue;
-			this.matchSync(m, !!(n & ABSOLUTE), !!(n & IF_DIR));
-		}
-		for (const [target, patterns] of proc.subwalks.entries()) {
-			tasks++;
-			this.walkCB2Sync(target, patterns, proc.child(), next);
-		}
-		next();
-	}
-};
-var GlobWalker = class extends GlobUtil {
-	matches = [];
-	constructor(patterns, path, opts) {
-		super(patterns, path, opts);
-	}
-	matchEmit(e) {
-		this.matches.push(e);
-	}
-	async walk() {
-		if (this.signal?.aborted) throw this.signal.reason;
-		if (this.path.isUnknown()) await this.path.lstat();
-		await new Promise((res, rej) => {
-			this.walkCB(this.path, this.patterns, () => {
-				if (this.signal?.aborted) rej(this.signal.reason);
-				else res(this.matches);
-			});
-		});
-		return this.matches;
-	}
-	walkSync() {
-		if (this.signal?.aborted) throw this.signal.reason;
-		if (this.path.isUnknown()) this.path.lstatSync();
-		this.walkCBSync(this.path, this.patterns, () => {
-			if (this.signal?.aborted) throw this.signal.reason;
-		});
-		return this.matches;
-	}
-};
-var GlobStream = class extends GlobUtil {
-	results;
-	constructor(patterns, path, opts) {
-		super(patterns, path, opts);
-		this.results = new Minipass({
-			signal: this.signal,
-			objectMode: true
-		});
-		this.results.on("drain", () => this.resume());
-		this.results.on("resume", () => this.resume());
-	}
-	matchEmit(e) {
-		this.results.write(e);
-		if (!this.results.flowing) this.pause();
-	}
-	stream() {
-		const target = this.path;
-		if (target.isUnknown()) target.lstat().then(() => {
-			this.walkCB(target, this.patterns, () => this.results.end());
-		});
-		else this.walkCB(target, this.patterns, () => this.results.end());
-		return this.results;
-	}
-	streamSync() {
-		if (this.path.isUnknown()) this.path.lstatSync();
-		this.walkCBSync(this.path, this.patterns, () => this.results.end());
-		return this.results;
-	}
-};
-// node_modules/glob/dist/esm/glob.js
-const defaultPlatform = typeof process === "object" && process && typeof process.platform === "string" ? process.platform : "linux";
-/**
-* An object that can perform glob pattern traversals.
-*/
-var Glob = class {
-	absolute;
-	cwd;
-	root;
-	dot;
-	dotRelative;
-	follow;
-	ignore;
-	magicalBraces;
-	mark;
-	matchBase;
-	maxDepth;
-	nobrace;
-	nocase;
-	nodir;
-	noext;
-	noglobstar;
-	pattern;
-	platform;
-	realpath;
-	scurry;
-	stat;
-	signal;
-	windowsPathsNoEscape;
-	withFileTypes;
-	includeChildMatches;
-	/**
-	* The options provided to the constructor.
-	*/
-	opts;
-	/**
-	* An array of parsed immutable {@link Pattern} objects.
-	*/
-	patterns;
-	/**
-	* All options are stored as properties on the `Glob` object.
-	*
-	* See {@link GlobOptions} for full options descriptions.
-	*
-	* Note that a previous `Glob` object can be passed as the
-	* `GlobOptions` to another `Glob` instantiation to re-use settings
-	* and caches with a new pattern.
-	*
-	* Traversal functions can be called multiple times to run the walk
-	* again.
-	*/
-	constructor(pattern, opts) {
-		/* c8 ignore start */
-		if (!opts) throw new TypeError("glob options required");
-		/* c8 ignore stop */
-		this.withFileTypes = !!opts.withFileTypes;
-		this.signal = opts.signal;
-		this.follow = !!opts.follow;
-		this.dot = !!opts.dot;
-		this.dotRelative = !!opts.dotRelative;
-		this.nodir = !!opts.nodir;
-		this.mark = !!opts.mark;
-		if (!opts.cwd) this.cwd = "";
-		else if (opts.cwd instanceof URL || opts.cwd.startsWith("file://")) opts.cwd = fileURLToPath(opts.cwd);
-		this.cwd = opts.cwd || "";
-		this.root = opts.root;
-		this.magicalBraces = !!opts.magicalBraces;
-		this.nobrace = !!opts.nobrace;
-		this.noext = !!opts.noext;
-		this.realpath = !!opts.realpath;
-		this.absolute = opts.absolute;
-		this.includeChildMatches = opts.includeChildMatches !== false;
-		this.noglobstar = !!opts.noglobstar;
-		this.matchBase = !!opts.matchBase;
-		this.maxDepth = typeof opts.maxDepth === "number" ? opts.maxDepth : 1e400;
-		this.stat = !!opts.stat;
-		this.ignore = opts.ignore;
-		if (this.withFileTypes && this.absolute !== void 0) throw new Error("cannot set absolute and withFileTypes:true");
-		let p = typeof pattern === "string" ? [pattern] : pattern;
-		this.windowsPathsNoEscape = !!opts.windowsPathsNoEscape || opts.allowWindowsEscape === false;
-		if (this.windowsPathsNoEscape) p = p.map((p) => p.replace(/\\/g, "/"));
-		if (this.matchBase) {
-			if (opts.noglobstar) throw new TypeError("base matching requires globstar");
-			p = p.map((p) => p.includes("/") ? p : `./**/${p}`);
-		}
-		this.pattern = p;
-		this.platform = opts.platform || defaultPlatform;
-		this.opts = {
-			...opts,
-			platform: this.platform
-		};
-		if (opts.scurry) {
-			this.scurry = opts.scurry;
-			if (opts.nocase !== void 0 && opts.nocase !== opts.scurry.nocase) throw new Error("nocase option contradicts provided scurry option");
-		} else {
-			const Scurry = opts.platform === "win32" ? PathScurryWin32 : opts.platform === "darwin" ? PathScurryDarwin : opts.platform ? PathScurryPosix : PathScurry;
-			this.scurry = new Scurry(this.cwd, {
-				nocase: opts.nocase,
-				fs: opts.fs
-			});
-		}
-		this.nocase = this.scurry.nocase;
-		const nocaseMagicOnly = this.platform === "darwin" || this.platform === "win32";
-		const mmo = {
-			braceExpandMax: 1e4,
-			...opts,
-			dot: this.dot,
-			matchBase: this.matchBase,
-			nobrace: this.nobrace,
-			nocase: this.nocase,
-			nocaseMagicOnly,
-			nocomment: true,
-			noext: this.noext,
-			nonegate: true,
-			optimizationLevel: 2,
-			platform: this.platform,
-			windowsPathsNoEscape: this.windowsPathsNoEscape
-		};
-		const [matchSet, globParts] = this.pattern.map((p) => new Minimatch(p, mmo)).reduce((set, m) => {
-			set[0].push(...m.set);
-			set[1].push(...m.globParts);
-			return set;
-		}, [[], []]);
-		this.patterns = matchSet.map((set, i) => {
-			const g = globParts[i];
-			/* c8 ignore start */
-			if (!g) throw new Error("invalid pattern object");
-			/* c8 ignore stop */
-			return new Pattern(set, g, 0, this.platform);
-		});
-	}
-	async walk() {
-		return await new GlobWalker(this.patterns, this.scurry.cwd, {
-			...this.opts,
-			maxDepth: this.maxDepth !== 1e400 ? this.maxDepth + this.scurry.cwd.depth() : 1e400,
-			platform: this.platform,
-			nocase: this.nocase,
-			includeChildMatches: this.includeChildMatches
-		}).walk();
-	}
-	walkSync() {
-		return new GlobWalker(this.patterns, this.scurry.cwd, {
-			...this.opts,
-			maxDepth: this.maxDepth !== 1e400 ? this.maxDepth + this.scurry.cwd.depth() : 1e400,
-			platform: this.platform,
-			nocase: this.nocase,
-			includeChildMatches: this.includeChildMatches
-		}).walkSync();
-	}
-	stream() {
-		return new GlobStream(this.patterns, this.scurry.cwd, {
-			...this.opts,
-			maxDepth: this.maxDepth !== 1e400 ? this.maxDepth + this.scurry.cwd.depth() : 1e400,
-			platform: this.platform,
-			nocase: this.nocase,
-			includeChildMatches: this.includeChildMatches
-		}).stream();
-	}
-	streamSync() {
-		return new GlobStream(this.patterns, this.scurry.cwd, {
-			...this.opts,
-			maxDepth: this.maxDepth !== 1e400 ? this.maxDepth + this.scurry.cwd.depth() : 1e400,
-			platform: this.platform,
-			nocase: this.nocase,
-			includeChildMatches: this.includeChildMatches
-		}).streamSync();
-	}
-	/**
-	* Default sync iteration function. Returns a Generator that
-	* iterates over the results.
-	*/
-	iterateSync() {
-		return this.streamSync()[Symbol.iterator]();
-	}
-	[Symbol.iterator]() {
-		return this.iterateSync();
-	}
-	/**
-	* Default async iteration function. Returns an AsyncGenerator that
-	* iterates over the results.
-	*/
-	iterate() {
-		return this.stream()[Symbol.asyncIterator]();
-	}
-	[Symbol.asyncIterator]() {
-		return this.iterate();
-	}
-};
-// node_modules/glob/dist/esm/has-magic.js
-/**
-* Return true if the patterns provided contain any magic glob characters,
-* given the options provided.
-*
-* Brace expansion is not considered "magic" unless the `magicalBraces` option
-* is set, as brace expansion just turns one string into an array of strings.
-* So a pattern like `'x{a,b}y'` would return `false`, because `'xay'` and
-* `'xby'` both do not contain any magic glob characters, and it's treated the
-* same as if you had called it on `['xay', 'xby']`. When `magicalBraces:true`
-* is in the options, brace expansion _is_ treated as a pattern having magic.
-*/
-const hasMagic = (pattern, options = {}) => {
-	for (const p of Array.isArray(pattern) ? pattern : [pattern]) if (new Minimatch(p, options).hasMagic()) return true;
-	return false;
-};
-// node_modules/glob/dist/esm/index.js
-function globStreamSync(pattern, options = {}) {
-	return new Glob(pattern, options).streamSync();
-}
-function globStream(pattern, options = {}) {
-	return new Glob(pattern, options).stream();
-}
-function globSync(pattern, options = {}) {
-	return new Glob(pattern, options).walkSync();
-}
-async function glob_(pattern, options = {}) {
-	return new Glob(pattern, options).walk();
-}
-function globIterateSync(pattern, options = {}) {
-	return new Glob(pattern, options).iterateSync();
-}
-function globIterate(pattern, options = {}) {
-	return new Glob(pattern, options).iterate();
-}
-const streamSync = globStreamSync;
-const stream = Object.assign(globStream, { sync: globStreamSync });
-const iterateSync = globIterateSync;
-const iterate = Object.assign(globIterate, { sync: globIterateSync });
-const sync = Object.assign(globSync, {
-	stream: globStreamSync,
-	iterate: globIterateSync
-});
-const glob = Object.assign(glob_, {
-	glob: glob_,
-	globSync,
-	sync,
-	globStream,
-	stream,
-	globStreamSync,
-	streamSync,
-	globIterate,
-	iterate,
-	globIterateSync,
-	iterateSync,
-	Glob,
-	hasMagic,
-	escape,
-	unescape
-});
-glob.glob = glob;
-// src/config/target-files.js
-const DEFAULT_INCLUDE = Object.freeze(["**/*.md"]);
-/**
-* @typedef {object} TargetEntry A target with its resolved path.
-* @property {import("./targets.js").Target} target
-* @property {string} [path] Real path, missing when it could not be resolved.
-* @property {boolean} [directory]
-* @property {Error} [error]
-*/
-async function accessTarget(target, label) {
-	try {
-		const path = await realpath(target.path);
-		return {
-			path,
-			info: await stat$1(path)
-		};
-	} catch (error) {
-		throw new Error(`${label}: Could not access target path "${target.path}" (${error.code})`);
-	}
-}
-function hasFilters(target) {
-	return target.include !== void 0 || target.exclude !== void 0;
-}
-/**
-* Resolves a target path and checks that it is a directory or regular file
-* inside the workspace.
-* @returns {Promise<TargetEntry>}
-*/
-async function resolveTarget(target, label, workspace) {
-	const { path, info } = await accessTarget(target, label);
-	const quoted = `target path "${target.path}"`;
-	if (!isWithin(workspace, path)) throw new Error(`${label}: ${quoted} resolves outside the workspace`);
-	if (!info.isDirectory() && !info.isFile()) throw new Error(`${label}: ${quoted} must be a directory or regular file`);
-	if (info.isFile() && hasFilters(target)) throw new Error(`${label}: ${quoted} is a file, so include and exclude do not apply`);
-	return {
-		target,
-		path,
-		directory: info.isDirectory()
-	};
-}
-/**
-* Resolves every target. A target that fails keeps its error instead of
-* failing the others.
-* @returns {Promise<TargetEntry[]>}
-*/
-function resolveTargets(targets, source, workspace) {
-	return Promise.all(targets.map(async (target, index) => {
-		const label = `${source}: target ${index + 1}`;
-		try {
-			return await resolveTarget(target, label, workspace);
-		} catch (error) {
-			return {
-				target,
-				error
-			};
-		}
-	}));
-}
-/**
-* Marks both targets with an error when two of them resolve to the same path,
-* for example through a symlink.
-* @param {TargetEntry[]} entries
-*/
-function markSharedPaths(entries, source) {
-	for (const [index, entry] of entries.entries()) {
-		if (entry.path === void 0) continue;
-		const first = entries.findIndex(({ path }) => path === entry.path);
-		if (first !== index) {
-			const error = /* @__PURE__ */ new Error(`${source}: target ${index + 1} (path "${entry.target.path}") resolves to the same path as target ${first + 1}`);
-			entry.error ??= error;
-			entries[first].error ??= error;
-		}
-	}
-}
-/**
-* Returns the entry that owns a file, which is the first entry containing it
-* in a list sorted from the most specific path to the least specific. A file
-* target contains only itself.
-*/
-function ownerOf(file, mostSpecificFirst) {
-	return mostSpecificFirst.find(({ path }) => isWithin(path, file));
-}
-/**
-* Lists the regular files a target matches, before ownership is applied.
-* @param {TargetEntry} entry
-* @returns {Promise<string[]>}
-*/
-async function candidateFiles({ target, path, directory }) {
-	if (!directory) return [path];
-	return (await glob(target.include ?? DEFAULT_INCLUDE, {
-		cwd: path,
-		withFileTypes: true,
-		realpath: true,
-		nodir: true,
-		dot: true,
-		ignore: target.exclude ?? []
-	})).filter((match) => match.isFile()).map((match) => match.fullpath());
-}
-async function selectFiles(entry, mostSpecificFirst) {
-	const result = {
-		...entry.target,
-		resolvedPath: entry.path
-	};
-	if (entry.error) return {
-		...result,
-		error: entry.error
-	};
-	try {
-		const files = (await candidateFiles(entry)).filter((file) => ownerOf(file, mostSpecificFirst) === entry);
-		return {
-			...result,
-			files: files.sort()
-		};
-	} catch (error) {
-		return {
-			...result,
-			error
-		};
-	}
-}
-/**
-* Selects absolute file paths for each configured target in configuration
-* order.
-*
-* The most specific path owns a file even when its filters omit that file.
-* With `continueOnError`, a broken target is returned with its `error`
-* instead of failing the whole selection.
-* @param {import("./targets.js").Configuration} configuration
-* @param {{continueOnError?: boolean}} [options]
-*/
-async function selectTargetFiles({ targets, source, cwd }, { continueOnError = false } = {}) {
-	const entries = await resolveTargets(targets, source, await realpath(cwd));
-	markSharedPaths(entries, source);
-	const mostSpecificFirst = entries.filter(({ path }) => path !== void 0).sort((left, right) => right.path.length - left.path.length);
-	const results = await Promise.all(entries.map((entry) => selectFiles(entry, mostSpecificFirst)));
-	const failed = results.find(({ error }) => error);
-	if (failed && !continueOnError) throw failed.error;
-	return results;
-}
-// src/sync/metadata.js
-const NUMBER_PREFIX = /^(?:adr[-_ ])?(\d+)[-_. ]+/i;
-const TAG_PAIR_KEYS = Object.freeze(["name", "value"]);
-const SCALAR_TYPES = Object.freeze([
-	"string",
-	"number",
-	"boolean"
-]);
-/**
-* Derives a display name and priority from a file stem or directory name.
-*
-* A leading number such as `01-` or `adr-007-` becomes the priority and is
-* dropped from the name.
-* @param {string} name
-*/
-function nameAndPriority(name) {
-	const prefix = NUMBER_PREFIX.exec(name);
-	const title = name.slice(prefix?.[0].length ?? 0).replace(/[-_]+/g, " ").trim() || name;
-	const priority = Number(prefix?.[1] ?? 0);
-	return {
-		name: title.charAt(0).toUpperCase() + title.slice(1),
-		priority: Number.isSafeInteger(priority) ? priority : 0
-	};
-}
-/**
-* Checks an optional string field and returns it trimmed.
-* @param {unknown} value
-* @param {string} field Name of the field in errors.
-*/
-function optionalText(value, field) {
-	if (value === void 0) return;
-	if (typeof value !== "string" || !value.trim()) throw new Error(`${field} must be a non-empty string`);
-	return value.trim();
-}
-/**
-* Checks an optional priority.
-* @param {unknown} value
-* @param {number} fallback Priority to use when the value is missing.
-*/
-function priorityOrDefault(value, fallback) {
-	if (value === void 0) return fallback;
-	if (!Number.isSafeInteger(value)) throw new Error("priority must be an integer");
-	return value;
-}
-function normalizeTagPair(tag) {
-	if (!tag || typeof tag !== "object" || Array.isArray(tag)) throw new Error("each tag must be a name or a name/value pair");
-	const unknown = Object.keys(tag).find((key) => !TAG_PAIR_KEYS.includes(key));
-	if (unknown !== void 0) throw new Error(`unknown tag key "${unknown}"`);
-	if (tag.name === void 0 || !SCALAR_TYPES.includes(typeof tag.value)) throw new Error("each tag pair requires a name and a scalar value");
-	return {
-		name: optionalText(tag.name, "tag name"),
-		value: String(tag.value).trim()
-	};
-}
-function normalizeTag(tag) {
-	const normalized = typeof tag === "string" ? {
-		name: optionalText(tag, "tag name"),
-		value: ""
-	} : normalizeTagPair(tag);
-	if (exceedsTagLength(normalized.name) || exceedsTagLength(normalized.value)) throw new Error(`tag names and values can have at most 191 characters`);
-	return normalized;
-}
-/**
-* Converts user tag names and name/value pairs into BookStack tags.
-* @param {unknown} [tags]
-* @returns {{name: string, value: string}[]}
-*/
-function normalizeTags(tags = []) {
-	if (!Array.isArray(tags)) throw new Error("tags must be a list");
-	return tags.map(normalizeTag);
-}
-// src/sync/chapters.js
-const CHAPTER_FILE = "chapter.yaml";
-const CHAPTER_KEYS = Object.freeze([
-	"name",
-	"description",
-	"priority",
-	"tags"
-]);
-/**
-* Lists the direct subdirectories of a target, each as an empty chapter.
-* @returns {Promise<Map<string, {directory: string, files: string[]}>>}
-*/
-async function chapterDirectories(root) {
-	const children = await readdir$2(root, { withFileTypes: true });
-	const chapters = /* @__PURE__ */ new Map();
-	for (const child of children) if (child.isDirectory()) {
-		const directory = join$1(root, child.name);
-		chapters.set(child.name, {
-			directory,
-			files: []
-		});
-	}
-	return chapters;
-}
-/**
-* Groups selected files into the direct pages and first-level chapters of a
-* target.
-*
-* A chapter target and a single-file target have no chapters. Chapters without
-* files are left out, which also leaves out nested targets, because they own
-* the files below them.
-* @param {{path: string, resolvedPath?: string, files: string[], chapterId?: number}} target
-* @returns {Promise<{files: string[], chapters: {directory: string, files: string[]}[]}>}
-*/
-async function planTargetLayout(target) {
-	const flat = {
-		files: target.files,
-		chapters: []
-	};
-	if (target.chapterId !== void 0) return flat;
-	const root = target.resolvedPath ?? await realpath(target.path);
-	if (!(await stat$1(root)).isDirectory()) return flat;
-	const chapters = await chapterDirectories(root);
-	const files = [];
-	for (const file of target.files) {
-		const chapter = chapters.get(relative(root, file).split(sep$1)[0]);
-		if (chapter) chapter.files.push(file);
-		else files.push(file);
-	}
-	return {
-		files,
-		chapters: [...chapters.values()].filter((chapter) => chapter.files.length > 0).sort((left, right) => left.directory.localeCompare(right.directory))
-	};
-}
-/**
-* Reads the chapter metadata file, or returns an empty document when the
-* chapter has none.
-*/
-async function readChapterYaml(directory, file) {
-	let path;
-	try {
-		path = await realpath(file);
-	} catch (error) {
-		if (error.code === "ENOENT") return "";
-		throw error;
-	}
-	if (!isWithin(directory, path) || !(await stat$1(path)).isFile()) throw new Error("chapter metadata must be a regular file inside the chapter directory");
-	return readFile(path, "utf8");
-}
-function optionalDescription(value) {
-	if (value !== void 0 && typeof value !== "string") throw new Error("description must be a string");
-	return value ?? "";
-}
-/**
-* Reads the optional `chapter.yaml` of a chapter directory. A missing name or
-* priority is derived from the directory name.
-* @param {string} directory
-* @returns {Promise<{name: string, description: string, priority: number, tags: {name: string, value: string}[]}>}
-*/
-async function readChapterMetadata(directory) {
-	const file = join$1(directory, CHAPTER_FILE);
-	try {
-		const metadata = parseYamlMapping(await readChapterYaml(await realpath(directory), file), {
-			keys: CHAPTER_KEYS,
-			name: "metadata"
-		});
-		const description = optionalDescription(metadata.description);
-		const defaults = nameAndPriority(basename(directory));
-		return {
-			name: optionalText(metadata.name, "name") ?? defaults.name,
-			description,
-			priority: priorityOrDefault(metadata.priority, defaults.priority),
-			tags: normalizeTags(metadata.tags)
-		};
-	} catch (error) {
-		throw new Error(`${file}: ${error.message}`);
-	}
-}
-/**
-* Creates a chapter inside an existing book.
-* @param {{request: Function}} client
-* @param {number} bookId
-* @param {object} metadata Fields of the chapter, such as `name` and `tags`.
-*/
-async function createChapter(client, bookId, metadata) {
-	return client.request("POST", ENDPOINTS.chapter, { body: {
-		...metadata,
-		book_id: bookId
-	} });
-}
-// src/sync/tracking.js
-/**
-* BookStack tag names that link a page or chapter to its repository source.
-*/
-const TRACKING_TAGS = Object.freeze({
-	source: "sync-source",
-	hash: "sync-hash",
-	repo: "sync-repo",
-	id: "sync-id"
-});
-/**
-* BookStack tag names that record the uploads of a page. Images cannot carry
-* tags, so their page does.
-*/
-const ASSET_TAGS = Object.freeze({
-	record: "sync-asset",
-	pending: "sync-asset-pending"
-});
-const RESERVED_TAGS = [...Object.values(TRACKING_TAGS), ...Object.values(ASSET_TAGS)];
-const trackingFields = new Map(Object.entries(TRACKING_TAGS).map(([field, name]) => [name, field]));
-const tagList = new Intl.ListFormat("en", { type: "conjunction" });
-/**
-* Reads the tracking tags of a page or chapter into `source`, `hash`, `repo`
-* and `id`.
-*
-* Tag names are compared case-insensitively, as BookStack does. A field that
-* appears twice sets `ambiguous`, because its owner is unclear.
-* @param {{tags?: {name: string, value: string}[]}} entity
-* @returns {{source?: string, hash?: string, repo?: string, id?: string, ambiguous?: true}}
-*/
-function readTracking(entity) {
-	const tracking = {};
-	for (const tag of entity.tags ?? []) {
-		const field = trackingFields.get(tag.name.toLowerCase());
-		if (!field) continue;
-		if (Object.hasOwn(tracking, field)) tracking.ambiguous = true;
-		tracking[field] = tag.value;
-	}
-	return tracking;
-}
-/**
-* Checks whether tracking names this repository. With repo tags disabled
-* (`false`), only tracking without a repository matches. Ambiguous tracking
-* never matches.
-* @param {ReturnType<typeof readTracking>} tracking
-* @param {string|false} repoTag
-*/
-function hasRepository(tracking, repoTag) {
-	return !tracking.ambiguous && (repoTag === false ? tracking.repo === void 0 : tracking.repo === repoTag);
-}
-/**
-* Checks whether tracking is complete and belongs to this repository, which
-* makes the entity safe to update or delete.
-* @param {ReturnType<typeof readTracking>} tracking
-* @param {string|false} repoTag
-*/
-function ownsTracking(tracking, repoTag) {
-	return Boolean(tracking.source && tracking.hash && hasRepository(tracking, repoTag));
-}
-/**
-* Rejects a source path, stable ID or user tags that would corrupt the
-* tracking tags.
-* @param {{source: string, id?: string, tags: {name: string}[]}} item
-*/
-function checkTrackingInputs(item) {
-	if (item.source !== item.source.trim()) throw new Error("A sync source cannot begin or end with whitespace");
-	if (exceedsTagLength(item.source)) throw new Error(`A sync source can have at most 191 characters`);
-	if (item.id !== void 0 && exceedsTagLength(item.id)) throw new Error(`A page id can have at most 191 characters`);
-	if (item.tags.some(({ name }) => RESERVED_TAGS.includes(name.toLowerCase()))) throw new Error(`Tags named ${tagList.format(RESERVED_TAGS)} are reserved`);
-}
-function contentHash(content) {
-	return createHash("sha256").update(JSON.stringify(content)).digest("hex");
-}
-/**
-* Builds the complete tag list for a page or chapter.
-*
-* It holds the user's tags plus the source, a hash of the content, the
-* repository, the stable ID and the upload records of the page. The hash
-* changes with the content, so comparing tags detects every change.
-* @param {{source: string, id?: string, tags: {name: string, value: string}[], assetTags?: {name: string, value: string}[]}} item
-* @param {object} content The fields sent to BookStack.
-* @param {string|false} repoTag
-*/
-function trackedTags(item, content, repoTag) {
-	checkTrackingInputs(item);
-	const tags = [
-		...item.tags,
-		{
-			name: TRACKING_TAGS.source,
-			value: item.source
-		},
-		{
-			name: TRACKING_TAGS.hash,
-			value: contentHash(content)
-		}
-	];
-	if (repoTag !== false) tags.push({
-		name: TRACKING_TAGS.repo,
-		value: repoTag
-	});
-	if (item.id !== void 0) tags.push({
-		name: TRACKING_TAGS.id,
-		value: item.id
-	});
-	return [...tags, ...item.assetTags ?? []];
-}
-// src/sync/cleanup.js
-/**
-* @typedef {object} CleanupContext
-* @property {{request: Function}} client
-* @property {{bookId: number, pages: object[], chapters: object[]}} inventory
-*   The target book, from loadBookInventory. Deleted items are removed from it.
-* @property {number} [chapterId] Set for a chapter target.
-* @property {string|false} repoTag
-* @property {Set<string>} activeIds Stable IDs that files of this run still use.
-* @property {{workspace: string, root: string, targetPaths: string[]}} scope
-*   The workspace, the target path and the paths of all targets.
-* @property {(operation: object, write: () => Promise<unknown>) => Promise<unknown>} perform
-* @property {(message: string) => void} warn
-*/
-/**
-* Checks that a source tag holds a normalized path inside the repository.
-*
-* The tag can be edited in BookStack, so an absolute, non-normalized,
-* parent-relative or Windows path never counts as a missing file.
-* @param {string} source
-*/
-function isRepositoryPath(source) {
-	return !posix.isAbsolute(source) && posix.normalize(source) === source && !source.startsWith("../") && !source.includes("\\") && !/^[a-z]:/i.test(source);
-}
-async function pathExists(path) {
-	try {
-		await lstat$1(path);
-		return true;
-	} catch (error) {
-		if (error.code === "ENOENT") return false;
-		throw error;
-	}
-}
-/**
-* Checks whether a source path belongs to this target and no longer exists.
-* A path under a nested target belongs to that target, which cleans it up.
-* @param {string} source
-* @param {CleanupContext["scope"]} scope
-*/
-async function sourceIsMissing(source, { workspace, root, targetPaths }) {
-	if (!isRepositoryPath(source)) return false;
-	const path = resolve(workspace, source);
-	const inNestedTarget = targetPaths.some((target) => target !== root && isWithin(root, target) && isWithin(target, path));
-	return isWithin(root, path) && !inNestedTarget && !await pathExists(path);
-}
-/**
-* Checks whether this repository tracks a page or chapter whose source is
-* gone and whose stable ID no file of this run uses.
-* @param {object} entity
-* @param {CleanupContext} context
-*/
-async function isOrphan(entity, { repoTag, activeIds, scope }) {
-	const tracking = readTracking(entity);
-	return Number.isSafeInteger(entity.id) && ownsTracking(tracking, repoTag) && !activeIds.has(tracking.id) && await sourceIsMissing(tracking.source, scope);
-}
-/**
-* Reads a page or chapter again right before deleting it.
-*
-* It may have been moved or retagged since the inventory was loaded, so the
-* current version is returned only if it is still an orphan in the target
-* book.
-* @param {CleanupContext} context
-* @param {string} kind `KIND.page` or `KIND.chapter`.
-* @param {object} entity
-*/
-async function reloadOrphan(context, kind, entity) {
-	const { client, inventory } = context;
-	const current = await client.request("GET", `${ENDPOINTS[kind]}/${entity.id}`);
-	return current?.id === entity.id && current.book_id === inventory.bookId && await isOrphan(current, context) ? current : void 0;
-}
-/**
-* Deletes a page or chapter through `perform` and removes it from the
-* inventory.
-* @param {CleanupContext} context
-* @param {string} kind `KIND.page` or `KIND.chapter`.
-* @param {object} entity
-*/
-async function deleteEntity({ client, inventory, perform }, kind, entity) {
-	await perform({
-		status: STATUS.deleted,
-		kind,
-		source: readTracking(entity).source,
-		name: entity.name,
-		id: entity.id
-	}, () => client.request("DELETE", `${ENDPOINTS[kind]}/${entity.id}`));
-	const entries = kind === KIND.page ? inventory.pages : inventory.chapters;
-	entries.splice(entries.indexOf(entity), 1);
-}
-/**
-* Deletes the orphaned pages of the target, limited to the target chapter
-* for a chapter target.
-* @param {CleanupContext} context
-* @returns {Promise<Set<number>>} IDs of the deleted pages.
-*/
-async function deleteOrphanPages(context) {
-	const { inventory, chapterId } = context;
-	const inTarget = (page) => chapterId === void 0 || page.chapter_id === chapterId;
-	const deleted = /* @__PURE__ */ new Set();
-	for (const page of [...inventory.pages]) {
-		if (!inTarget(page) || !await isOrphan(page, context)) continue;
-		const current = await reloadOrphan(context, KIND.page, page);
-		if (current && inTarget(current)) {
-			await deleteEntity(context, KIND.page, page);
-			deleted.add(page.id);
-		}
-	}
-	return deleted;
-}
-function describePages(pages) {
-	return pages.map(({ name, id }) => `"${name}" (${id})`).join(", ");
-}
-/**
-* Deletes orphaned chapters that are empty once the orphaned pages are gone.
-* A chapter that still contains pages is kept, and the pages are reported.
-* @param {CleanupContext} context
-* @param {Set<number>} deletedPages
-*/
-async function deleteOrphanChapters(context, deletedPages) {
-	for (const chapter of [...context.inventory.chapters]) {
-		if (!await isOrphan(chapter, context)) continue;
-		const current = await reloadOrphan(context, KIND.chapter, chapter);
-		if (!Array.isArray(current?.pages)) continue;
-		const remaining = current.pages.filter(({ id }) => !deletedPages.has(id));
-		if (remaining.length > 0) {
-			context.warn(`Keeping chapter "${chapter.name}" (${chapter.id}) because it still contains ${describePages(remaining)}`);
-			continue;
-		}
-		await deleteEntity(context, KIND.chapter, chapter);
-	}
-}
-function skipReason({ hasFailures, repoTag }) {
-	if (hasFailures) return "an item in this target failed";
-	if (!repoTag) return "repo-tag is disabled";
-}
-/**
-* Deletes tracked pages, and for book targets empty tracked chapters, whose
-* source no longer exists.
-*
-* Nothing happens without `deleteOrphans`. Cleanup is skipped with a warning
-* when an item of the target failed or repository tracking is disabled.
-* BookStack moves deleted items to its recycle bin.
-* @param {object} options
-* @param {CleanupContext["client"]} options.client
-* @param {CleanupContext["inventory"]} options.inventory
-* @param {string} options.workspace Real path of the workspace.
-* @param {string} options.root Real path of the target.
-* @param {string[]} options.targetPaths Real paths of all targets.
-* @param {number} [options.chapterId] Set for a chapter target.
-* @param {string|false} options.repoTag
-* @param {boolean} options.deleteOrphans
-* @param {boolean} options.hasFailures
-* @param {Set<string>} [options.activeIds] Stable IDs that files of this run still use.
-* @param {CleanupContext["perform"]} options.perform
-* @param {CleanupContext["warn"]} options.warn
-*/
-async function cleanupTarget({ deleteOrphans, hasFailures, workspace, root, targetPaths, activeIds = /* @__PURE__ */ new Set(), ...options }) {
-	if (!deleteOrphans) return;
-	const reason = skipReason({
-		hasFailures,
-		repoTag: options.repoTag
-	});
-	if (reason) {
-		options.warn(`Skipping orphan cleanup because ${reason}`);
-		return;
-	}
-	const context = {
-		...options,
-		activeIds,
-		scope: {
-			workspace,
-			root,
-			targetPaths
-		}
-	};
-	const deletedPages = await deleteOrphanPages(context);
-	if (context.chapterId === void 0) await deleteOrphanChapters(context, deletedPages);
-}
-// src/sync/matching.js
-function singleMatch(matches, kind, name) {
-	if (matches.length > 1) {
-		const ids = matches.map(({ id }) => id).join(", ");
-		throw new Error(`Ambiguous ${kind} "${name}": BookStack IDs ${ids}`);
-	}
-	return matches[0];
-}
-function tagValues(entry, name) {
-	return (entry.tags ?? []).filter((tag) => tag.name.toLowerCase() === name).map((tag) => tag.value);
-}
-/**
-* Checks whether any tag of an entry names the item's source or stable ID,
-* including tags that appear more than once.
-*/
-function mentionsItem(entry, item) {
-	if (tagValues(entry, TRACKING_TAGS.source).includes(item.source)) return true;
-	return item.id !== void 0 && tagValues(entry, TRACKING_TAGS.id).includes(item.id);
-}
-/**
-* Fails when an entry for the item carries a tracking tag twice, because it is
-* unclear which repository owns it.
-*/
-function rejectDuplicateTracking(entries, kind, item) {
-	const broken = entries.find((entry) => readTracking(entry).ambiguous && mentionsItem(entry, item));
-	if (broken) throw new Error(`BookStack ${kind} ${broken.id} has duplicate tracking tags`);
-}
-/**
-* Lists the entries tracked for an item.
-*
-* A stable ID wins over the source path. Without an ID match, a source match
-* counts only if the entry has no other ID, which keeps an existing page when
-* the file gains an ID.
-*/
-function trackedCandidates(entries, item) {
-	const byId = item.id === void 0 ? [] : entries.filter((entry) => readTracking(entry).id === item.id);
-	if (byId.length > 0) return byId;
-	return entries.filter((entry) => {
-		const tracking = readTracking(entry);
-		return tracking.source === item.source && (item.id === void 0 || tracking.id === void 0);
-	});
-}
-function warnAboutOtherOwners(candidates, { kind, item, warn }) {
-	for (const entry of candidates) {
-		const owner = readTracking(entry).repo ?? "a repository without repo-tag";
-		warn(`Leaving BookStack ${kind} ${entry.id} alone: "${item.source}" is tracked there by ${owner}`);
-	}
-}
-/**
-* Returns the entry this repository tracks for an item. Entries that other
-* repositories track for it are reported through `warn` and left alone.
-*/
-function findTracked(options) {
-	const { entries, kind, item, repoTag } = options;
-	rejectDuplicateTracking(entries, kind, item);
-	const candidates = trackedCandidates(entries, item);
-	const owned = singleMatch(candidates.filter((entry) => hasRepository(readTracking(entry), repoTag)), kind, item.name);
-	if (!owned) warnAboutOtherOwners(candidates, options);
-	return owned;
-}
-/**
-* Loads the tags of an entry that the inventory listed without them.
-*/
-async function loadTags({ client, kind }, entry) {
-	if (Array.isArray(entry.tags)) return;
-	const details = await client.request("GET", `${ENDPOINTS[kind]}/${entry.id}`);
-	if (!Array.isArray(details?.tags)) throw new Error(`BookStack ${kind} ${entry.id} did not return its tags`);
-	entry.tags = details.tags;
-}
-/**
-* Returns the single entry with the item's name and no tracking tags, such as
-* a page created by v1. Entries without tags in the inventory are fetched to
-* be sure they are untracked.
-*/
-async function findAdoptable(options) {
-	const { entries, kind, item } = options;
-	const sameName = entries.filter((entry) => entry.name === item.name);
-	for (const entry of sameName) await loadTags(options, entry);
-	return singleMatch(sameName.filter((entry) => Object.keys(readTracking(entry)).length === 0), kind, item.name);
-}
-/**
-* Finds the page or chapter an item syncs to.
-*
-* That is the entry this repository tracks for it, or else a single untracked
-* entry with the same name. Fails when either lookup is ambiguous.
-* @param {object} options
-* @param {{request: Function}} options.client
-* @param {object[]} options.entries Pages or chapters of the book inventory.
-* @param {string} options.kind `KIND.page` or `KIND.chapter`.
-* @param {{source: string, name: string, id?: string}} options.item
-* @param {string|false} options.repoTag
-* @param {(message: string) => void} options.warn
-* @returns {Promise<{existing?: object, adopted: boolean}>}
-*/
-async function findExisting(options) {
-	const owned = findTracked(options);
-	if (owned) return {
-		existing: owned,
-		adopted: false
-	};
-	const adoptable = await findAdoptable(options);
-	return {
-		existing: adoptable,
-		adopted: adoptable !== void 0
-	};
-}
-// src/sync/content-sync.js
-const EMPTY_PAGE = "<!-- Empty page -->";
-/**
-* @typedef {(operation: object, write: () => Promise<object>) => Promise<object>} Perform
-* Wraps each write, for example to skip it in a dry run.
-*/
-function tagsMatch(actual, expected) {
-	const key = ({ name, value }) => JSON.stringify([name, value ?? ""]);
-	const sorted = (tags) => JSON.stringify(tags.map(key).sort());
-	return sorted(actual ?? []) === sorted(expected);
-}
-async function writeImmediately(_operation, write) {
-	return write();
-}
-/**
-* Checks whether an entry already has the content, which the hash in its tags
-* covers, and sits in the right chapter. An adopted entry has no tracking
-* tags yet, so it never counts as unchanged.
-*/
-function isUnchanged({ existing, kind, chapterId, tags }) {
-	return existing !== void 0 && (kind === KIND.chapter || (existing.chapter_id ?? null) === chapterId) && tagsMatch(existing.tags, tags);
-}
-function statusOf$1(existing, adopted) {
-	if (adopted) return STATUS.adopted;
-	return existing ? STATUS.updated : STATUS.created;
-}
-/**
-* Sends the create or update through `perform` and returns the ID of the
-* entry.
-*/
-async function sendWrite({ client, kind, item, create, perform }, write) {
-	const { existing, status, body } = write;
-	const result = await perform({
-		status,
-		kind,
-		source: item.source,
-		name: item.name,
-		id: existing?.id
-	}, () => existing ? client.request("PUT", `${ENDPOINTS[kind]}/${existing.id}`, { body }) : create(body));
-	const id = existing?.id ?? result?.id;
-	if (id === void 0) throw new Error(`BookStack did not return an ID for ${kind} "${item.name}"`);
-	return id;
-}
-/**
-* Records a written entry in the inventory, so later items in the same run
-* see it.
-*/
-function recordWrite(entries, existing, written) {
-	if (existing) Object.assign(existing, written);
-	else entries.push(written);
-}
-/**
-* Syncs one page or chapter. Unchanged entries are skipped, every other
-* entry is created, adopted or updated.
-*/
-async function syncEntry(options) {
-	const { entries, kind, item, content, placement, repoTag } = options;
-	const perform = options.perform ?? writeImmediately;
-	const warn = options.warn ?? (() => {});
-	const tags = trackedTags(item, content, repoTag);
-	const { existing, adopted } = options.match ?? await findExisting({
-		...options,
-		warn
-	});
-	const chapterId = placement.chapter_id ?? null;
-	if (isUnchanged({
-		existing,
-		kind,
-		chapterId,
-		tags
-	})) return {
-		status: STATUS.skipped,
-		id: existing.id
-	};
-	const status = statusOf$1(existing, adopted);
-	const body = {
-		...content,
-		...placement,
-		tags
-	};
-	const id = await sendWrite({
-		...options,
-		perform
-	}, {
-		existing,
-		status,
-		body
-	});
-	recordWrite(entries, existing, {
-		id,
-		name: item.name,
-		tags,
-		chapter_id: chapterId
-	});
-	return {
-		status,
-		id
-	};
-}
-/**
-* Finds the page that a Markdown file syncs to, without writing anything.
-*
-* Its result can be passed to syncPage as `match`, so the page is looked up
-* only once when uploads have to happen in between.
-* @param {object} options
-* @param {{request: Function}} options.client
-* @param {{pages: object[]}} options.inventory From loadBookInventory.
-* @param {{source: string, name: string, id?: string, tags: object[]}} options.page
-* @param {string|false} options.repoTag
-* @param {(message: string) => void} [options.warn]
-* @returns {Promise<{existing?: object, adopted: boolean}>}
-*/
-async function findPage({ client, inventory, page, repoTag, warn }) {
-	checkTrackingInputs(page);
-	return findExisting({
-		client,
-		entries: inventory.pages,
-		kind: KIND.page,
-		item: page,
-		repoTag,
-		warn: warn ?? (() => {})
-	});
-}
-/**
-* Creates, updates, adopts or skips the page of a Markdown file. The page is
-* placed in `chapterId`, or at the book level when it is `null`.
-* @param {object} options
-* @param {{bookId: number, pages: object[]}} options.inventory From loadBookInventory.
-* @param {{source: string, id?: string, name: string, markdown: string, priority: number, tags: object[]}} options.page
-* @param {number|null} [options.chapterId]
-* @param {{request: Function}} options.client
-* @param {string|false} options.repoTag
-* @param {Perform} [options.perform]
-* @param {(message: string) => void} [options.warn]
-* @param {Awaited<ReturnType<typeof findPage>>} [options.match] The result of
-*   findPage, when the page was looked up before.
-* @param {{name: string, value: string}[]} [options.assetTags] The upload
-*   records of the page.
-* @returns {Promise<{status: string, id: number|string}>} A `STATUS` other than deleted or failed.
-*/
-async function syncPage({ inventory, page, chapterId, assetTags, ...options }) {
-	const { name, markdown, priority, tags } = page;
-	const placement = chapterId == null ? { book_id: inventory.bookId } : { chapter_id: chapterId };
-	return syncEntry({
-		...options,
-		entries: inventory.pages,
-		kind: KIND.page,
-		item: {
-			...page,
-			assetTags
-		},
-		content: {
-			name,
-			markdown: markdown || EMPTY_PAGE,
-			priority,
-			tags
-		},
-		placement,
-		create: (body) => options.client.request("POST", ENDPOINTS.page, { body })
-	});
-}
-/**
-* Creates, updates, adopts or skips the chapter of a directory in the book.
-* @param {object} options
-* @param {{bookId: number, chapters: object[]}} options.inventory From loadBookInventory.
-* @param {{source: string, name: string, description: string, priority: number, tags: object[]}} options.chapter
-* @param {{request: Function}} options.client
-* @param {string|false} options.repoTag
-* @param {Perform} [options.perform]
-* @param {(message: string) => void} [options.warn]
-* @returns {Promise<{status: string, id: number|string}>} A `STATUS` other than deleted or failed.
-*/
-async function syncChapter({ inventory, chapter, ...options }) {
-	const { name, description, priority, tags } = chapter;
-	return syncEntry({
-		...options,
-		entries: inventory.chapters,
-		kind: KIND.chapter,
-		item: chapter,
-		content: {
-			name,
-			description,
-			priority,
-			tags
-		},
-		placement: {},
-		create: (body) => createChapter(options.client, inventory.bookId, body)
-	});
-}
-// node_modules/@borewit/text-codec/lib/index.js
-const WINDOWS_1252_EXTRA = {
-	128: "€",
-	130: "‚",
-	131: "ƒ",
-	132: "„",
-	133: "…",
-	134: "†",
-	135: "‡",
-	136: "ˆ",
-	137: "‰",
-	138: "Š",
-	139: "‹",
-	140: "Œ",
-	142: "Ž",
-	145: "‘",
-	146: "’",
-	147: "“",
-	148: "”",
-	149: "•",
-	150: "–",
-	151: "—",
-	152: "˜",
-	153: "™",
-	154: "š",
-	155: "›",
-	156: "œ",
-	158: "ž",
-	159: "Ÿ"
-};
-const WINDOWS_1252_REVERSE = {};
-for (const [code, char] of Object.entries(WINDOWS_1252_EXTRA)) WINDOWS_1252_REVERSE[char] = Number.parseInt(code, 10);
-let _utf8Decoder;
-let _utf8Encoder;
-function utf8Decoder() {
-	if (_utf8Decoder === void 0) try {
-		_utf8Decoder = typeof globalThis.TextDecoder === "undefined" ? null : new globalThis.TextDecoder("utf-8");
-	} catch {
-		_utf8Decoder = null;
-	}
-	return _utf8Decoder !== null && _utf8Decoder !== void 0 ? _utf8Decoder : void 0;
-}
-function utf8Encoder() {
-	if (_utf8Encoder === void 0) try {
-		_utf8Encoder = typeof globalThis.TextEncoder === "undefined" ? null : new globalThis.TextEncoder();
-	} catch {
-		_utf8Encoder = null;
-	}
-	return _utf8Encoder !== null && _utf8Encoder !== void 0 ? _utf8Encoder : void 0;
-}
-const CHUNK = 32768;
-const REPLACEMENT = 65533;
-/**
-* Decode text from binary data
-*/
-function textDecode(bytes, encoding = "utf-8") {
-	switch (encoding.toLowerCase()) {
-		case "utf-8":
-		case "utf8": {
-			const dec = utf8Decoder();
-			return dec ? dec.decode(bytes) : decodeUTF8(bytes);
-		}
-		case "utf-16le": return decodeUTF16LE(bytes);
-		case "us-ascii":
-		case "ascii": return decodeASCII(bytes);
-		case "latin1":
-		case "iso-8859-1": return decodeLatin1(bytes);
-		case "windows-1252": return decodeWindows1252(bytes);
-		default: throw new RangeError(`Encoding '${encoding}' not supported`);
-	}
-}
-function textEncode(input = "", encoding = "utf-8") {
-	switch (encoding.toLowerCase()) {
-		case "utf-8":
-		case "utf8": {
-			const enc = utf8Encoder();
-			return enc ? enc.encode(input) : encodeUTF8(input);
-		}
-		case "utf-16le": return encodeUTF16LE(input);
-		case "us-ascii":
-		case "ascii": return encodeASCII(input);
-		case "latin1":
-		case "iso-8859-1": return encodeLatin1(input);
-		case "windows-1252": return encodeWindows1252(input);
-		default: throw new RangeError(`Encoding '${encoding}' not supported`);
-	}
-}
-function flushChunk(parts, chunk) {
-	if (chunk.length === 0) return;
-	parts.push(String.fromCharCode.apply(null, chunk));
-	chunk.length = 0;
-}
-function pushCodeUnit(parts, chunk, codeUnit) {
-	chunk.push(codeUnit);
-	if (chunk.length >= CHUNK) flushChunk(parts, chunk);
-}
-function pushCodePoint(parts, chunk, cp) {
-	if (cp <= 65535) {
-		pushCodeUnit(parts, chunk, cp);
-		return;
-	}
-	cp -= 65536;
-	pushCodeUnit(parts, chunk, 55296 + (cp >> 10));
-	pushCodeUnit(parts, chunk, 56320 + (cp & 1023));
-}
-function decodeUTF8(bytes) {
-	const parts = [];
-	const chunk = [];
-	let i = 0;
-	if (bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) i = 3;
-	while (i < bytes.length) {
-		const b1 = bytes[i];
-		if (b1 <= 127) {
-			pushCodeUnit(parts, chunk, b1);
-			i++;
-			continue;
-		}
-		if (b1 < 194 || b1 > 244) {
-			pushCodeUnit(parts, chunk, REPLACEMENT);
-			i++;
-			continue;
-		}
-		const length = b1 <= 223 ? 2 : b1 <= 239 ? 3 : 4;
-		let cp = b1 & 127 >> length;
-		let lower = b1 === 224 ? 160 : b1 === 240 ? 144 : 128;
-		let upper = b1 === 237 ? 159 : b1 === 244 ? 143 : 191;
-		let consumed = 1;
-		i++;
-		while (consumed < length && i < bytes.length) {
-			const next = bytes[i];
-			if (next < lower || next > upper) break;
-			cp = cp << 6 | next & 63;
-			consumed++;
-			i++;
-			lower = 128;
-			upper = 191;
-		}
-		pushCodePoint(parts, chunk, consumed === length ? cp : REPLACEMENT);
-	}
-	flushChunk(parts, chunk);
-	return parts.join("");
-}
-function decodeUTF16LE(bytes) {
-	const parts = [];
-	const chunk = [];
-	const len = bytes.length;
-	let i = 0;
-	if (len >= 2 && bytes[0] === 255 && bytes[1] === 254) i = 2;
-	while (i + 1 < len) {
-		const u1 = bytes[i] | bytes[i + 1] << 8;
-		i += 2;
-		if (u1 >= 55296 && u1 <= 56319) {
-			if (i + 1 < len) {
-				const u2 = bytes[i] | bytes[i + 1] << 8;
-				if (u2 >= 56320 && u2 <= 57343) {
-					pushCodeUnit(parts, chunk, u1);
-					pushCodeUnit(parts, chunk, u2);
-					i += 2;
-				} else pushCodeUnit(parts, chunk, REPLACEMENT);
-			} else pushCodeUnit(parts, chunk, REPLACEMENT);
-			continue;
-		}
-		if (u1 >= 56320 && u1 <= 57343) {
-			pushCodeUnit(parts, chunk, REPLACEMENT);
-			continue;
-		}
-		pushCodeUnit(parts, chunk, u1);
-	}
-	if (i < len) pushCodeUnit(parts, chunk, REPLACEMENT);
-	flushChunk(parts, chunk);
-	return parts.join("");
-}
-function decodeASCII(bytes) {
-	const parts = [];
-	for (let i = 0; i < bytes.length; i += CHUNK) {
-		const end = Math.min(bytes.length, i + CHUNK);
-		const codes = new Array(end - i);
-		for (let j = i, k = 0; j < end; j++, k++) codes[k] = bytes[j] & 127;
-		parts.push(String.fromCharCode.apply(null, codes));
-	}
-	return parts.join("");
-}
-function decodeLatin1(bytes) {
-	const parts = [];
-	for (let i = 0; i < bytes.length; i += CHUNK) {
-		const end = Math.min(bytes.length, i + CHUNK);
-		const codes = new Array(end - i);
-		for (let j = i, k = 0; j < end; j++, k++) codes[k] = bytes[j];
-		parts.push(String.fromCharCode.apply(null, codes));
-	}
-	return parts.join("");
-}
-function decodeWindows1252(bytes) {
-	const parts = [];
-	let out = "";
-	for (let i = 0; i < bytes.length; i++) {
-		const b = bytes[i];
-		const extra = b >= 128 && b <= 159 ? WINDOWS_1252_EXTRA[b] : void 0;
-		out += extra !== null && extra !== void 0 ? extra : String.fromCharCode(b);
-		if (out.length >= CHUNK) {
-			parts.push(out);
-			out = "";
-		}
-	}
-	if (out) parts.push(out);
-	return parts.join("");
-}
-function encodeUTF8(str) {
-	const out = [];
-	for (let i = 0; i < str.length; i++) {
-		let cp = str.charCodeAt(i);
-		if (cp >= 55296 && cp <= 56319) {
-			if (i + 1 < str.length) {
-				const lo = str.charCodeAt(i + 1);
-				if (lo >= 56320 && lo <= 57343) {
-					cp = 65536 + (cp - 55296 << 10) + (lo - 56320);
-					i++;
-				} else cp = REPLACEMENT;
-			} else cp = REPLACEMENT;
-		} else if (cp >= 56320 && cp <= 57343) cp = REPLACEMENT;
-		if (cp < 128) out.push(cp);
-		else if (cp < 2048) out.push(192 | cp >> 6, 128 | cp & 63);
-		else if (cp < 65536) out.push(224 | cp >> 12, 128 | cp >> 6 & 63, 128 | cp & 63);
-		else out.push(240 | cp >> 18, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63);
-	}
-	return new Uint8Array(out);
-}
-function encodeUTF16LE(str) {
-	const units = [];
-	for (let i = 0; i < str.length; i++) {
-		const u = str.charCodeAt(i);
-		if (u >= 55296 && u <= 56319) {
-			if (i + 1 < str.length) {
-				const lo = str.charCodeAt(i + 1);
-				if (lo >= 56320 && lo <= 57343) {
-					units.push(u, lo);
-					i++;
-				} else units.push(REPLACEMENT);
-			} else units.push(REPLACEMENT);
-			continue;
-		}
-		if (u >= 56320 && u <= 57343) {
-			units.push(REPLACEMENT);
-			continue;
-		}
-		units.push(u);
-	}
-	const out = new Uint8Array(units.length * 2);
-	for (let i = 0; i < units.length; i++) {
-		const code = units[i];
-		const o = i * 2;
-		out[o] = code & 255;
-		out[o + 1] = code >>> 8;
-	}
-	return out;
-}
-function encodeASCII(str) {
-	const out = new Uint8Array(str.length);
-	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 127;
-	return out;
-}
-function encodeLatin1(str) {
-	const out = new Uint8Array(str.length);
-	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 255;
-	return out;
-}
-function encodeWindows1252(str) {
-	const out = new Uint8Array(str.length);
-	for (let i = 0; i < str.length; i++) {
-		const ch = str[i];
-		const code = ch.charCodeAt(0);
-		if (WINDOWS_1252_REVERSE[ch] !== void 0) {
-			out[i] = WINDOWS_1252_REVERSE[ch];
-			continue;
-		}
-		if (code >= 0 && code <= 127 || code >= 160 && code <= 255) {
-			out[i] = code;
-			continue;
-		}
-		out[i] = 63;
-	}
-	return out;
-}
-// node_modules/token-types/dist/lib/index.js
-function dv(array) {
-	return new DataView(array.buffer, array.byteOffset, array.byteLength);
-}
-const UINT8 = {
-	len: 1,
-	get(array, offset) {
-		return dv(array).getUint8(offset);
-	},
-	put(array, offset, value) {
-		dv(array).setUint8(offset, value);
-		return offset + 1;
-	}
-};
-/**
-* 16-bit unsigned integer, Little Endian byte order
-*/
-const UINT16_LE = {
-	len: 2,
-	get(array, offset) {
-		return dv(array).getUint16(offset, true);
-	},
-	put(array, offset, value) {
-		dv(array).setUint16(offset, value, true);
-		return offset + 2;
-	}
-};
-/**
-* 16-bit unsigned integer, Big Endian byte order
-*/
-const UINT16_BE = {
-	len: 2,
-	get(array, offset) {
-		return dv(array).getUint16(offset);
-	},
-	put(array, offset, value) {
-		dv(array).setUint16(offset, value);
-		return offset + 2;
-	}
-};
-/**
-* 32-bit unsigned integer, Little Endian byte order
-*/
-const UINT32_LE = {
-	len: 4,
-	get(array, offset) {
-		return dv(array).getUint32(offset, true);
-	},
-	put(array, offset, value) {
-		dv(array).setUint32(offset, value, true);
-		return offset + 4;
-	}
-};
-/**
-* 32-bit unsigned integer, Big Endian byte order
-*/
-const UINT32_BE = {
-	len: 4,
-	get(array, offset) {
-		return dv(array).getUint32(offset);
-	},
-	put(array, offset, value) {
-		dv(array).setUint32(offset, value);
-		return offset + 4;
-	}
-};
-/**
-* 32-bit signed integer, Big Endian byte order
-*/
-const INT32_BE = {
-	len: 4,
-	get(array, offset) {
-		return dv(array).getInt32(offset);
-	},
-	put(array, offset, value) {
-		dv(array).setInt32(offset, value);
-		return offset + 4;
-	}
-};
-/**
-* 64-bit unsigned integer, Little Endian byte order
-*/
-const UINT64_LE = {
-	len: 8,
-	get(array, offset) {
-		return dv(array).getBigUint64(offset, true);
-	},
-	put(array, offset, value) {
-		dv(array).setBigUint64(offset, value, true);
-		return offset + 8;
-	}
-};
-/**
-* Decode or encode a fixed number of bytes as a string with a specified encoding.
-* Supports all encodings supported by TextDecoder, plus 'windows-1252'.
-*/
-var StringType = class {
-	constructor(len, encoding) {
-		this.len = len;
-		this.encoding = encoding;
-	}
-	get(data, offset = 0) {
-		return textDecode(data.subarray(offset, offset + this.len), this.encoding);
-	}
-	put(array, offset, value) {
-		const bytes = textEncode(value, this.encoding);
-		if (bytes.length !== this.len) throw new RangeError(`Expected an encoded value of ${this.len} byte(s), got ${bytes.length}`);
-		array.set(bytes, offset);
-		return offset + this.len;
-	}
-};
-// node_modules/strtok3/lib/stream/Errors.js
-const defaultMessages = "End-Of-Stream";
-/**
-* Thrown on read operation of the end of file or stream has been reached
-*/
-var EndOfStreamError = class extends Error {
-	constructor() {
-		super(defaultMessages);
-		this.name = "EndOfStreamError";
-	}
-};
-var AbortError = class extends Error {
-	constructor(message = "The operation was aborted") {
-		super(message);
-		this.name = "AbortError";
-	}
-};
-// node_modules/strtok3/lib/AbortSignal.js
-/** Reject an already-cancelled operation before acquiring tokenizer resources. */
-function throwIfAborted(signal) {
-	if (signal?.aborted) throw new AbortError();
-}
-// node_modules/strtok3/lib/BufferSizeError.js
-/** Thrown before a tokenizer or writer buffer exceeds its configured limit. */
-var BufferSizeError = class extends RangeError {
-	/**
-	* Create an error describing an allocation that exceeds the configured limit.
-	* @param requestedSize - Requested buffer size in bytes
-	* @param maxBufferSize - Configured maximum buffer size in bytes
-	*/
-	constructor(requestedSize, maxBufferSize) {
-		super(`Requested buffer size ${requestedSize} exceeds maxBufferSize ${maxBufferSize}`);
-		this.requestedSize = requestedSize;
-		this.maxBufferSize = maxBufferSize;
-		this.name = "BufferSizeError";
-	}
-};
-/**
-* Validate options before acquiring file handles or stream readers.
-* @param options - Tokenizer options containing the optional allocation limit
-* @returns Configured buffer limit in bytes, or Infinity when the limit is disabled
-* @throws RangeError if maxBufferSize is neither a positive safe integer nor Infinity
-*/
-function getMaxBufferSize(options) {
-	const limit = options?.maxBufferSize ?? Number.POSITIVE_INFINITY;
-	if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit <= 0)) throw new RangeError("maxBufferSize must be a positive safe integer or Infinity");
-	return limit;
-}
-// node_modules/strtok3/lib/stream/AbstractStreamReader.js
-var AbstractStreamReader = class {
-	constructor(options) {
-		this.endOfStream = false;
-		this.interrupted = false;
-		/**
-		* Store peeked data
-		* @type {Array}
-		*/
-		this.peekQueue = [];
-		this.onCloseCallback = options?.onClose;
-	}
-	async peek(uint8Array, mayBeLess = false) {
-		const bytesRead = await this.read(uint8Array, mayBeLess);
-		this.peekQueue.push(uint8Array.subarray(0, bytesRead));
-		return bytesRead;
-	}
-	async read(buffer, mayBeLess = false) {
-		if (buffer.length === 0) return 0;
-		let bytesRead = this.readFromPeekBuffer(buffer);
-		if (!this.endOfStream) bytesRead += await this.readRemainderFromStream(buffer.subarray(bytesRead), mayBeLess);
-		if (bytesRead === 0 && !mayBeLess) throw new EndOfStreamError();
-		return bytesRead;
-	}
-	/**
-	* Read chunk from stream
-	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
-	* @returns Number of bytes read
-	*/
-	readFromPeekBuffer(buffer) {
-		let remaining = buffer.length;
-		let bytesRead = 0;
-		while (this.peekQueue.length > 0 && remaining > 0) {
-			const peekData = this.peekQueue.pop();
-			const lenCopy = Math.min(peekData.length, remaining);
-			buffer.set(peekData.subarray(0, lenCopy), bytesRead);
-			bytesRead += lenCopy;
-			remaining -= lenCopy;
-			if (lenCopy < peekData.length) this.peekQueue.push(peekData.subarray(lenCopy));
-		}
-		return bytesRead;
-	}
-	async readRemainderFromStream(buffer, mayBeLess) {
-		let bytesRead = 0;
-		while (bytesRead < buffer.length && !this.endOfStream) {
-			if (this.interrupted) throw new AbortError();
-			const chunkLen = await this.readFromStream(buffer.subarray(bytesRead), mayBeLess);
-			if (chunkLen === 0) break;
-			bytesRead += chunkLen;
-		}
-		if (!mayBeLess && bytesRead < buffer.length) throw new EndOfStreamError();
-		return bytesRead;
-	}
-	/** Share resource cleanup, callback completion and failures across close calls. */
-	close() {
-		this.closePromise ?? (this.closePromise = Promise.resolve().then(async () => {
-			await this.closeResource();
-			await this.onCloseCallback?.();
-		}));
-		return this.closePromise;
-	}
-	/** Backend cleanup completes before the optional close callback. */
-	closeResource() {
-		return this.abort();
-	}
-};
-// node_modules/strtok3/lib/stream/WebStreamReader.js
-var WebStreamReader = class extends AbstractStreamReader {
-	constructor(reader, options) {
-		super(options);
-		this.reader = reader;
-		this.released = false;
-	}
-	async abort() {
-		if (!this.released) {
-			this.reader.releaseLock();
-			this.released = true;
-		}
-	}
-};
-// node_modules/strtok3/lib/stream/WebStreamByobReader.js
-/**
-* Read from a WebStream using a BYOB reader
-* Reference: https://nodejs.org/api/webstreams.html#class-readablestreambyobreader
-*/
-var WebStreamByobReader = class extends WebStreamReader {
-	/**
-	* Read from stream
-	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
-	* @param mayBeLess - If true, may fill the buffer partially
-	* @protected Bytes read
-	*/
-	async readFromStream(buffer, mayBeLess) {
-		const result = await this.reader.read(new Uint8Array(buffer.length), { min: mayBeLess ? void 0 : buffer.length });
-		this.endOfStream || (this.endOfStream = result.done);
-		if (result.value) {
-			buffer.set(result.value);
-			return result.value.length;
-		}
-		return 0;
-	}
-};
-// node_modules/strtok3/lib/stream/WebStreamDefaultReader.js
-var WebStreamDefaultReader = class extends AbstractStreamReader {
-	constructor(reader, options) {
-		super(options);
-		this.reader = reader;
-		this.buffer = null;
-	}
-	/**
-	* Copy chunk to target, and store the remainder in this.buffer
-	*/
-	writeChunk(target, chunk) {
-		const written = Math.min(chunk.length, target.length);
-		target.set(chunk.subarray(0, written));
-		this.buffer = written < chunk.length ? chunk.subarray(written) : null;
-		return written;
-	}
-	/**
-	* Read from stream
-	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
-	* @protected Bytes read
-	*/
-	async readFromStream(buffer) {
-		let totalBytesRead = 0;
-		if (this.buffer) totalBytesRead += this.writeChunk(buffer, this.buffer);
-		while (totalBytesRead < buffer.length && !this.endOfStream) {
-			const result = await this.reader.read();
-			if (result.done) {
-				this.endOfStream = true;
-				break;
-			}
-			if (result.value) totalBytesRead += this.writeChunk(buffer.subarray(totalBytesRead), result.value);
-		}
-		return totalBytesRead;
-	}
-	abort() {
-		this.interrupted = true;
-		return this.reader.cancel();
-	}
-	async closeResource() {
-		try {
-			await this.abort();
-		} finally {
-			this.reader.releaseLock();
-		}
-	}
-};
-// node_modules/strtok3/lib/stream/WebStreamReaderFactory.js
-function makeWebStreamReader(stream, options) {
-	try {
-		const reader = stream.getReader({ mode: "byob" });
-		if (reader instanceof ReadableStreamDefaultReader) return new WebStreamDefaultReader(reader, options);
-		return new WebStreamByobReader(reader, options);
-	} catch (error) {
-		if (error instanceof TypeError) return new WebStreamDefaultReader(stream.getReader(), options);
-		throw error;
-	}
-}
-// node_modules/strtok3/lib/validate.js
-/** Validate a byte length or position before using it in buffer calculations. */
-function validateLength(value, name) {
-	if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${name} must be a non-negative safe integer`);
-}
-/** Reject reading backwards from a source without random access. */
-function validateForward(position, currentPosition) {
-	if (position < currentPosition) throw new Error("`options.position` must be equal or greater than `tokenizer.position`");
-}
-/** Return the number of bytes read, rejecting a short read unless `mayBeLess` is set. */
-function checkBytesRead(bytesRead, options) {
-	if (!options.mayBeLess && bytesRead < options.length) throw new EndOfStreamError();
-	return bytesRead;
-}
-// node_modules/strtok3/lib/AbstractTokenizer.js
-function decodeToken(token, uint8Array, bytesRead) {
-	if (bytesRead < token.len) throw new EndOfStreamError();
-	return token.get(uint8Array, 0);
-}
-/**
-* Core tokenizer
-*/
-var AbstractTokenizer = class {
-	/**
-	* Constructor
-	* @param options Tokenizer options
-	* @protected
-	*/
-	constructor(options) {
-		this.numBuffer = /* @__PURE__ */ new Uint8Array(10);
-		/**
-		* Tokenizer-stream position
-		*/
-		this.position = 0;
-		this.maxBufferSize = getMaxBufferSize(options);
-		throwIfAborted(options?.abortSignal);
-		this.onClose = options?.onClose;
-		if (options?.abortSignal) {
-			this.abortSignal = options.abortSignal;
-			this.abortListener = () => {
-				this.abort().catch(() => {});
-			};
-			this.abortSignal.addEventListener("abort", this.abortListener, { once: true });
-		}
-	}
-	removeAbortListener() {
-		if (this.abortListener) this.abortSignal?.removeEventListener("abort", this.abortListener);
-		this.abortSignal = void 0;
-		this.abortListener = void 0;
-	}
-	/**
-	* Read a token from the tokenizer-stream
-	* @param token - The token to read
-	* @param position - If provided, the desired position in the tokenizer-stream
-	* @returns Promise with token data
-	*/
-	async readToken(token, position = this.position) {
-		this.validateTokenRead(token.len, position);
-		const uint8Array = new Uint8Array(token.len);
-		return decodeToken(token, uint8Array, await this.readBuffer(uint8Array, { position }));
-	}
-	/**
-	* Peek a token from the tokenizer-stream.
-	* @param token - Token to peek from the tokenizer-stream.
-	* @param position - Offset where to begin reading within the file. If position is null, data will be read from the current file position.
-	* @returns Promise with token data
-	*/
-	async peekToken(token, position = this.position) {
-		const peekPosition = position ?? this.position;
-		this.validateTokenRead(token.len, peekPosition, true);
-		const uint8Array = new Uint8Array(token.len);
-		return decodeToken(token, uint8Array, await this.peekBuffer(uint8Array, { position: peekPosition }));
-	}
-	/**
-	* Read a numeric token from the stream
-	* @param token - Numeric token
-	* @returns Promise with number
-	*/
-	async readNumber(token) {
-		return decodeToken(token, this.numBuffer, await this.readBuffer(this.numBuffer, { length: token.len }));
-	}
-	/**
-	* Read a numeric token from the stream
-	* @param token - Numeric token
-	* @returns Promise with number
-	*/
-	async peekNumber(token) {
-		return decodeToken(token, this.numBuffer, await this.peekBuffer(this.numBuffer, { length: token.len }));
-	}
-	/**
-	* Ignore number of bytes, advances the pointer in under tokenizer-stream.
-	* @param length - Number of bytes to ignore.  Must be ≥ 0.
-	* @return resolves the number of bytes ignored, equals length if this available, otherwise the number of bytes available
-	*/
-	async ignore(length) {
-		if (length < 0) throw new RangeError("ignore length must be ≥ 0 bytes");
-		this.validateLength(length, "ignore length");
-		this.validateLength(this.position + length, "end position");
-		if (this.fileInfo.size !== void 0) {
-			const bytesLeft = Math.max(0, this.fileInfo.size - this.position);
-			if (length > bytesLeft) {
-				this.position += bytesLeft;
-				return bytesLeft;
-			}
-		}
-		this.position += length;
-		return length;
-	}
-	close() {
-		if (!this.closePromise) {
-			this.removeAbortListener();
-			this.closePromise = Promise.resolve().then(() => this.closeOnce());
-		}
-		return this.closePromise;
-	}
-	/** Perform cleanup once, sharing completion and the first error across close calls. */
-	async closeOnce() {
-		await this.abort();
-		await this.onClose?.();
-	}
-	/**
-	* Validate a byte length or position before using it in buffer calculations.
-	* @param value - Value that must be a non-negative safe integer
-	* @param name - Label used in the validation error
-	* @throws RangeError if the value is negative or not a safe integer
-	*/
-	validateLength(value, name) {
-		validateLength(value, name);
-	}
-	/**
-	* Validate a requested buffer size against the configured allocation limit.
-	* @param length - Requested buffer size in bytes
-	* @throws RangeError if the length is negative or not a safe integer
-	* @throws BufferSizeError if the length exceeds maxBufferSize
-	*/
-	validateBufferSize(length) {
-		this.validateLength(length, "buffer length");
-		if (length > this.maxBufferSize) throw new BufferSizeError(length, this.maxBufferSize);
-	}
-	/**
-	* Validate a token request before allocating a buffer or consuming input.
-	* @param length - Token length in bytes
-	* @param position - Byte offset where the token starts
-	* @param peek - Whether to include skipped stream bytes in the lookahead limit
-	* @throws RangeError if a length or position is negative or not a safe integer
-	* @throws BufferSizeError if the token buffer or stream lookahead exceeds maxBufferSize
-	* @throws Error if a stream request starts before the current position
-	* @throws EndOfStreamError if the token extends beyond the known input size
-	*/
-	validateTokenRead(length, position, peek = false) {
-		this.validateBufferSize(length);
-		this.validateLength(position, "position");
-		this.validateLength(position + length, "end position");
-		if (!this.supportsRandomAccess()) {
-			validateForward(position, this.position);
-			if (peek) this.validateBufferSize(length + position - this.position);
-		}
-		if (this.fileInfo.size !== void 0 && length > this.fileInfo.size - position) throw new EndOfStreamError();
-	}
-	/**
-	* Apply defaults and validate buffer read or peek options.
-	* @param uint8Array - Target buffer whose length is the default read length
-	* @param options - Requested length, position and partial-read behavior
-	* @returns Validated options with an explicit length, position and mayBeLess flag
-	* @throws RangeError if a length or position is invalid, or the length exceeds the target buffer
-	* @throws Error if a stream request starts before the current position
-	*/
-	normalizeOptions(uint8Array, options) {
-		const length = options?.length ?? uint8Array.length;
-		const position = options?.position ?? this.position;
-		this.validateLength(length, "length");
-		this.validateLength(position, "position");
-		this.validateLength(position + length, "end position");
-		if (length > uint8Array.length) throw new RangeError("length must not exceed the target buffer length");
-		if (!this.supportsRandomAccess()) validateForward(position, this.position);
-		return {
-			length,
-			position,
-			mayBeLess: options?.mayBeLess ?? false
-		};
-	}
-	abort() {
-		this.removeAbortListener();
-		return Promise.resolve();
-	}
-};
-// node_modules/strtok3/lib/AbstractRandomAccessTokenizer.js
-/**
-* Base for a tokenizer which can read from any position of a source of known size.
-* An implementation provides `fileInfo` and `readAt()`; the cursor, option validation and token decoding are shared.
-*/
-var AbstractRandomAccessTokenizer = class extends AbstractTokenizer {
-	/**
-	* Read buffer from tokenizer
-	* @param uint8Array - Target Uint8Array to fill with data read from the source
-	* @param options - Read behaviour options
-	* @returns Promise with number of bytes read
-	*/
-	async readBuffer(uint8Array, options) {
-		const normOptions = this.normalizeOptions(uint8Array, options);
-		const bytesRead = await this.peekBuffer(uint8Array, normOptions);
-		this.position = normOptions.position + bytesRead;
-		return bytesRead;
-	}
-	/**
-	* Peek (read ahead) buffer from tokenizer
-	* @param uint8Array - Target Uint8Array to fill with data peeked from the source
-	* @param options - Read behaviour options
-	* @returns Promise with number of bytes peeked
-	*/
-	async peekBuffer(uint8Array, options) {
-		return this.readAt(uint8Array, this.normalizeOptions(uint8Array, options));
-	}
-	supportsRandomAccess() {
-		return true;
-	}
-	setPosition(position) {
-		this.validateLength(position, "position");
-		this.position = position;
-	}
-};
-// node_modules/strtok3/lib/AbortableRandomAccessTokenizer.js
-/**
-* Base of the random-access tokenizers in this package: once aborted, reads, peeks and `ignore()` reject with AbortError.
-* Separate from AbstractRandomAccessTokenizer, whose external implementations define their own abort behavior.
-*/
-var AbortableRandomAccessTokenizer = class extends AbstractRandomAccessTokenizer {
-	constructor() {
-		super(...arguments);
-		this.aborted = false;
-		/** Set once `closeOnce()` has waited for pending reads: a later `abort()` is part of the cleanup. */
-		this.cleanedUp = false;
-	}
-	/** Call before each physical read, and before using its result. */
-	assertNotAborted() {
-		if (this.aborted) throw new AbortError();
-	}
-	async readBuffer(uint8Array, options) {
-		this.assertNotAborted();
-		return super.readBuffer(uint8Array, options);
-	}
-	async peekBuffer(uint8Array, options) {
-		this.assertNotAborted();
-		const bytesRead = await super.peekBuffer(uint8Array, options);
-		this.assertNotAborted();
-		return bytesRead;
-	}
-	async readToken(token, position) {
-		this.assertNotAborted();
-		return super.readToken(token, position);
-	}
-	async peekToken(token, position) {
-		this.assertNotAborted();
-		return super.peekToken(token, position);
-	}
-	async ignore(length) {
-		this.assertNotAborted();
-		return super.ignore(length);
-	}
-	/** Reject pending and later operations. Resources are kept until `close()`. */
-	abort() {
-		this.aborted || (this.aborted = !this.cleanedUp);
-		return super.abort();
-	}
-	async closeOnce() {
-		this.cleanedUp = true;
-		await super.closeOnce();
-	}
-};
-// node_modules/strtok3/lib/BlobTokenizer.js
-var BlobTokenizer = class extends AbortableRandomAccessTokenizer {
-	/**
-	* Construct BlobTokenizer
-	* @param blob - Blob to tokenize
-	* @param options Tokenizer options
-	*/
-	constructor(blob, options) {
-		super(options);
-		this.blob = blob;
-		this.fileInfo = {
-			...options?.fileInfo,
-			size: blob.size,
-			mimeType: blob.type
-		};
-	}
-	async readAt(target, options) {
-		const bytes2read = checkBytesRead(Math.max(0, Math.min(this.blob.size - options.position, options.length)), options);
-		for (let offset = 0; offset < bytes2read;) {
-			this.assertNotAborted();
-			const chunkLength = Math.min(this.maxBufferSize, bytes2read - offset);
-			const position = options.position + offset;
-			const arrayBuffer = await this.blob.slice(position, position + chunkLength).arrayBuffer();
-			target.set(new Uint8Array(arrayBuffer), offset);
-			offset += chunkLength;
-		}
-		return bytes2read;
-	}
-};
-// node_modules/strtok3/lib/BufferTokenizer.js
-var BufferTokenizer = class extends AbortableRandomAccessTokenizer {
-	/**
-	* Construct BufferTokenizer
-	* @param uint8Array - Uint8Array to tokenize
-	* @param options Tokenizer options
-	*/
-	constructor(uint8Array, options) {
-		super(options);
-		this.uint8Array = uint8Array;
-		this.fileInfo = {
-			...options?.fileInfo,
-			size: uint8Array.length
-		};
-	}
-	async readAt(target, options) {
-		const bytes2read = checkBytesRead(Math.max(0, Math.min(this.uint8Array.length - options.position, options.length)), options);
-		target.set(this.uint8Array.subarray(options.position, options.position + bytes2read));
-		return bytes2read;
-	}
-};
-// node_modules/strtok3/lib/ReadStreamTokenizer.js
-const ignoreChunkSize = 256e3;
-var ReadStreamTokenizer = class extends AbstractTokenizer {
-	/**
-	* Constructor
-	* @param streamReader stream-reader to read from
-	* @param options Tokenizer options
-	*/
-	constructor(streamReader, options) {
-		super(options);
-		this.streamReader = streamReader;
-		this.fileInfo = options?.fileInfo ?? {};
-	}
-	/**
-	* Read buffer from tokenizer
-	* @param uint8Array - Target Uint8Array to fill with data read from the tokenizer-stream
-	* @param options - Read behaviour options
-	* @returns Promise with number of bytes read
-	*/
-	async readBuffer(uint8Array, options) {
-		const normOptions = this.normalizeOptions(uint8Array, options);
-		const skipBytes = normOptions.position - this.position;
-		if (skipBytes > 0) await this.ignore(skipBytes);
-		let bytesRead = 0;
-		while (bytesRead < normOptions.length) {
-			const chunkLength = Math.min(this.maxBufferSize, normOptions.length - bytesRead);
-			const count = await this.streamReader.read(uint8Array.subarray(bytesRead, bytesRead + chunkLength), true);
-			bytesRead += count;
-			this.position += count;
-			if (count < chunkLength) break;
-		}
-		return checkBytesRead(bytesRead, normOptions);
-	}
-	/**
-	* Peek (read ahead) buffer from tokenizer
-	* @param uint8Array - Uint8Array (or Buffer) to write data to
-	* @param options - Read behaviour options
-	* @returns Promise with number of bytes peeked
-	*/
-	async peekBuffer(uint8Array, options) {
-		const normOptions = this.normalizeOptions(uint8Array, options);
-		if (normOptions.length === 0) return 0;
-		if (this.fileInfo.size !== void 0 && normOptions.position >= this.fileInfo.size) return checkBytesRead(0, normOptions);
-		const skipBytes = normOptions.position - this.position;
-		const lookaheadSize = normOptions.length + skipBytes;
-		this.validateBufferSize(lookaheadSize);
-		if (skipBytes > 0) {
-			const skipBuffer = new Uint8Array(lookaheadSize);
-			const bytesPeeked = await this.peekBuffer(skipBuffer, { mayBeLess: normOptions.mayBeLess });
-			uint8Array.set(skipBuffer.subarray(skipBytes, bytesPeeked));
-			return Math.max(0, bytesPeeked - skipBytes);
-		}
-		try {
-			const peekBuffer = new Uint8Array(normOptions.length);
-			const bytesRead = await this.streamReader.peek(peekBuffer, true);
-			uint8Array.set(peekBuffer.subarray(0, bytesRead));
-			return checkBytesRead(bytesRead, normOptions);
-		} catch (err) {
-			if (normOptions.mayBeLess && err instanceof EndOfStreamError) return 0;
-			throw err;
-		}
-	}
-	/**
-	* @param length Number of bytes to ignore. Must be ≥ 0.
-	*/
-	async ignore(length) {
-		if (length < 0) throw new RangeError("ignore length must be ≥ 0 bytes");
-		this.validateLength(length, "ignore length");
-		this.validateLength(this.position + length, "end position");
-		if (length > 0 && this.fileInfo.size !== void 0 && length > this.fileInfo.size - this.position) throw new EndOfStreamError();
-		const bufSize = Math.min(ignoreChunkSize, this.maxBufferSize, length);
-		const buf = new Uint8Array(bufSize);
-		let totBytesRead = 0;
-		while (totBytesRead < length) {
-			const remaining = length - totBytesRead;
-			totBytesRead += await this.readBuffer(buf, { length: Math.min(bufSize, remaining) });
-		}
-		return totBytesRead;
-	}
-	abort() {
-		this.removeAbortListener();
-		return this.streamReader.abort();
-	}
-	async close() {
-		this.removeAbortListener();
-		return this.streamReader.close();
-	}
-	supportsRandomAccess() {
-		return false;
-	}
-};
-// node_modules/strtok3/lib/isRandomAccessTokenizer.js
-/**
-* Check for random-access capability, position control and a known file size.
-* A known size alone does not imply random access.
-*/
-function isRandomAccessTokenizer(tokenizer) {
-	return tokenizer.supportsRandomAccess() && "setPosition" in tokenizer && typeof tokenizer.setPosition === "function" && typeof tokenizer.fileInfo.size === "number";
-}
-// node_modules/strtok3/lib/TokenizerBoundaryError.js
-/** A request exceeds a tokenizer view, rather than encountering truncated input. */
-var TokenizerBoundaryError = class extends RangeError {
-	constructor(position, length, size) {
-		super(`Range at position ${position} with length ${length} exceeds tokenizer view size ${size}`);
-		this.position = position;
-		this.length = length;
-		this.size = size;
-		this.name = "TokenizerBoundaryError";
-	}
-};
-// node_modules/strtok3/lib/TokenizerView.js
-function createTokenizerView(source, length) {
-	return isRandomAccessTokenizer(source) ? new RandomAccessTokenizerView(source, length) : new TokenizerView(source, length);
-}
-var TokenizerView = class TokenizerView {
-	constructor(source, size) {
-		this.source = source;
-		this.size = size;
-		this.closed = false;
-		this.closedPosition = 0;
-		this.busy = false;
-		validateLength(size, "length");
-		validateLength(source.position, "source position");
-		validateLength(source.position + size, "end position");
-		if (source instanceof TokenizerView) source.translateRange(size, source.position);
-		this.start = source.position;
-		this.fileInfo = { size };
-	}
-	get position() {
-		return this.closed ? this.closedPosition : this.source.position - this.start;
-	}
-	get remaining() {
-		return this.size - this.position;
-	}
-	supportsRandomAccess() {
-		return false;
-	}
-	createView(length) {
-		this.assertAvailable();
-		return createTokenizerView(this, length);
-	}
-	async readBuffer(buffer, options) {
-		return this.bufferOperation("readBuffer", buffer, options);
-	}
-	async peekBuffer(buffer, options) {
-		return this.bufferOperation("peekBuffer", buffer, options);
-	}
-	async bufferOperation(method, buffer, options) {
-		const length = options?.length ?? buffer.length;
-		const position = options?.position ?? this.position;
-		const absolutePosition = this.translateRange(length, position);
-		if (length > buffer.length) throw new RangeError("length must not exceed the target buffer length");
-		return this.run(() => this.source[method](buffer, {
-			...options,
-			length,
-			position: absolutePosition
-		}));
-	}
-	async readToken(token, position = this.position) {
-		const absolutePosition = this.translateRange(token.len, position);
-		return this.run(() => this.source.readToken(token, absolutePosition));
-	}
-	async peekToken(token, position = this.position) {
-		const absolutePosition = this.translateRange(token.len, position ?? this.position);
-		return this.run(() => this.source.peekToken(token, absolutePosition));
-	}
-	async readNumber(token) {
-		this.translateRange(token.len, this.position);
-		return this.run(() => this.source.readNumber(token));
-	}
-	async peekNumber(token) {
-		this.translateRange(token.len, this.position);
-		return this.run(() => this.source.peekNumber(token));
-	}
-	async ignore(length) {
-		this.translateRange(length, this.position);
-		return this.run(() => this.source.ignore(length));
-	}
-	async consumeRemainder() {
-		const length = this.remaining;
-		const end = this.translateRange(length, this.position) + length;
-		return this.run(async () => {
-			if (length === 0) return 0;
-			if (isRandomAccessTokenizer(this.source)) {
-				if (await this.source.peekBuffer(/* @__PURE__ */ new Uint8Array(1), { position: end - 1 }) !== 1) throw new EndOfStreamError();
-				this.source.setPosition(end);
-			} else if (await this.source.ignore(length) !== length) throw new EndOfStreamError();
-			return length;
-		});
-	}
-	/** Release this view only. Never drain, close or abort the borrowed source. */
-	async close() {
-		if (this.closed) return;
-		if (this.busy) throw new Error("Cannot close a tokenizer view during an active operation");
-		this.closedPosition = this.position;
-		this.closed = true;
-	}
-	/** Explicit cancellation propagates to the shared source and affects its other users. */
-	async abort() {
-		if (this.closed) return;
-		try {
-			await this.source.abort();
-		} finally {
-			this.closedPosition = this.position;
-			this.closed = true;
-		}
-	}
-	assertAvailable() {
-		if (this.closed) throw new Error("Tokenizer view is closed");
-		if (this.busy) throw new Error("Tokenizer views require sequential operations");
-		if (this.source instanceof TokenizerView) this.source.assertAvailable();
-	}
-	/** Check availability and validate the whole request before delegating or allowing a token allocation. */
-	translateRange(length, position) {
-		this.assertAvailable();
-		validateLength(length, "length");
-		validateLength(position, "position");
-		validateLength(position + length, "end position");
-		if (position > this.size || length > this.size - position) throw new TokenizerBoundaryError(position, length, this.size);
-		if (!this.supportsRandomAccess()) validateForward(position, this.position);
-		return this.start + position;
-	}
-	async run(operation) {
-		this.busy = true;
-		try {
-			return await operation();
-		} finally {
-			this.busy = false;
-		}
-	}
-};
-var RandomAccessTokenizerView = class extends TokenizerView {
-	supportsRandomAccess() {
-		return true;
-	}
-	setPosition(position) {
-		this.source.setPosition(this.translateRange(0, position));
-	}
-	createView(length) {
-		this.assertAvailable();
-		return createTokenizerView(this, length);
-	}
-};
-// node_modules/strtok3/lib/core.js
-/**
-* Construct ReadStreamTokenizer from given ReadableStream (WebStream API).
-* Will set fileSize, if provided given Stream has set the .path property/
-* @param webStream - Read from Node.js Stream.Readable (must be a byte stream)
-* @param options - Tokenizer options
-* @returns ReadStreamTokenizer
-*/
-function fromWebStream(webStream, options) {
-	getMaxBufferSize(options);
-	throwIfAborted(options?.abortSignal);
-	return new ReadStreamTokenizer(makeWebStreamReader(webStream), options);
-}
-/**
-* Construct ReadStreamTokenizer from given Buffer.
-* @param uint8Array - Uint8Array to tokenize
-* @param options - Tokenizer options
-* @returns BufferTokenizer
-*/
-function fromBuffer(uint8Array, options) {
-	return new BufferTokenizer(uint8Array, options);
-}
-/**
-* Construct ReadStreamTokenizer from given Blob.
-* @param blob - Uint8Array to tokenize
-* @param options - Tokenizer options
-* @returns BufferTokenizer
-*/
-function fromBlob(blob, options) {
-	return new BlobTokenizer(blob, options);
-}
-// node_modules/@tokenizer/inflate/lib/GzipHandler.js
-var GzipHandler = class {
-	constructor(tokenizer) {
-		this.tokenizer = tokenizer;
-	}
-	inflate() {
-		const tokenizer = this.tokenizer;
-		return new ReadableStream({ async pull(controller) {
-			const buffer = /* @__PURE__ */ new Uint8Array(1024);
-			const size = await tokenizer.readBuffer(buffer, { mayBeLess: true });
-			if (size === 0) {
-				controller.close();
-				return;
-			}
-			controller.enqueue(buffer.subarray(0, size));
-		} }).pipeThrough(new DecompressionStream("gzip"));
-	}
-};
-// node_modules/ms/index.js
-var require_ms = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* Helpers.
-	*/
-	var s = 1e3;
-	var m = s * 60;
-	var h = m * 60;
-	var d = h * 24;
-	var w = d * 7;
-	var y = d * 365.25;
-	/**
-	* Parse or format the given `val`.
-	*
-	* Options:
-	*
-	*  - `long` verbose formatting [false]
-	*
-	* @param {String|Number} val
-	* @param {Object} [options]
-	* @throws {Error} throw an error if val is not a non-empty string or a number
-	* @return {String|Number}
-	* @api public
-	*/
-	module.exports = function(val, options) {
-		options = options || {};
-		var type = typeof val;
-		if (type === "string" && val.length > 0) return parse(val);
-		else if (type === "number" && isFinite(val)) return options.long ? fmtLong(val) : fmtShort(val);
-		throw new Error("val is not a non-empty string or a valid number. val=" + JSON.stringify(val));
-	};
-	/**
-	* Parse the given `str` and return milliseconds.
-	*
-	* @param {String} str
-	* @return {Number}
-	* @api private
-	*/
-	function parse(str) {
-		str = String(str);
-		if (str.length > 100) return;
-		var match = /^(-?(?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)?$/i.exec(str);
-		if (!match) return;
-		var n = parseFloat(match[1]);
-		switch ((match[2] || "ms").toLowerCase()) {
-			case "years":
-			case "year":
-			case "yrs":
-			case "yr":
-			case "y": return n * y;
-			case "weeks":
-			case "week":
-			case "w": return n * w;
-			case "days":
-			case "day":
-			case "d": return n * d;
-			case "hours":
-			case "hour":
-			case "hrs":
-			case "hr":
-			case "h": return n * h;
-			case "minutes":
-			case "minute":
-			case "mins":
-			case "min":
-			case "m": return n * m;
-			case "seconds":
-			case "second":
-			case "secs":
-			case "sec":
-			case "s": return n * s;
-			case "milliseconds":
-			case "millisecond":
-			case "msecs":
-			case "msec":
-			case "ms": return n;
-			default: return;
-		}
-	}
-	/**
-	* Short format for `ms`.
-	*
-	* @param {Number} ms
-	* @return {String}
-	* @api private
-	*/
-	function fmtShort(ms) {
-		var msAbs = Math.abs(ms);
-		if (msAbs >= d) return Math.round(ms / d) + "d";
-		if (msAbs >= h) return Math.round(ms / h) + "h";
-		if (msAbs >= m) return Math.round(ms / m) + "m";
-		if (msAbs >= s) return Math.round(ms / s) + "s";
-		return ms + "ms";
-	}
-	/**
-	* Long format for `ms`.
-	*
-	* @param {Number} ms
-	* @return {String}
-	* @api private
-	*/
-	function fmtLong(ms) {
-		var msAbs = Math.abs(ms);
-		if (msAbs >= d) return plural(ms, msAbs, d, "day");
-		if (msAbs >= h) return plural(ms, msAbs, h, "hour");
-		if (msAbs >= m) return plural(ms, msAbs, m, "minute");
-		if (msAbs >= s) return plural(ms, msAbs, s, "second");
-		return ms + " ms";
-	}
-	/**
-	* Pluralization helper.
-	*/
-	function plural(ms, msAbs, n, name) {
-		var isPlural = msAbs >= n * 1.5;
-		return Math.round(ms / n) + " " + name + (isPlural ? "s" : "");
-	}
-}));
-// node_modules/debug/src/common.js
-var require_common = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* This is the common logic for both the Node.js and web browser
-	* implementations of `debug()`.
-	*/
-	function setup(env) {
-		createDebug.debug = createDebug;
-		createDebug.default = createDebug;
-		createDebug.coerce = coerce;
-		createDebug.disable = disable;
-		createDebug.enable = enable;
-		createDebug.enabled = enabled;
-		createDebug.humanize = require_ms();
-		createDebug.destroy = destroy;
-		Object.keys(env).forEach((key) => {
-			createDebug[key] = env[key];
-		});
-		/**
-		* The currently active debug mode names, and names to skip.
-		*/
-		createDebug.names = [];
-		createDebug.skips = [];
-		/**
-		* Map of special "%n" handling functions, for the debug "format" argument.
-		*
-		* Valid key names are a single, lower or upper-case letter, i.e. "n" and "N".
-		*/
-		createDebug.formatters = {};
-		/**
-		* Selects a color for a debug namespace
-		* @param {String} namespace The namespace string for the debug instance to be colored
-		* @return {Number|String} An ANSI color code for the given namespace
-		* @api private
-		*/
-		function selectColor(namespace) {
-			let hash = 0;
-			for (let i = 0; i < namespace.length; i++) {
-				hash = (hash << 5) - hash + namespace.charCodeAt(i);
-				hash |= 0;
-			}
-			return createDebug.colors[Math.abs(hash) % createDebug.colors.length];
-		}
-		createDebug.selectColor = selectColor;
-		/**
-		* Create a debugger with the given `namespace`.
-		*
-		* @param {String} namespace
-		* @return {Function}
-		* @api public
-		*/
-		function createDebug(namespace) {
-			let prevTime;
-			let enableOverride = null;
-			let namespacesCache;
-			let enabledCache;
-			function debug(...args) {
-				if (!debug.enabled) return;
-				const self = debug;
-				const curr = Number(/* @__PURE__ */ new Date());
-				self.diff = curr - (prevTime || curr);
-				self.prev = prevTime;
-				self.curr = curr;
-				prevTime = curr;
-				args[0] = createDebug.coerce(args[0]);
-				if (typeof args[0] !== "string") args.unshift("%O");
-				let index = 0;
-				args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format) => {
-					if (match === "%%") return "%";
-					index++;
-					const formatter = createDebug.formatters[format];
-					if (typeof formatter === "function") {
-						const val = args[index];
-						match = formatter.call(self, val);
-						args.splice(index, 1);
-						index--;
-					}
-					return match;
-				});
-				createDebug.formatArgs.call(self, args);
-				(self.log || createDebug.log).apply(self, args);
-			}
-			debug.namespace = namespace;
-			debug.useColors = createDebug.useColors();
-			debug.color = createDebug.selectColor(namespace);
-			debug.extend = extend;
-			debug.destroy = createDebug.destroy;
-			Object.defineProperty(debug, "enabled", {
-				enumerable: true,
-				configurable: false,
-				get: () => {
-					if (enableOverride !== null) return enableOverride;
-					if (namespacesCache !== createDebug.namespaces) {
-						namespacesCache = createDebug.namespaces;
-						enabledCache = createDebug.enabled(namespace);
-					}
-					return enabledCache;
-				},
-				set: (v) => {
-					enableOverride = v;
-				}
-			});
-			if (typeof createDebug.init === "function") createDebug.init(debug);
-			return debug;
-		}
-		function extend(namespace, delimiter) {
-			const newDebug = createDebug(this.namespace + (typeof delimiter === "undefined" ? ":" : delimiter) + namespace);
-			newDebug.log = this.log;
-			return newDebug;
-		}
-		/**
-		* Enables a debug mode by namespaces. This can include modes
-		* separated by a colon and wildcards.
-		*
-		* @param {String} namespaces
-		* @api public
-		*/
-		function enable(namespaces) {
-			createDebug.save(namespaces);
-			createDebug.namespaces = namespaces;
-			createDebug.names = [];
-			createDebug.skips = [];
-			const split = (typeof namespaces === "string" ? namespaces : "").trim().replace(/\s+/g, ",").split(",").filter(Boolean);
-			for (const ns of split) if (ns[0] === "-") createDebug.skips.push(ns.slice(1));
-			else createDebug.names.push(ns);
-		}
-		/**
-		* Checks if the given string matches a namespace template, honoring
-		* asterisks as wildcards.
-		*
-		* @param {String} search
-		* @param {String} template
-		* @return {Boolean}
-		*/
-		function matchesTemplate(search, template) {
-			let searchIndex = 0;
-			let templateIndex = 0;
-			let starIndex = -1;
-			let matchIndex = 0;
-			while (searchIndex < search.length) if (templateIndex < template.length && (template[templateIndex] === search[searchIndex] || template[templateIndex] === "*")) {
-				if (template[templateIndex] === "*") {
-					starIndex = templateIndex;
-					matchIndex = searchIndex;
-					templateIndex++;
-				} else {
-					searchIndex++;
-					templateIndex++;
-				}
-			} else if (starIndex !== -1) {
-				templateIndex = starIndex + 1;
-				matchIndex++;
-				searchIndex = matchIndex;
-			} else return false;
-			while (templateIndex < template.length && template[templateIndex] === "*") templateIndex++;
-			return templateIndex === template.length;
-		}
-		/**
-		* Disable debug output.
-		*
-		* @return {String} namespaces
-		* @api public
-		*/
-		function disable() {
-			const namespaces = [...createDebug.names, ...createDebug.skips.map((namespace) => "-" + namespace)].join(",");
-			createDebug.enable("");
-			return namespaces;
-		}
-		/**
-		* Returns true if the given mode name is enabled, false otherwise.
-		*
-		* @param {String} name
-		* @return {Boolean}
-		* @api public
-		*/
-		function enabled(name) {
-			for (const skip of createDebug.skips) if (matchesTemplate(name, skip)) return false;
-			for (const ns of createDebug.names) if (matchesTemplate(name, ns)) return true;
-			return false;
-		}
-		/**
-		* Coerce `val`.
-		*
-		* @param {Mixed} val
-		* @return {Mixed}
-		* @api private
-		*/
-		function coerce(val) {
-			if (val instanceof Error) return val.stack || val.message;
-			return val;
-		}
-		/**
-		* XXX DO NOT USE. This is a temporary stub function.
-		* XXX It WILL be removed in the next major release.
-		*/
-		function destroy() {
-			console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
-		}
-		createDebug.enable(createDebug.load());
-		return createDebug;
-	}
-	module.exports = setup;
-}));
-// node_modules/debug/src/browser.js
-var require_browser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* This is the web browser implementation of `debug()`.
-	*/
-	exports.formatArgs = formatArgs;
-	exports.save = save;
-	exports.load = load;
-	exports.useColors = useColors;
-	exports.storage = localstorage();
-	exports.destroy = (() => {
-		let warned = false;
-		return () => {
-			if (!warned) {
-				warned = true;
-				console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
-			}
-		};
-	})();
-	/**
-	* Colors.
-	*/
-	exports.colors = [
-		"#0000CC",
-		"#0000FF",
-		"#0033CC",
-		"#0033FF",
-		"#0066CC",
-		"#0066FF",
-		"#0099CC",
-		"#0099FF",
-		"#00CC00",
-		"#00CC33",
-		"#00CC66",
-		"#00CC99",
-		"#00CCCC",
-		"#00CCFF",
-		"#3300CC",
-		"#3300FF",
-		"#3333CC",
-		"#3333FF",
-		"#3366CC",
-		"#3366FF",
-		"#3399CC",
-		"#3399FF",
-		"#33CC00",
-		"#33CC33",
-		"#33CC66",
-		"#33CC99",
-		"#33CCCC",
-		"#33CCFF",
-		"#6600CC",
-		"#6600FF",
-		"#6633CC",
-		"#6633FF",
-		"#66CC00",
-		"#66CC33",
-		"#9900CC",
-		"#9900FF",
-		"#9933CC",
-		"#9933FF",
-		"#99CC00",
-		"#99CC33",
-		"#CC0000",
-		"#CC0033",
-		"#CC0066",
-		"#CC0099",
-		"#CC00CC",
-		"#CC00FF",
-		"#CC3300",
-		"#CC3333",
-		"#CC3366",
-		"#CC3399",
-		"#CC33CC",
-		"#CC33FF",
-		"#CC6600",
-		"#CC6633",
-		"#CC9900",
-		"#CC9933",
-		"#CCCC00",
-		"#CCCC33",
-		"#FF0000",
-		"#FF0033",
-		"#FF0066",
-		"#FF0099",
-		"#FF00CC",
-		"#FF00FF",
-		"#FF3300",
-		"#FF3333",
-		"#FF3366",
-		"#FF3399",
-		"#FF33CC",
-		"#FF33FF",
-		"#FF6600",
-		"#FF6633",
-		"#FF9900",
-		"#FF9933",
-		"#FFCC00",
-		"#FFCC33"
-	];
-	/**
-	* Currently only WebKit-based Web Inspectors, Firefox >= v31,
-	* and the Firebug extension (any Firefox version) are known
-	* to support "%c" CSS customizations.
-	*
-	* TODO: add a `localStorage` variable to explicitly enable/disable colors
-	*/
-	function useColors() {
-		if (typeof window !== "undefined" && window.process && (window.process.type === "renderer" || window.process.__nwjs)) return true;
-		if (typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/(edge|trident)\/(\d+)/)) return false;
-		let m;
-		return typeof document !== "undefined" && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance || typeof window !== "undefined" && window.console && (window.console.firebug || window.console.exception && window.console.table) || typeof navigator !== "undefined" && navigator.userAgent && (m = navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/)) && parseInt(m[1], 10) >= 31 || typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/);
-	}
-	/**
-	* Colorize log arguments if enabled.
-	*
-	* @api public
-	*/
-	function formatArgs(args) {
-		args[0] = (this.useColors ? "%c" : "") + this.namespace + (this.useColors ? " %c" : " ") + args[0] + (this.useColors ? "%c " : " ") + "+" + module.exports.humanize(this.diff);
-		if (!this.useColors) return;
-		const c = "color: " + this.color;
-		args.splice(1, 0, c, "color: inherit");
-		let index = 0;
-		let lastC = 0;
-		args[0].replace(/%[a-zA-Z%]/g, (match) => {
-			if (match === "%%") return;
-			index++;
-			if (match === "%c") lastC = index;
-		});
-		args.splice(lastC, 0, c);
-	}
-	/**
-	* Invokes `console.debug()` when available.
-	* No-op when `console.debug` is not a "function".
-	* If `console.debug` is not available, falls back
-	* to `console.log`.
-	*
-	* @api public
-	*/
-	exports.log = console.debug || console.log || (() => {});
-	/**
-	* Save `namespaces`.
-	*
-	* @param {String} namespaces
-	* @api private
-	*/
-	function save(namespaces) {
-		try {
-			if (namespaces) exports.storage.setItem("debug", namespaces);
-			else exports.storage.removeItem("debug");
-		} catch (error) {}
-	}
-	/**
-	* Load `namespaces`.
-	*
-	* @return {String} returns the previously persisted debug modes
-	* @api private
-	*/
-	function load() {
-		let r;
-		try {
-			r = exports.storage.getItem("debug") || exports.storage.getItem("DEBUG");
-		} catch (error) {}
-		if (!r && typeof process !== "undefined" && "env" in process) r = process.env.DEBUG;
-		return r;
-	}
-	/**
-	* Localstorage attempts to return the localstorage.
-	*
-	* This is necessary because safari throws
-	* when a user disables cookies/localstorage
-	* and you attempt to access it.
-	*
-	* @return {LocalStorage}
-	* @api private
-	*/
-	function localstorage() {
-		try {
-			return localStorage;
-		} catch (error) {}
-	}
-	module.exports = require_common()(exports);
-	const { formatters } = module.exports;
-	/**
-	* Map %j to `JSON.stringify()`, since no Web Inspectors do that by default.
-	*/
-	formatters.j = function(v) {
-		try {
-			return JSON.stringify(v);
-		} catch (error) {
-			return "[UnexpectedJSONParseError]: " + error.message;
-		}
-	};
-}));
-// node_modules/debug/src/node.js
-var require_node = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* Module dependencies.
-	*/
-	const tty = __require("tty");
-	const util = __require("util");
-	/**
-	* This is the Node.js implementation of `debug()`.
-	*/
-	exports.init = init;
-	exports.log = log;
-	exports.formatArgs = formatArgs;
-	exports.save = save;
-	exports.load = load;
-	exports.useColors = useColors;
-	exports.destroy = util.deprecate(() => {}, "Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
-	/**
-	* Colors.
-	*/
-	exports.colors = [
-		6,
-		2,
-		3,
-		4,
-		5,
-		1
-	];
-	try {
-		const supportsColor = __require("supports-color");
-		if (supportsColor && (supportsColor.stderr || supportsColor).level >= 2) exports.colors = [
-			20,
-			21,
-			26,
-			27,
-			32,
-			33,
-			38,
-			39,
-			40,
-			41,
-			42,
-			43,
-			44,
-			45,
-			56,
-			57,
-			62,
-			63,
-			68,
-			69,
-			74,
-			75,
-			76,
-			77,
-			78,
-			79,
-			80,
-			81,
-			92,
-			93,
-			98,
-			99,
-			112,
-			113,
-			128,
-			129,
-			134,
-			135,
-			148,
-			149,
-			160,
-			161,
-			162,
-			163,
-			164,
-			165,
-			166,
-			167,
-			168,
-			169,
-			170,
-			171,
-			172,
-			173,
-			178,
-			179,
-			184,
-			185,
-			196,
-			197,
-			198,
-			199,
-			200,
-			201,
-			202,
-			203,
-			204,
-			205,
-			206,
-			207,
-			208,
-			209,
-			214,
-			215,
-			220,
-			221
-		];
-	} catch (error) {}
-	/**
-	* Build up the default `inspectOpts` object from the environment variables.
-	*
-	*   $ DEBUG_COLORS=no DEBUG_DEPTH=10 DEBUG_SHOW_HIDDEN=enabled node script.js
-	*/
-	exports.inspectOpts = Object.keys(process.env).filter((key) => {
-		return /^debug_/i.test(key);
-	}).reduce((obj, key) => {
-		const prop = key.substring(6).toLowerCase().replace(/_([a-z])/g, (_, k) => {
-			return k.toUpperCase();
-		});
-		let val = process.env[key];
-		if (/^(yes|on|true|enabled)$/i.test(val)) val = true;
-		else if (/^(no|off|false|disabled)$/i.test(val)) val = false;
-		else if (val === "null") val = null;
-		else val = Number(val);
-		obj[prop] = val;
-		return obj;
-	}, {});
-	/**
-	* Is stdout a TTY? Colored output is enabled when `true`.
-	*/
-	function useColors() {
-		return "colors" in exports.inspectOpts ? Boolean(exports.inspectOpts.colors) : tty.isatty(process.stderr.fd);
-	}
-	/**
-	* Adds ANSI color escape codes if enabled.
-	*
-	* @api public
-	*/
-	function formatArgs(args) {
-		const { namespace: name, useColors } = this;
-		if (useColors) {
-			const c = this.color;
-			const colorCode = "\x1B[3" + (c < 8 ? c : "8;5;" + c);
-			const prefix = `  ${colorCode};1m${name} \u001B[0m`;
-			args[0] = prefix + args[0].split("\n").join("\n" + prefix);
-			args.push(colorCode + "m+" + module.exports.humanize(this.diff) + "\x1B[0m");
-		} else args[0] = getDate() + name + " " + args[0];
-	}
-	function getDate() {
-		if (exports.inspectOpts.hideDate) return "";
-		return (/* @__PURE__ */ new Date()).toISOString() + " ";
-	}
-	/**
-	* Invokes `util.formatWithOptions()` with the specified arguments and writes to stderr.
-	*/
-	function log(...args) {
-		return process.stderr.write(util.formatWithOptions(exports.inspectOpts, ...args) + "\n");
-	}
-	/**
-	* Save `namespaces`.
-	*
-	* @param {String} namespaces
-	* @api private
-	*/
-	function save(namespaces) {
-		if (namespaces) process.env.DEBUG = namespaces;
-		else delete process.env.DEBUG;
-	}
-	/**
-	* Load `namespaces`.
-	*
-	* @return {String} returns the previously persisted debug modes
-	* @api private
-	*/
-	function load() {
-		return process.env.DEBUG;
-	}
-	/**
-	* Init logic for `debug` instances.
-	*
-	* Create a new `inspectOpts` object in case `useColors` is set
-	* differently for a particular `debug` instance.
-	*/
-	function init(debug) {
-		debug.inspectOpts = {};
-		const keys = Object.keys(exports.inspectOpts);
-		for (let i = 0; i < keys.length; i++) debug.inspectOpts[keys[i]] = exports.inspectOpts[keys[i]];
-	}
-	module.exports = require_common()(exports);
-	const { formatters } = module.exports;
-	/**
-	* Map %o to `util.inspect()`, all on a single line.
-	*/
-	formatters.o = function(v) {
-		this.inspectOpts.colors = this.useColors;
-		return util.inspect(v, this.inspectOpts).split("\n").map((str) => str.trim()).join(" ");
-	};
-	/**
-	* Map %O to `util.inspect()`, allowing multiple lines if needed.
-	*/
-	formatters.O = function(v) {
-		this.inspectOpts.colors = this.useColors;
-		return util.inspect(v, this.inspectOpts);
-	};
-}));
-// node_modules/@tokenizer/inflate/lib/ZipLimitError.js
-var import_src = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* Detect Electron renderer / nwjs process, which is node, but we should
-	* treat as a browser.
-	*/
-	if (typeof process === "undefined" || process.type === "renderer" || process.browser === true || process.__nwjs) module.exports = require_browser();
-	else module.exports = require_node();
-})))(), 1);
-/** A configured ZIP processing limit was exceeded. */
-var ZipLimitError = class extends RangeError {
-	constructor(limit, requestedSize, maxSize) {
-		super(`ZIP ${limit} exceeded: ${requestedSize} exceeds limit of ${maxSize}`);
-		this.limit = limit;
-		this.requestedSize = requestedSize;
-		this.maxSize = maxSize;
-		this.name = "ZipLimitError";
-	}
-};
-// node_modules/@tokenizer/inflate/lib/ZipToken.js
-/**
-* Ref https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
-*/
-const Signature = {
-	LocalFileHeader: 67324752,
-	DataDescriptor: 0x8074b50,
-	CentralFileHeader: 33639248,
-	EndOfCentralDirectory: 0x6054b50
-};
-const DataDescriptor = {
-	get(array) {
-		return {
-			signature: UINT32_LE.get(array, 0),
-			compressedSize: UINT32_LE.get(array, 8),
-			uncompressedSize: UINT32_LE.get(array, 12)
-		};
-	},
-	len: 16
-};
-/**
-* First part of the ZIP Local File Header
-* Offset | Bytes| Description
-* -------|------+-------------------------------------------------------------------
-*      0 |    4 | Signature (0x04034b50)
-*      4 |    2 | Minimum version needed to extract
-*      6 |    2 | Bit flag
-*      8 |    2 | Compression method
-*     10 |    2 | File last modification time (MS-DOS format)
-*     12 |    2 | File last modification date (MS-DOS format)
-*     14 |    4 | CRC-32 of uncompressed data
-*     18 |    4 | Compressed size
-*     22 |    4 | Uncompressed size
-*     26 |    2 | File name length (n)
-*     28 |    2 | Extra field length (m)
-*     30 |    n | File name
-* 30 + n |    m | Extra field
-*/
-const LocalFileHeaderToken = {
-	get(array) {
-		const flags = UINT16_LE.get(array, 6);
-		return {
-			signature: UINT32_LE.get(array, 0),
-			minVersion: UINT16_LE.get(array, 4),
-			dataDescriptor: !!(flags & 8),
-			compressedMethod: UINT16_LE.get(array, 8),
-			compressedSize: UINT32_LE.get(array, 18),
-			uncompressedSize: UINT32_LE.get(array, 22),
-			filenameLength: UINT16_LE.get(array, 26),
-			extraFieldLength: UINT16_LE.get(array, 28),
-			filename: null
-		};
-	},
-	len: 30
-};
-/**
-* 4.3.16  End of central directory record:
-*  end of central dir signature (0x06064b50)                                      4 bytes
-*  number of this disk                                                            2 bytes
-*  number of the disk with the start of the central directory                     2 bytes
-*  total number of entries in the central directory on this disk                  2 bytes
-*  total number of entries in the size of the central directory                   2 bytes
-*  sizeOfTheCentralDirectory                                                      4 bytes
-*  offset of start of central directory with respect to the starting disk number  4 bytes
-*  .ZIP file comment length                                                       2 bytes
-*  .ZIP file comment       (variable size)
-*/
-const EndOfCentralDirectoryRecordToken = {
-	get(array) {
-		return {
-			signature: UINT32_LE.get(array, 0),
-			nrOfThisDisk: UINT16_LE.get(array, 4),
-			nrOfThisDiskWithTheStart: UINT16_LE.get(array, 6),
-			nrOfEntriesOnThisDisk: UINT16_LE.get(array, 8),
-			nrOfEntriesOfSize: UINT16_LE.get(array, 10),
-			sizeOfCd: UINT32_LE.get(array, 12),
-			offsetOfStartOfCd: UINT32_LE.get(array, 16),
-			zipFileCommentLength: UINT16_LE.get(array, 20)
-		};
-	},
-	len: 22
-};
-/**
-* File header:
-*    central file header signature   4 bytes   0 (0x02014b50)
-*    version made by                 2 bytes   4
-*    version needed to extract       2 bytes   6
-*    general purpose bit flag        2 bytes   8
-*    compression method              2 bytes  10
-*    last mod file time              2 bytes  12
-*    last mod file date              2 bytes  14
-*    crc-32                          4 bytes  16
-*    compressed size                 4 bytes  20
-*    uncompressed size               4 bytes  24
-*    file name length                2 bytes  28
-*    extra field length              2 bytes  30
-*    file comment length             2 bytes  32
-*    disk number start               2 bytes  34
-*    internal file attributes        2 bytes  36
-*    external file attributes        4 bytes  38
-*    relative offset of local header 4 bytes  42
-*/
-const FileHeader = {
-	get(array) {
-		const flags = UINT16_LE.get(array, 8);
-		return {
-			signature: UINT32_LE.get(array, 0),
-			minVersion: UINT16_LE.get(array, 6),
-			dataDescriptor: !!(flags & 8),
-			compressedMethod: UINT16_LE.get(array, 10),
-			compressedSize: UINT32_LE.get(array, 20),
-			uncompressedSize: UINT32_LE.get(array, 24),
-			filenameLength: UINT16_LE.get(array, 28),
-			extraFieldLength: UINT16_LE.get(array, 30),
-			fileCommentLength: UINT16_LE.get(array, 32),
-			relativeOffsetOfLocalHeader: UINT32_LE.get(array, 42),
-			filename: null
-		};
-	},
-	len: 46
-};
-// node_modules/@tokenizer/inflate/lib/ZipHandler.js
-function signatureToArray(signature) {
-	const signatureBytes = new Uint8Array(UINT32_LE.len);
-	UINT32_LE.put(signatureBytes, 0, signature);
-	return signatureBytes;
-}
-const debug = (0, import_src.default)("tokenizer:inflate");
-const syncBufferSize = 262144;
-const eocdSignatureBytes = signatureToArray(Signature.EndOfCentralDirectory);
-var ZipHandler = class {
-	constructor(tokenizer, options = {}) {
-		this.tokenizer = tokenizer;
-		this.syncBuffer = new Uint8Array(syncBufferSize);
-		this.scannedBytes = 0;
-		this.descriptorScannedBytes = 0;
-		this.limits = {
-			maxEntryCount: options.maxEntryCount ?? Number.POSITIVE_INFINITY,
-			maxTotalScanBytes: options.maxTotalScanBytes ?? Number.POSITIVE_INFINITY,
-			maxTotalDataDescriptorScanBytes: options.maxTotalDataDescriptorScanBytes ?? Number.POSITIVE_INFINITY,
-			maxSkippedEntrySize: options.maxSkippedEntrySize ?? Number.POSITIVE_INFINITY,
-			maxDataDescriptorScanBytes: options.maxDataDescriptorScanBytes ?? Number.POSITIVE_INFINITY,
-			maxCompressedSize: options.maxCompressedSize ?? Number.POSITIVE_INFINITY,
-			maxUncompressedSize: options.maxUncompressedSize ?? Number.POSITIVE_INFINITY
-		};
-		this.useCentralDirectory = options.useCentralDirectory ?? true;
-		this.allowTruncatedDataDescriptor = options.allowTruncatedDataDescriptor ?? false;
-		if (typeof this.useCentralDirectory !== "boolean") throw new TypeError("useCentralDirectory must be a boolean");
-		if (typeof this.allowTruncatedDataDescriptor !== "boolean") throw new TypeError("allowTruncatedDataDescriptor must be a boolean");
-		for (const [name, limit] of Object.entries(this.limits)) if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit <= 0)) throw new RangeError(`${name} must be a positive safe integer or Infinity`);
-	}
-	/** Reject oversized entries before retaining data or allocating a combined buffer. */
-	checkLimit(limit, size) {
-		if (size > this.limits[limit]) throw new ZipLimitError(limit, size, this.limits[limit]);
-	}
-	resetTraversal() {
-		this.scannedBytes = 0;
-		this.descriptorScannedBytes = 0;
-	}
-	consumeBytes(length) {
-		this.checkLimit("maxTotalScanBytes", this.scannedBytes + length);
-		this.scannedBytes += length;
-	}
-	readToken(token, input = this.tokenizer) {
-		this.consumeBytes(token.len);
-		return input.readToken(token);
-	}
-	ignore(length, input = this.tokenizer) {
-		this.consumeBytes(length);
-		return input.ignore(length);
-	}
-	readData(length) {
-		this.consumeBytes(length);
-		const data = new Uint8Array(length);
-		return this.tokenizer.readBuffer(data).then(() => data);
-	}
-	checkEntrySize(header) {
-		this.checkLimit("maxCompressedSize", header.compressedSize);
-		this.checkLimit("maxUncompressedSize", header.uncompressedSize);
-		if (header.compressedMethod === 0) this.checkLimit("maxUncompressedSize", header.compressedSize);
-	}
-	async isZip() {
-		const signature = await this.peekSignature();
-		return signature === Signature.LocalFileHeader || signature === Signature.EndOfCentralDirectory;
-	}
-	peekSignature() {
-		return this.tokenizer.peekToken(UINT32_LE);
-	}
-	async findEndOfCentralDirectoryLocator() {
-		const randomReadTokenizer = this.tokenizer;
-		const chunkLength = Math.min(16384, randomReadTokenizer.fileInfo.size);
-		const buffer = this.syncBuffer.subarray(0, chunkLength);
-		this.consumeBytes(chunkLength);
-		await this.tokenizer.readBuffer(buffer, { position: randomReadTokenizer.fileInfo.size - chunkLength });
-		for (let i = buffer.length - 4; i >= 0; i--) if (buffer[i] === eocdSignatureBytes[0] && buffer[i + 1] === eocdSignatureBytes[1] && buffer[i + 2] === eocdSignatureBytes[2] && buffer[i + 3] === eocdSignatureBytes[3]) return randomReadTokenizer.fileInfo.size - chunkLength + i;
-		return -1;
-	}
-	async readCentralDirectory() {
-		this.resetTraversal();
-		const entries = await this.centralDirectoryEntries();
-		if (!entries) return;
-		const files = [];
-		for await (const entry of entries) files.push(entry);
-		return files;
-	}
-	async centralDirectoryEntries() {
-		if (!this.tokenizer.supportsRandomAccess()) {
-			debug("Cannot reading central-directory without random-read support");
-			return;
-		}
-		debug("Reading central-directory...");
-		const pos = this.tokenizer.position;
-		try {
-			const offset = await this.findEndOfCentralDirectoryLocator();
-			if (offset >= 0) {
-				debug("Central-directory 32-bit signature found");
-				this.tokenizer.setPosition(offset);
-				const eocdHeader = await this.readToken(EndOfCentralDirectoryRecordToken);
-				return this.iterateDirectory(eocdHeader.offsetOfStartOfCd, eocdHeader.sizeOfCd, eocdHeader.nrOfEntriesOfSize);
-			}
-		} finally {
-			this.tokenizer.setPosition(pos);
-		}
-	}
-	async *iterateDirectory(offset, size, count) {
-		const source = this.tokenizer;
-		const pos = source.position;
-		let directory;
-		let position = 0;
-		try {
-			source.setPosition(offset);
-			directory = createTokenizerView(source, size);
-			for (let n = 0; n < count; ++n) {
-				this.checkLimit("maxEntryCount", n + 1);
-				directory.setPosition(position);
-				const entry = await this.readToken(FileHeader, directory);
-				if (entry.signature !== Signature.CentralFileHeader) throw new Error("Expected Central-File-Header signature");
-				entry.filename = await this.readToken(new StringType(entry.filenameLength, "utf-8"), directory);
-				await this.ignore(entry.extraFieldLength, directory);
-				await this.ignore(entry.fileCommentLength, directory);
-				position = directory.position;
-				yield entry;
-			}
-		} finally {
-			try {
-				await directory?.close();
-			} finally {
-				source.setPosition(pos);
-			}
-		}
-	}
-	async unzip(fileCb) {
-		this.resetTraversal();
-		const entries = this.useCentralDirectory ? await this.centralDirectoryEntries() : void 0;
-		if (entries) return this.iterateOverCentralDirectory(entries, fileCb);
-		let stop = false;
-		let entryCount = 0;
-		do {
-			const zipHeader = await this.readLocalFileHeader();
-			if (!zipHeader) break;
-			this.checkLimit("maxEntryCount", ++entryCount);
-			const next = fileCb(zipHeader);
-			stop = !!next.stop;
-			let fileData;
-			await this.ignore(zipHeader.extraFieldLength);
-			if (next.handler) this.checkEntrySize(zipHeader);
-			else this.checkLimit("maxSkippedEntrySize", zipHeader.compressedSize);
-			if (zipHeader.dataDescriptor && zipHeader.compressedSize === 0) {
-				const chunks = [];
-				let totalSize = 0;
-				const scanLimit = Math.min(this.limits.maxDataDescriptorScanBytes, this.limits.maxTotalDataDescriptorScanBytes - this.descriptorScannedBytes, this.limits.maxTotalScanBytes - this.scannedBytes, next.handler ? Number.POSITIVE_INFINITY : this.limits.maxSkippedEntrySize, next.handler ? this.limits.maxCompressedSize : Number.POSITIVE_INFINITY, next.handler && zipHeader.compressedMethod === 0 ? this.limits.maxUncompressedSize : Number.POSITIVE_INFINITY);
-				debug("Compressed-file-size unknown, scanning for next data-descriptor-signature....");
-				while (true) {
-					const peekLength = Math.min(syncBufferSize, scanLimit - totalSize + DataDescriptor.len);
-					const len = await this.tokenizer.peekBuffer(this.syncBuffer.subarray(0, peekLength), { mayBeLess: true });
-					const allowTruncated = this.allowTruncatedDataDescriptor && len < peekLength;
-					const nextHeaderIndex = findDescriptor(this.syncBuffer.subarray(0, len), totalSize, allowTruncated);
-					if (nextHeaderIndex < 0 && len < DataDescriptor.len && !allowTruncated) throw new Error("Expected data-descriptor-signature before end of input");
-					const size = nextHeaderIndex >= 0 ? nextHeaderIndex : allowTruncated ? len : len - DataDescriptor.len + 1;
-					if (size === 0) break;
-					this.checkLimit("maxDataDescriptorScanBytes", totalSize + size);
-					this.checkLimit("maxTotalDataDescriptorScanBytes", this.descriptorScannedBytes + size);
-					if (!next.handler) this.checkLimit("maxSkippedEntrySize", totalSize + size);
-					if (next.handler) {
-						this.checkLimit("maxCompressedSize", totalSize + size);
-						if (zipHeader.compressedMethod === 0) this.checkLimit("maxUncompressedSize", totalSize + size);
-						if (size > 0) {
-							const data = await this.readData(size);
-							chunks.push(data);
-						}
-					} else await this.ignore(size);
-					totalSize += size;
-					this.descriptorScannedBytes += size;
-					if (nextHeaderIndex >= 0) break;
-				}
-				debug(`Found data-descriptor-signature at pos=${this.tokenizer.position}`);
-				if (next.handler) {
-					this.checkLimit("maxCompressedSize", totalSize);
-					await this.inflate(zipHeader, mergeArrays(chunks), next.handler);
-				}
-			} else if (next.handler) {
-				debug(`Reading compressed-file-data: ${zipHeader.compressedSize} bytes`);
-				fileData = await this.readData(zipHeader.compressedSize);
-				await this.inflate(zipHeader, fileData, next.handler);
-			} else {
-				debug(`Ignoring compressed-file-data: ${zipHeader.compressedSize} bytes`);
-				await this.ignore(zipHeader.compressedSize);
-			}
-			debug(`Reading data-descriptor at pos=${this.tokenizer.position}`);
-			if (zipHeader.dataDescriptor) {
-				if ((await this.readToken(DataDescriptor)).signature !== 0x8074b50) throw new Error(`Expected data-descriptor-signature at position ${this.tokenizer.position - DataDescriptor.len}`);
-			}
-		} while (!stop);
-	}
-	async iterateOverCentralDirectory(entries, fileCb) {
-		for await (const fileHeader of entries) {
-			const next = fileCb(fileHeader);
-			if (next.handler) {
-				this.tokenizer.setPosition(fileHeader.relativeOffsetOfLocalHeader);
-				const zipHeader = await this.readLocalFileHeader();
-				if (!zipHeader) throw new Error(`Expected local-file-header at offset ${fileHeader.relativeOffsetOfLocalHeader}`);
-				await this.ignore(zipHeader.extraFieldLength);
-				this.checkEntrySize(fileHeader);
-				this.checkEntrySize(zipHeader);
-				const fileData = await this.readData(fileHeader.compressedSize);
-				await this.inflate(zipHeader, fileData, next.handler);
-			}
-			if (next.stop) break;
-		}
-	}
-	async inflate(zipHeader, fileData, cb) {
-		if (zipHeader.compressedMethod === 0) {
-			this.checkLimit("maxUncompressedSize", fileData.length);
-			return cb(fileData);
-		}
-		if (zipHeader.compressedMethod !== 8) throw new Error(`Unsupported ZIP compression method: ${zipHeader.compressedMethod}`);
-		debug(`Decompress filename=${zipHeader.filename}, compressed-size=${fileData.length}`);
-		return cb(await this.decompressDeflateRaw(fileData));
-	}
-	async decompressDeflateRaw(data) {
-		const input = new ReadableStream({ start(controller) {
-			controller.enqueue(data);
-			controller.close();
-		} });
-		const ds = new DecompressionStream("deflate-raw");
-		const reader = input.pipeThrough(ds).getReader();
-		const chunks = [];
-		let totalSize = 0;
-		try {
-			while (true) {
-				const { done, value } = await reader.read();
-				if (done) break;
-				this.checkLimit("maxUncompressedSize", totalSize + value.length);
-				totalSize += value.length;
-				chunks.push(value);
-			}
-			this.checkLimit("maxUncompressedSize", totalSize);
-			return mergeArrays(chunks);
-		} catch (err) {
-			await reader.cancel(err).catch(() => {});
-			if (err instanceof ZipLimitError) throw err;
-			if (err instanceof Error && "code" in err && err.code === "ERR_TRAILING_JUNK_AFTER_STREAM_END") return mergeArrays(chunks);
-			const message = err instanceof Error ? `Failed to deflate ZIP entry: ${err.message}` : "Unknown decompression error in ZIP entry";
-			throw new TypeError(message);
-		} finally {
-			reader.releaseLock();
-		}
-	}
-	async readLocalFileHeader() {
-		const signature = await this.tokenizer.peekToken(UINT32_LE);
-		if (signature === Signature.LocalFileHeader) {
-			const header = await this.readToken(LocalFileHeaderToken);
-			header.filename = await this.readToken(new StringType(header.filenameLength, "utf-8"));
-			return header;
-		}
-		if (signature === Signature.CentralFileHeader || signature === Signature.EndOfCentralDirectory) return false;
-		if (signature === 0xe011cfd0) throw new Error("Encrypted ZIP");
-		throw new Error("Unexpected signature");
-	}
-};
-function findDescriptor(buffer, consumed, allowTruncated) {
-	for (let i = 0; i <= buffer.length - (allowTruncated ? 4 : DataDescriptor.len); i++) if (UINT32_LE.get(buffer, i) === Signature.DataDescriptor && (buffer.length - i < 12 || UINT32_LE.get(buffer, i + 8) === consumed + i)) return i;
-	return -1;
-}
-function mergeArrays(chunks) {
-	const totalLength = chunks.reduce((acc, curr) => acc + curr.length, 0);
-	const mergedArray = new Uint8Array(totalLength);
-	let offset = 0;
-	for (const chunk of chunks) {
-		mergedArray.set(chunk, offset);
-		offset += chunk.length;
-	}
-	return mergedArray;
-}
-// node_modules/uint8array-extras/index.js
-const objectToString = Object.prototype.toString;
-const uint8ArrayStringified = "[object Uint8Array]";
-const arrayBufferStringified = "[object ArrayBuffer]";
-function isType(value, typeConstructor, typeStringified) {
-	if (!value) return false;
-	if (value.constructor === typeConstructor) return true;
-	return objectToString.call(value) === typeStringified;
-}
-function isUint8Array(value) {
-	return isType(value, Uint8Array, uint8ArrayStringified);
-}
-function isArrayBuffer(value) {
-	return isType(value, ArrayBuffer, arrayBufferStringified);
-}
-function isUint8ArrayOrArrayBuffer(value) {
-	return isUint8Array(value) || isArrayBuffer(value);
-}
-function toUint8ArrayIfArrayBuffer(value) {
-	return isArrayBuffer(value) ? new Uint8Array(value) : value;
-}
-function assertUint8ArrayOrArrayBuffer(value) {
-	if (!isUint8ArrayOrArrayBuffer(value)) throw new TypeError(`Expected \`Uint8Array\` or \`ArrayBuffer\`, got \`${typeof value}\``);
-}
-function concatUint8Arrays(arrays, totalLength) {
-	if (arrays.length === 0) return /* @__PURE__ */ new Uint8Array(0);
-	totalLength ??= arrays.reduce((accumulator, currentValue) => accumulator + currentValue.byteLength, 0);
-	const returnValue = new Uint8Array(totalLength);
-	let offset = 0;
-	for (let array of arrays) {
-		assertUint8ArrayOrArrayBuffer(array);
-		array = toUint8ArrayIfArrayBuffer(array);
-		returnValue.set(array, offset);
-		offset += array.length;
-	}
-	return returnValue;
-}
-new globalThis.TextDecoder("utf8");
-new globalThis.TextEncoder();
-Array.from({ length: 256 }, (_, index) => index.toString(16).padStart(2, "0"));
-/**
-@param {DataView} view
-@returns {number}
-*/
-function getUintBE(view) {
-	const { byteLength } = view;
-	if (byteLength === 6) return view.getUint16(0) * 2 ** 32 + view.getUint32(2);
-	if (byteLength === 5) return view.getUint8(0) * 2 ** 32 + view.getUint32(1);
-	if (byteLength === 4) return view.getUint32(0);
-	if (byteLength === 3) return view.getUint8(0) * 2 ** 16 + view.getUint16(1);
-	if (byteLength === 2) return view.getUint16(0);
-	if (byteLength === 1) return view.getUint8(0);
-}
-// node_modules/file-type/source/tokens.js
-function stringToBytes(string, encoding) {
-	if (encoding === "utf-16le") {
-		const bytes = [];
-		for (let index = 0; index < string.length; index++) {
-			const code = string.charCodeAt(index);
-			bytes.push(code & 255, code >> 8 & 255);
-		}
-		return bytes;
-	}
-	if (encoding === "utf-16be") {
-		const bytes = [];
-		for (let index = 0; index < string.length; index++) {
-			const code = string.charCodeAt(index);
-			bytes.push(code >> 8 & 255, code & 255);
-		}
-		return bytes;
-	}
-	return [...string].map((character) => character.charCodeAt(0));
-}
-/**
-Checks whether the TAR checksum is valid.
-
-@param {Uint8Array} arrayBuffer - The TAR header `[offset ... offset + 512]`.
-@param {number} offset - Position of the TAR header in `arrayBuffer`.
-@returns {boolean} `true` if the TAR checksum is valid, otherwise `false`.
-*/
-function tarHeaderChecksumMatches(arrayBuffer, offset = 0) {
-	const readSum = Number.parseInt(new StringType(6).get(arrayBuffer, 148), 8);
-	if (Number.isNaN(readSum)) return false;
-	let sum = 256;
-	for (let index = offset; index < offset + 148; index++) sum += arrayBuffer[index];
-	for (let index = offset + 156; index < offset + 512; index++) sum += arrayBuffer[index];
-	return readSum === sum;
-}
-/**
-ID3 UINT32 sync-safe tokenizer token.
-28 bits (representing up to 256MB) integer, the msb is 0 to avoid "false syncsignals".
-*/
-const uint32SyncSafeToken = {
-	get: (buffer, offset) => buffer[offset + 3] & 127 | (buffer[offset + 2] & 127) << 7 | (buffer[offset + 1] & 127) << 14 | (buffer[offset] & 127) << 21,
-	len: 4
-};
-// node_modules/file-type/source/supported.js
-const extensions = [
-	"jpg",
-	"png",
-	"apng",
-	"gif",
-	"webp",
-	"flif",
-	"xcf",
-	"cr2",
-	"cr3",
-	"orf",
-	"arw",
-	"dng",
-	"nef",
-	"rw2",
-	"raf",
-	"tif",
-	"bmp",
-	"icns",
-	"jxr",
-	"psd",
-	"indd",
-	"zip",
-	"tar",
-	"rar",
-	"gz",
-	"bz2",
-	"7z",
-	"dmg",
-	"mp4",
-	"mid",
-	"mkv",
-	"webm",
-	"mov",
-	"avi",
-	"mpg",
-	"mp2",
-	"mp3",
-	"m4a",
-	"oga",
-	"ogg",
-	"ogv",
-	"opus",
-	"flac",
-	"wav",
-	"spx",
-	"amr",
-	"pdf",
-	"epub",
-	"elf",
-	"macho",
-	"exe",
-	"swf",
-	"rtf",
-	"wasm",
-	"woff",
-	"woff2",
-	"eot",
-	"ttf",
-	"otf",
-	"ttc",
-	"ico",
-	"flv",
-	"ps",
-	"xz",
-	"sqlite",
-	"nes",
-	"crx",
-	"xpi",
-	"cab",
-	"deb",
-	"ar",
-	"rpm",
-	"Z",
-	"lz",
-	"cfb",
-	"mxf",
-	"mts",
-	"blend",
-	"bpg",
-	"docx",
-	"pptx",
-	"xlsx",
-	"3gp",
-	"3g2",
-	"j2c",
-	"jp2",
-	"jpm",
-	"jpx",
-	"mj2",
-	"aif",
-	"caf",
-	"qcp",
-	"odt",
-	"ods",
-	"odp",
-	"xml",
-	"mobi",
-	"heic",
-	"cur",
-	"ktx",
-	"ape",
-	"wv",
-	"dcm",
-	"ics",
-	"glb",
-	"pcap",
-	"dsf",
-	"dff",
-	"lnk",
-	"alias",
-	"voc",
-	"ac3",
-	"m4v",
-	"m4p",
-	"m4b",
-	"f4v",
-	"f4p",
-	"f4b",
-	"f4a",
-	"mie",
-	"asf",
-	"ogm",
-	"ogx",
-	"mpc",
-	"arrow",
-	"shp",
-	"aac",
-	"mp1",
-	"it",
-	"s3m",
-	"xm",
-	"skp",
-	"avif",
-	"eps",
-	"lzh",
-	"pgp",
-	"asar",
-	"stl",
-	"chm",
-	"3mf",
-	"zst",
-	"jxl",
-	"vcf",
-	"jls",
-	"pst",
-	"dwg",
-	"parquet",
-	"class",
-	"arj",
-	"cpio",
-	"ace",
-	"avro",
-	"icc",
-	"fbx",
-	"vsdx",
-	"vtt",
-	"apk",
-	"drc",
-	"lz4",
-	"potx",
-	"xltx",
-	"dotx",
-	"xltm",
-	"ott",
-	"ots",
-	"otp",
-	"odg",
-	"otg",
-	"xlsm",
-	"docm",
-	"dotm",
-	"potm",
-	"pptm",
-	"jar",
-	"jmp",
-	"rm",
-	"sav",
-	"ppsm",
-	"ppsx",
-	"tar.gz",
-	"reg",
-	"dat",
-	"key",
-	"numbers",
-	"pages",
-	"iso"
-];
-const mimeTypes = [
-	"image/jpeg",
-	"image/png",
-	"image/gif",
-	"image/webp",
-	"image/flif",
-	"image/x-xcf",
-	"image/x-canon-cr2",
-	"image/x-canon-cr3",
-	"image/tiff",
-	"image/bmp",
-	"image/vnd.ms-photo",
-	"image/vnd.adobe.photoshop",
-	"application/x-indesign",
-	"application/epub+zip",
-	"application/x-xpinstall",
-	"application/vnd.ms-powerpoint.slideshow.macroenabled.12",
-	"application/vnd.oasis.opendocument.text",
-	"application/vnd.oasis.opendocument.spreadsheet",
-	"application/vnd.oasis.opendocument.presentation",
-	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-	"application/vnd.openxmlformats-officedocument.presentationml.presentation",
-	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-	"application/vnd.openxmlformats-officedocument.presentationml.slideshow",
-	"application/zip",
-	"application/x-tar",
-	"application/x-rar-compressed",
-	"application/gzip",
-	"application/x-bzip2",
-	"application/x-7z-compressed",
-	"application/x-apple-diskimage",
-	"application/vnd.apache.arrow.file",
-	"video/mp4",
-	"audio/midi",
-	"video/matroska",
-	"video/webm",
-	"video/quicktime",
-	"video/vnd.avi",
-	"audio/wav",
-	"audio/qcelp",
-	"audio/x-ms-asf",
-	"video/x-ms-asf",
-	"application/vnd.ms-asf",
-	"video/mpeg",
-	"video/3gpp",
-	"audio/mpeg",
-	"audio/mp4",
-	"video/ogg",
-	"audio/ogg",
-	"audio/ogg; codecs=opus",
-	"application/ogg",
-	"audio/flac",
-	"audio/ape",
-	"audio/wavpack",
-	"audio/amr",
-	"application/pdf",
-	"application/x-elf",
-	"application/x-mach-binary",
-	"application/x-msdownload",
-	"application/x-shockwave-flash",
-	"application/rtf",
-	"application/wasm",
-	"font/woff",
-	"font/woff2",
-	"application/vnd.ms-fontobject",
-	"font/ttf",
-	"font/otf",
-	"font/collection",
-	"image/x-icon",
-	"video/x-flv",
-	"application/postscript",
-	"application/eps",
-	"application/x-xz",
-	"application/x-sqlite3",
-	"application/x-nintendo-nes-rom",
-	"application/x-google-chrome-extension",
-	"application/vnd.ms-cab-compressed",
-	"application/x-deb",
-	"application/x-unix-archive",
-	"application/x-rpm",
-	"application/x-compress",
-	"application/lzip",
-	"application/x-cfb",
-	"application/x-mie",
-	"application/mxf",
-	"video/mp2t",
-	"application/x-blender",
-	"image/bpg",
-	"image/j2c",
-	"image/jp2",
-	"image/jpx",
-	"image/jpm",
-	"image/mj2",
-	"audio/aiff",
-	"audio/x-caf",
-	"application/xml",
-	"application/x-mobipocket-ebook",
-	"image/heif",
-	"image/heif-sequence",
-	"image/heic",
-	"image/heic-sequence",
-	"image/icns",
-	"image/ktx",
-	"application/dicom",
-	"audio/x-musepack",
-	"text/calendar",
-	"text/vcard",
-	"text/vtt",
-	"model/gltf-binary",
-	"application/vnd.tcpdump.pcap",
-	"audio/x-dsf",
-	"audio/x-dff",
-	"application/x-ms-shortcut",
-	"application/x-ft-apple.alias",
-	"audio/x-voc",
-	"audio/vnd.dolby.dd-raw",
-	"audio/x-m4a",
-	"image/apng",
-	"image/x-olympus-orf",
-	"image/x-sony-arw",
-	"image/x-adobe-dng",
-	"image/x-nikon-nef",
-	"image/x-panasonic-rw2",
-	"image/x-fujifilm-raf",
-	"video/x-m4v",
-	"video/3gpp2",
-	"application/x-esri-shape",
-	"audio/aac",
-	"audio/x-it",
-	"audio/x-s3m",
-	"audio/x-xm",
-	"video/MP1S",
-	"video/MP2P",
-	"application/vnd.sketchup.skp",
-	"image/avif",
-	"application/x-lzh-compressed",
-	"application/pgp-encrypted",
-	"application/x-asar",
-	"model/stl",
-	"application/vnd.ms-htmlhelp",
-	"model/3mf",
-	"image/jxl",
-	"application/zstd",
-	"image/jls",
-	"application/vnd.ms-outlook",
-	"image/vnd.dwg",
-	"application/vnd.apache.parquet",
-	"application/java-vm",
-	"application/x-arj",
-	"application/x-cpio",
-	"application/x-ace-compressed",
-	"application/avro",
-	"application/vnd.iccprofile",
-	"application/x-ft-fbx",
-	"application/vnd.visio",
-	"application/vnd.android.package-archive",
-	"application/x-ft-draco",
-	"application/x-lz4",
-	"application/vnd.openxmlformats-officedocument.presentationml.template",
-	"application/vnd.openxmlformats-officedocument.spreadsheetml.template",
-	"application/vnd.openxmlformats-officedocument.wordprocessingml.template",
-	"application/vnd.ms-excel.template.macroenabled.12",
-	"application/vnd.oasis.opendocument.text-template",
-	"application/vnd.oasis.opendocument.spreadsheet-template",
-	"application/vnd.oasis.opendocument.presentation-template",
-	"application/vnd.oasis.opendocument.graphics",
-	"application/vnd.oasis.opendocument.graphics-template",
-	"application/vnd.ms-excel.sheet.macroenabled.12",
-	"application/vnd.ms-word.document.macroenabled.12",
-	"application/vnd.ms-word.template.macroenabled.12",
-	"application/vnd.ms-powerpoint.template.macroenabled.12",
-	"application/vnd.ms-powerpoint.presentation.macroenabled.12",
-	"application/java-archive",
-	"application/vnd.rn-realmedia",
-	"application/x-spss-sav",
-	"application/x-ms-regedit",
-	"application/x-ft-windows-registry-hive",
-	"application/x-jmp-data",
-	"application/vnd.apple.keynote",
-	"application/vnd.apple.numbers",
-	"application/vnd.apple.pages",
-	"application/x-iso9660-image"
-];
-// node_modules/file-type/source/parser.js
-const maximumUntrustedSkipSizeInBytes = 16777216;
-var ParserHardLimitError = class extends Error {};
-function getSafeBound(value, maximum, reason) {
-	if (!Number.isFinite(value) || value < 0 || value > maximum) throw new ParserHardLimitError(`${reason} has invalid size ${value} (maximum ${maximum} bytes)`);
-	return value;
-}
-async function safeIgnore(tokenizer, length, { maximumLength = maximumUntrustedSkipSizeInBytes, reason = "skip" } = {}) {
-	const safeLength = getSafeBound(length, maximumLength, reason);
-	await tokenizer.ignore(safeLength);
-}
-async function safeReadBuffer(tokenizer, buffer, options, { maximumLength = buffer.length, reason = "read" } = {}) {
-	const safeLength = getSafeBound(options?.length ?? buffer.length, maximumLength, reason);
-	return tokenizer.readBuffer(buffer, {
-		...options,
-		length: safeLength
-	});
-}
-function checkBytes(buffer, headers, options) {
-	options = {
-		offset: 0,
-		...options
-	};
-	for (const [index, header] of headers.entries()) if (options.mask) {
-		if (header !== (options.mask[index] & buffer[index + options.offset])) return false;
-	} else if (header !== buffer[index + options.offset]) return false;
-	return true;
-}
-function hasUnknownFileSize(tokenizer) {
-	const fileSize = tokenizer.fileInfo.size;
-	return !Number.isFinite(fileSize) || fileSize === Number.MAX_SAFE_INTEGER;
-}
-function hasExceededUnknownSizeScanBudget(tokenizer, startOffset, maximumBytes) {
-	return hasUnknownFileSize(tokenizer) && tokenizer.position - startOffset > maximumBytes;
-}
-// node_modules/file-type/source/detectors/zip.js
-const maximumZipEntrySizeInBytes = 1048576;
-const maximumZipEntryCount = 1024;
-const maximumZipTextEntrySizeInBytes = maximumZipEntrySizeInBytes;
-const recoverableZipErrorMessages = /* @__PURE__ */ new Set([
-	"Unexpected signature",
-	"Encrypted ZIP",
-	"Expected Central-File-Header signature"
-]);
-const recoverableZipErrorMessagePrefixes = ["Unsupported ZIP compression method:", "Expected data-descriptor-signature at position "];
-const recoverableZipErrorCodes = /* @__PURE__ */ new Set([
-	"Z_BUF_ERROR",
-	"Z_DATA_ERROR",
-	"ERR_INVALID_STATE"
-]);
-function isRecoverableZipError(error) {
-	if (error instanceof EndOfStreamError) return true;
-	if (error instanceof ParserHardLimitError || error instanceof ZipLimitError) return true;
-	if (!(error instanceof Error)) return false;
-	if (error instanceof TypeError && error.message.startsWith("Failed to deflate ZIP entry:")) return true;
-	if (recoverableZipErrorMessages.has(error.message)) return true;
-	if (recoverableZipErrorCodes.has(error.code)) return true;
-	for (const prefix of recoverableZipErrorMessagePrefixes) if (error.message.startsWith(prefix)) return true;
-	return false;
-}
-function isZipScanLimitError(error) {
-	return error instanceof ZipLimitError && [
-		"maxTotalScanBytes",
-		"maxTotalDataDescriptorScanBytes",
-		"maxDataDescriptorScanBytes",
-		"maxSkippedEntrySize"
-	].includes(error.limit);
-}
-function canReadZipEntryForDetection(zipHeader, maximumSize = maximumZipEntrySizeInBytes) {
-	const sizes = [zipHeader.compressedSize, zipHeader.uncompressedSize];
-	for (const size of sizes) if (!Number.isFinite(size) || size < 0 || size > maximumSize) return false;
-	return true;
-}
-function createIWorkZipDetectionState() {
-	return {
-		hasDocumentEntry: false,
-		hasMasterSlideEntry: false,
-		hasTablesEntry: false,
-		hasCalculationEngineEntry: false
-	};
-}
-function updateIWorkZipDetectionStateFromFilename(iWorkState, filename) {
-	if (filename === "Index/Document.iwa") iWorkState.hasDocumentEntry = true;
-	if (filename.startsWith("Index/MasterSlide")) iWorkState.hasMasterSlideEntry = true;
-	if (filename.startsWith("Index/Tables/")) iWorkState.hasTablesEntry = true;
-	if (filename === "Index/CalculationEngine.iwa") iWorkState.hasCalculationEngineEntry = true;
-}
-function getIWorkFileTypeFromZipEntries(iWorkState) {
-	if (!iWorkState.hasDocumentEntry) return;
-	if (iWorkState.hasMasterSlideEntry) return {
-		ext: "key",
-		mime: "application/vnd.apple.keynote"
-	};
-	if (iWorkState.hasTablesEntry) return {
-		ext: "numbers",
-		mime: "application/vnd.apple.numbers"
-	};
-	return {
-		ext: "pages",
-		mime: "application/vnd.apple.pages"
-	};
-}
-function getFileTypeFromMimeType(mimeType) {
-	mimeType = mimeType.toLowerCase();
-	switch (mimeType) {
-		case "application/epub+zip": return {
-			ext: "epub",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.text": return {
-			ext: "odt",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.text-template": return {
-			ext: "ott",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.spreadsheet": return {
-			ext: "ods",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.spreadsheet-template": return {
-			ext: "ots",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.presentation": return {
-			ext: "odp",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.presentation-template": return {
-			ext: "otp",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.graphics": return {
-			ext: "odg",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.graphics-template": return {
-			ext: "otg",
-			mime: mimeType
-		};
-		case "application/vnd.openxmlformats-officedocument.presentationml.slideshow": return {
-			ext: "ppsx",
-			mime: mimeType
-		};
-		case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": return {
-			ext: "xlsx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-excel.sheet.macroenabled": return {
-			ext: "xlsm",
-			mime: "application/vnd.ms-excel.sheet.macroenabled.12"
-		};
-		case "application/vnd.openxmlformats-officedocument.spreadsheetml.template": return {
-			ext: "xltx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-excel.template.macroenabled": return {
-			ext: "xltm",
-			mime: "application/vnd.ms-excel.template.macroenabled.12"
-		};
-		case "application/vnd.ms-powerpoint.slideshow.macroenabled": return {
-			ext: "ppsm",
-			mime: "application/vnd.ms-powerpoint.slideshow.macroenabled.12"
-		};
-		case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": return {
-			ext: "docx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-word.document.macroenabled": return {
-			ext: "docm",
-			mime: "application/vnd.ms-word.document.macroenabled.12"
-		};
-		case "application/vnd.openxmlformats-officedocument.wordprocessingml.template": return {
-			ext: "dotx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-word.template.macroenabledtemplate": return {
-			ext: "dotm",
-			mime: "application/vnd.ms-word.template.macroenabled.12"
-		};
-		case "application/vnd.openxmlformats-officedocument.presentationml.template": return {
-			ext: "potx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-powerpoint.template.macroenabled": return {
-			ext: "potm",
-			mime: "application/vnd.ms-powerpoint.template.macroenabled.12"
-		};
-		case "application/vnd.openxmlformats-officedocument.presentationml.presentation": return {
-			ext: "pptx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-powerpoint.presentation.macroenabled": return {
-			ext: "pptm",
-			mime: "application/vnd.ms-powerpoint.presentation.macroenabled.12"
-		};
-		case "application/vnd.ms-visio.drawing": return {
-			ext: "vsdx",
-			mime: "application/vnd.visio"
-		};
-		case "application/vnd.ms-package.3dmanufacturing-3dmodel+xml": return {
-			ext: "3mf",
-			mime: "model/3mf"
-		};
-	}
-}
-function createOpenXmlZipDetectionState() {
-	return {
-		hasContentTypesEntry: false,
-		hasParsedContentTypesEntry: false,
-		isParsingContentTypes: false,
-		hasUnparseableContentTypes: false,
-		hasWordDirectory: false,
-		hasPresentationDirectory: false,
-		hasSpreadsheetDirectory: false,
-		hasThreeDimensionalModelEntry: false
-	};
-}
-function updateOpenXmlZipDetectionStateFromFilename(openXmlState, filename) {
-	if (filename.startsWith("word/")) openXmlState.hasWordDirectory = true;
-	if (filename.startsWith("ppt/")) openXmlState.hasPresentationDirectory = true;
-	if (filename.startsWith("xl/")) openXmlState.hasSpreadsheetDirectory = true;
-	if (filename.startsWith("3D/") && filename.endsWith(".model")) openXmlState.hasThreeDimensionalModelEntry = true;
-}
-function getOpenXmlFileTypeFromDirectoryNames(openXmlState) {
-	if (openXmlState.hasWordDirectory) return {
-		ext: "docx",
-		mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-	};
-	if (openXmlState.hasPresentationDirectory) return {
-		ext: "pptx",
-		mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-	};
-	if (openXmlState.hasSpreadsheetDirectory) return {
-		ext: "xlsx",
-		mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-	};
-	if (openXmlState.hasThreeDimensionalModelEntry) return {
-		ext: "3mf",
-		mime: "model/3mf"
-	};
-}
-function getOpenXmlFileTypeFromZipEntries(openXmlState) {
-	if (!openXmlState.hasContentTypesEntry || openXmlState.hasUnparseableContentTypes || openXmlState.isParsingContentTypes || openXmlState.hasParsedContentTypesEntry) return;
-	return getOpenXmlFileTypeFromDirectoryNames(openXmlState);
-}
-function getOpenXmlMimeTypeFromContentTypesXml(xmlContent) {
-	const endPosition = xmlContent.indexOf(".main+xml\"");
-	if (endPosition === -1) {
-		const mimeType = "application/vnd.ms-package.3dmanufacturing-3dmodel+xml";
-		if (xmlContent.includes(`ContentType="${mimeType}"`)) return mimeType;
-		return;
-	}
-	const truncatedContent = xmlContent.slice(0, endPosition);
-	const firstQuotePosition = truncatedContent.lastIndexOf("\"");
-	return truncatedContent.slice(firstQuotePosition + 1);
-}
-async function detectZip(tokenizer) {
-	let fileType;
-	const openXmlState = createOpenXmlZipDetectionState();
-	const iWorkState = createIWorkZipDetectionState();
-	try {
-		await new ZipHandler(tokenizer, {
-			useCentralDirectory: false,
-			allowTruncatedDataDescriptor: true,
-			maxEntryCount: maximumZipEntryCount,
-			maxTotalScanBytes: hasUnknownFileSize(tokenizer) ? maximumUntrustedSkipSizeInBytes : 1e400,
-			maxTotalDataDescriptorScanBytes: hasUnknownFileSize(tokenizer) ? 1e400 : maximumZipEntrySizeInBytes,
-			maxSkippedEntrySize: hasUnknownFileSize(tokenizer) ? maximumZipEntrySizeInBytes : 1e400,
-			maxDataDescriptorScanBytes: maximumZipEntrySizeInBytes,
-			maxCompressedSize: maximumZipTextEntrySizeInBytes,
-			maxUncompressedSize: maximumZipTextEntrySizeInBytes
-		}).unzip((zipHeader) => {
-			updateOpenXmlZipDetectionStateFromFilename(openXmlState, zipHeader.filename);
-			updateIWorkZipDetectionStateFromFilename(iWorkState, zipHeader.filename);
-			if (iWorkState.hasDocumentEntry && (iWorkState.hasMasterSlideEntry || iWorkState.hasTablesEntry)) {
-				fileType = getIWorkFileTypeFromZipEntries(iWorkState);
-				return { stop: true };
-			}
-			const isOpenXmlContentTypesEntry = zipHeader.filename === "[Content_Types].xml";
-			const openXmlFileTypeFromEntries = getOpenXmlFileTypeFromZipEntries(openXmlState);
-			if (!isOpenXmlContentTypesEntry && openXmlFileTypeFromEntries) {
-				fileType = openXmlFileTypeFromEntries;
-				return { stop: true };
-			}
-			switch (zipHeader.filename) {
-				case "META-INF/mozilla.rsa":
-					fileType = {
-						ext: "xpi",
-						mime: "application/x-xpinstall"
-					};
-					return { stop: true };
-				case "META-INF/MANIFEST.MF":
-					fileType = {
-						ext: "jar",
-						mime: "application/java-archive"
-					};
-					return { stop: true };
-				case "mimetype":
-					if (!canReadZipEntryForDetection(zipHeader, maximumZipTextEntrySizeInBytes)) return {};
-					return {
-						async handler(fileData) {
-							fileType = getFileTypeFromMimeType(new TextDecoder("utf-8").decode(fileData).trim());
-						},
-						stop: true
-					};
-				case "[Content_Types].xml":
-					openXmlState.hasContentTypesEntry = true;
-					if (!canReadZipEntryForDetection(zipHeader, maximumZipTextEntrySizeInBytes)) {
-						openXmlState.hasUnparseableContentTypes = true;
-						return {};
-					}
-					openXmlState.isParsingContentTypes = true;
-					return {
-						async handler(fileData) {
-							const mimeType = getOpenXmlMimeTypeFromContentTypesXml(new TextDecoder("utf-8").decode(fileData));
-							if (mimeType) fileType = getFileTypeFromMimeType(mimeType);
-							openXmlState.hasParsedContentTypesEntry = true;
-							openXmlState.isParsingContentTypes = false;
-						},
-						stop: true
-					};
-				default:
-					if (/classes\d*\.dex/v.test(zipHeader.filename)) {
-						fileType = {
-							ext: "apk",
-							mime: "application/vnd.android.package-archive"
-						};
-						return { stop: true };
-					}
-					return {};
-			}
-		});
-	} catch (error) {
-		if (!isRecoverableZipError(error)) throw error;
-		if (openXmlState.isParsingContentTypes) {
-			openXmlState.isParsingContentTypes = false;
-			openXmlState.hasUnparseableContentTypes = true;
-		}
-		if (!fileType && (error instanceof EndOfStreamError || error instanceof ParserHardLimitError || isZipScanLimitError(error)) && !openXmlState.hasContentTypesEntry) fileType = getOpenXmlFileTypeFromDirectoryNames(openXmlState);
-	}
-	const iWorkFileType = hasUnknownFileSize(tokenizer) && iWorkState.hasDocumentEntry && !iWorkState.hasMasterSlideEntry && !iWorkState.hasTablesEntry && !iWorkState.hasCalculationEngineEntry ? void 0 : getIWorkFileTypeFromZipEntries(iWorkState);
-	return fileType ?? getOpenXmlFileTypeFromZipEntries(openXmlState) ?? iWorkFileType ?? {
-		ext: "zip",
-		mime: "application/zip"
-	};
-}
-// node_modules/file-type/source/detectors/ebml.js
-const maximumEbmlDocumentTypeSizeInBytes = 64;
-const maximumEbmlElementPayloadSizeInBytes = 1048576;
-const maximumEbmlElementCount = 256;
-async function detectEbml(tokenizer) {
-	async function readField(input) {
-		const msb = await input.peekNumber(UINT8);
-		let mask = 128;
-		let ic = 0;
-		while (mask !== 0 && (msb & mask) === 0) {
-			++ic;
-			mask >>= 1;
-		}
-		const id = new Uint8Array(ic + 1);
-		await safeReadBuffer(input, id, void 0, {
-			maximumLength: id.length,
-			reason: "EBML field"
-		});
-		return id;
-	}
-	async function readElement(input) {
-		const idField = await readField(input);
-		const lengthField = await readField(input);
-		lengthField[0] ^= 128 >> lengthField.length - 1;
-		const nrLength = Math.min(6, lengthField.length);
-		const idView = new DataView(idField.buffer);
-		const lengthView = new DataView(lengthField.buffer, lengthField.length - nrLength, nrLength);
-		return {
-			id: getUintBE(idView),
-			len: getUintBE(lengthView)
-		};
-	}
-	const isUnknownFileSize = hasUnknownFileSize(tokenizer);
-	async function readChildren(header) {
-		let ebmlElementCount = 0;
-		while (header.remaining > 0) {
-			ebmlElementCount++;
-			if (ebmlElementCount > maximumEbmlElementCount) return;
-			if (hasExceededUnknownSizeScanBudget(tokenizer, ebmlScanStart, 16777216)) return;
-			const previousPosition = tokenizer.position;
-			const element = await readElement(header);
-			if (element.id === 17026) {
-				if (element.len > maximumEbmlDocumentTypeSizeInBytes) return;
-				const documentTypeLength = getSafeBound(element.len, maximumEbmlDocumentTypeSizeInBytes, "EBML DocType");
-				return (await header.readToken(new StringType(documentTypeLength))).split("\0", 1)[0];
-			}
-			if (isUnknownFileSize && (!Number.isFinite(element.len) || element.len < 0 || element.len > maximumEbmlElementPayloadSizeInBytes)) return;
-			await safeIgnore(header, element.len, {
-				maximumLength: isUnknownFileSize ? maximumEbmlElementPayloadSizeInBytes : tokenizer.fileInfo.size,
-				reason: "EBML payload"
-			});
-			if (tokenizer.position <= previousPosition) return;
-		}
-	}
-	const rootElement = await readElement(tokenizer);
-	const ebmlScanStart = tokenizer.position;
-	const header = createTokenizerView(tokenizer, rootElement.len);
-	let documentType;
-	try {
-		documentType = await readChildren(header);
-	} catch (error) {
-		if (error instanceof TokenizerBoundaryError) return;
-		throw error;
-	} finally {
-		await header.close();
-	}
-	switch (documentType) {
-		case "webm": return {
-			ext: "webm",
-			mime: "video/webm"
-		};
-		case "matroska": return {
-			ext: "mkv",
-			mime: "video/matroska"
-		};
-	}
-}
-// node_modules/file-type/source/detectors/png.js
-const maximumPngChunkCount = 512;
-const maximumPngStreamScanBudgetInBytes = 16777216;
-const maximumPngChunkSizeInBytes = 1048576;
-function isPngAncillaryChunk(type) {
-	return (type.codePointAt(0) & 32) !== 0;
-}
-async function detectPng(tokenizer) {
-	const pngFileType = {
-		ext: "png",
-		mime: "image/png"
-	};
-	const apngFileType = {
-		ext: "apng",
-		mime: "image/apng"
-	};
-	await tokenizer.ignore(8);
-	async function readChunkHeader() {
-		return {
-			length: await tokenizer.readToken(INT32_BE),
-			type: await tokenizer.readToken(new StringType(4, "latin1"))
-		};
-	}
-	const isUnknownPngStream = hasUnknownFileSize(tokenizer);
-	const pngScanStart = tokenizer.position;
-	let pngChunkCount = 0;
-	let hasSeenImageHeader = false;
-	do {
-		pngChunkCount++;
-		if (pngChunkCount > maximumPngChunkCount) break;
-		if (hasExceededUnknownSizeScanBudget(tokenizer, pngScanStart, maximumPngStreamScanBudgetInBytes)) break;
-		const previousPosition = tokenizer.position;
-		const chunk = await readChunkHeader();
-		if (chunk.length < 0) return;
-		if (chunk.type === "IHDR") {
-			if (chunk.length !== 13) return;
-			hasSeenImageHeader = true;
-		}
-		switch (chunk.type) {
-			case "IDAT": return pngFileType;
-			case "acTL": return apngFileType;
-			default:
-				if (!hasSeenImageHeader && chunk.type !== "CgBI") return;
-				if (isUnknownPngStream && chunk.length > maximumPngChunkSizeInBytes) return hasSeenImageHeader && isPngAncillaryChunk(chunk.type) ? pngFileType : void 0;
-				try {
-					await safeIgnore(tokenizer, chunk.length + 4, {
-						maximumLength: isUnknownPngStream ? 1048580 : tokenizer.fileInfo.size,
-						reason: "PNG chunk payload"
-					});
-				} catch (error) {
-					if (!isUnknownPngStream && (error instanceof ParserHardLimitError || error instanceof EndOfStreamError)) return pngFileType;
-					throw error;
-				}
-		}
-		if (tokenizer.position <= previousPosition) break;
-	} while (tokenizer.position + 8 < tokenizer.fileInfo.size);
-	return pngFileType;
-}
-// node_modules/file-type/source/detectors/asf.js
-const maximumAsfHeaderObjectCount = 512;
-const maximumAsfHeaderPayloadSizeInBytes = 1048576;
-async function detectAsf(tokenizer) {
-	let isMalformedAsf = false;
-	try {
-		async function readHeader() {
-			const guid = /* @__PURE__ */ new Uint8Array(16);
-			await safeReadBuffer(tokenizer, guid, void 0, {
-				maximumLength: guid.length,
-				reason: "ASF header GUID"
-			});
-			return {
-				id: guid,
-				size: Number(await tokenizer.readToken(UINT64_LE))
-			};
-		}
-		await safeIgnore(tokenizer, 30, {
-			maximumLength: 30,
-			reason: "ASF header prelude"
-		});
-		const isUnknownFileSize = hasUnknownFileSize(tokenizer);
-		const asfHeaderScanStart = tokenizer.position;
-		let asfHeaderObjectCount = 0;
-		while (tokenizer.position + 24 < tokenizer.fileInfo.size) {
-			asfHeaderObjectCount++;
-			if (asfHeaderObjectCount > maximumAsfHeaderObjectCount) break;
-			if (hasExceededUnknownSizeScanBudget(tokenizer, asfHeaderScanStart, 16777216)) break;
-			const previousPosition = tokenizer.position;
-			const header = await readHeader();
-			let payload = header.size - 24;
-			if (!Number.isFinite(payload) || payload < 0) {
-				isMalformedAsf = true;
-				break;
-			}
-			if (checkBytes(header.id, [
-				145,
-				7,
-				220,
-				183,
-				183,
-				169,
-				207,
-				17,
-				142,
-				230,
-				0,
-				192,
-				12,
-				32,
-				83,
-				101
-			])) {
-				const typeId = /* @__PURE__ */ new Uint8Array(16);
-				payload -= await safeReadBuffer(tokenizer, typeId, void 0, {
-					maximumLength: typeId.length,
-					reason: "ASF stream type GUID"
-				});
-				if (checkBytes(typeId, [
-					64,
-					158,
-					105,
-					248,
-					77,
-					91,
-					207,
-					17,
-					168,
-					253,
-					0,
-					128,
-					95,
-					92,
-					68,
-					43
-				])) return {
-					ext: "asf",
-					mime: "audio/x-ms-asf"
-				};
-				if (checkBytes(typeId, [
-					192,
-					239,
-					25,
-					188,
-					77,
-					91,
-					207,
-					17,
-					168,
-					253,
-					0,
-					128,
-					95,
-					92,
-					68,
-					43
-				])) return {
-					ext: "asf",
-					mime: "video/x-ms-asf"
-				};
-				break;
-			}
-			if (isUnknownFileSize && payload > maximumAsfHeaderPayloadSizeInBytes) {
-				isMalformedAsf = true;
-				break;
-			}
-			await safeIgnore(tokenizer, payload, {
-				maximumLength: isUnknownFileSize ? maximumAsfHeaderPayloadSizeInBytes : tokenizer.fileInfo.size,
-				reason: "ASF header payload"
-			});
-			if (tokenizer.position <= previousPosition) {
-				isMalformedAsf = true;
-				break;
-			}
-		}
-	} catch (error) {
-		if (error instanceof EndOfStreamError || error instanceof ParserHardLimitError) {
-			if (hasUnknownFileSize(tokenizer)) isMalformedAsf = true;
-		} else throw error;
-	}
-	if (isMalformedAsf) return;
-	return {
-		ext: "asf",
-		mime: "application/vnd.ms-asf"
-	};
-}
-// node_modules/file-type/source/index.js
-/**
-Primary entry point, Node.js specific entry point is index.js
-*/
-const reasonableDetectionSizeInBytes = 4100;
-const maximumMpegOffsetTolerance = 4096;
-const maximumNestedGzipDetectionSizeInBytes = maximumUntrustedSkipSizeInBytes;
-const maximumNestedGzipProbeDepth = 1;
-const unknownSizeGzipProbeTimeoutInMilliseconds = 100;
-const maximumId3HeaderSizeInBytes = maximumUntrustedSkipSizeInBytes;
-const maximumTiffTagCount = 512;
-const maximumDetectionReentryCount = 256;
-const maximumTiffStreamIfdOffsetInBytes = 1048576;
-const maximumTiffIfdOffsetInBytes = maximumUntrustedSkipSizeInBytes;
-function normalizeSampleSize(sampleSize) {
-	if (!Number.isFinite(sampleSize)) return reasonableDetectionSizeInBytes;
-	return Math.max(1, Math.trunc(sampleSize));
-}
-function normalizeMpegOffsetTolerance(mpegOffsetTolerance) {
-	if (!Number.isFinite(mpegOffsetTolerance)) return 0;
-	return Math.max(0, Math.min(maximumMpegOffsetTolerance, Math.trunc(mpegOffsetTolerance)));
-}
-function getKnownFileSizeOrMaximum(fileSize) {
-	if (!Number.isFinite(fileSize)) return Number.MAX_SAFE_INTEGER;
-	return Math.max(0, fileSize);
-}
-function importAtRuntime(specifier) {
-	return import(
-		/* @vite-ignore */
-		/* webpackIgnore: true */
-		specifier
-);
-}
-function toDefaultStream(stream) {
-	return stream.pipeThrough(new TransformStream());
-}
-function createByteLimitedReadableStream(stream, maximumBytes) {
-	const reader = stream.getReader();
-	let emittedBytes = 0;
-	let isSourceDone = false;
-	let isSourceCanceled = false;
-	const cancelSource = async (reason) => {
-		if (isSourceDone || isSourceCanceled) return;
-		isSourceCanceled = true;
-		await reader.cancel(reason);
-	};
-	return new ReadableStream({
-		async pull(controller) {
-			if (emittedBytes >= maximumBytes) {
-				controller.close();
-				await cancelSource();
-				return;
-			}
-			const { done, value } = await reader.read();
-			if (done || !value) {
-				isSourceDone = true;
-				controller.close();
-				return;
-			}
-			const remainingBytes = maximumBytes - emittedBytes;
-			if (value.length > remainingBytes) {
-				controller.enqueue(value.subarray(0, remainingBytes));
-				emittedBytes += remainingBytes;
-				controller.close();
-				await cancelSource();
-				return;
-			}
-			controller.enqueue(value);
-			emittedBytes += value.length;
-		},
-		async cancel(reason) {
-			await cancelSource(reason);
-		}
-	});
-}
-async function fileTypeFromBuffer(input, options) {
-	return new FileTypeParser(options).fromBuffer(input);
+* @param  {string} value
+*   String of text to slugify
+* @param  {boolean} [maintainCase=false]
+*   Keep the current case, otherwise make all lowercase
+* @return {string}
+*   A unique slug string
+*/
+function slug(value, maintainCase) {
+	if (typeof value !== "string") return "";
+	if (!maintainCase) value = value.toLowerCase();
+	return value.replace(regex, "").replace(/ /g, "-");
 }
-var FileTypeParser = class FileTypeParser {
-	buffer;
-	tokenizer;
-	detectionReentryCount;
-	constructor(options) {
-		const normalizedMpegOffsetTolerance = normalizeMpegOffsetTolerance(options?.mpegOffsetTolerance);
-		const maxBufferSize = options?.maxBufferSize ?? 1e400;
-		if (maxBufferSize !== 1e400 && (!Number.isSafeInteger(maxBufferSize) || maxBufferSize <= 0)) throw new RangeError("maxBufferSize must be a positive safe integer or Infinity");
-		this.options = {
-			...options,
-			mpegOffsetTolerance: normalizedMpegOffsetTolerance
-		};
-		this.detectors = [
-			...this.options.customDetectors ?? [],
-			{
-				id: "core",
-				detect: (tokenizer) => this.detectConfident(tokenizer)
-			},
-			{
-				id: "core.imprecise",
-				detect: (tokenizer) => this.detectImprecise(tokenizer)
-			}
-		];
-		this.tokenizerOptions = {
-			abortSignal: this.options.signal,
-			maxBufferSize
-		};
-		this.gzipProbeDepth = 0;
-	}
-	getTokenizerOptions() {
-		return { ...this.tokenizerOptions };
-	}
-	createTokenizerFromWebStream(stream) {
-		return fromWebStream(toDefaultStream(stream), this.getTokenizerOptions());
-	}
-	async parseTokenizer(tokenizer, detectionReentryCount = 0) {
-		this.detectionReentryCount = detectionReentryCount;
-		const initialPosition = tokenizer.position;
-		for (const detector of this.detectors) {
-			let fileType;
-			try {
-				fileType = await detector.detect(tokenizer);
-			} catch (error) {
-				if (error instanceof EndOfStreamError) return;
-				if (error instanceof ParserHardLimitError) return;
-				throw error;
-			}
-			if (fileType) return fileType;
-			if (initialPosition !== tokenizer.position) return;
-		}
-	}
-	async fromTokenizer(tokenizer) {
-		try {
-			return await this.parseTokenizer(tokenizer);
-		} catch (error) {
-			this.options.signal?.throwIfAborted();
-			throw error;
-		} finally {
-			await tokenizer.close();
-		}
-	}
-	async fromBuffer(input) {
-		if (!(input instanceof Uint8Array || input instanceof ArrayBuffer)) throw new TypeError(`Expected the \`input\` argument to be of type \`Uint8Array\` or \`ArrayBuffer\`, got \`${typeof input}\``);
-		const buffer = input instanceof Uint8Array ? input : new Uint8Array(input);
-		if (!(buffer?.length > 1)) return;
-		return this.fromTokenizer(fromBuffer(buffer, this.getTokenizerOptions()));
-	}
-	async fromBlob(blob) {
-		this.options.signal?.throwIfAborted();
-		const tokenizer = fromBlob(blob, this.getTokenizerOptions());
-		return this.fromTokenizer(tokenizer);
-	}
-	async fromStream(stream) {
-		this.options.signal?.throwIfAborted();
-		const tokenizer = this.createTokenizerFromWebStream(stream);
-		return this.fromTokenizer(tokenizer);
-	}
-	async fromFile(path) {
-		this.options.signal?.throwIfAborted();
-		const { fromFile, NotRegularFileError } = await importAtRuntime("strtok3");
-		let tokenizer;
-		try {
-			tokenizer = await fromFile(path, {
-				...this.getTokenizerOptions(),
-				regularFileOnly: true
-			});
-		} catch (error) {
-			if (error instanceof NotRegularFileError) return;
-			throw error;
-		}
-		return this.fromTokenizer(tokenizer);
-	}
-	async toDetectionStream(stream, options) {
-		this.options.signal?.throwIfAborted();
-		const sampleSize = normalizeSampleSize(options?.sampleSize ?? 4100);
-		let detectedFileType;
-		let hasStreamEnded = false;
-		const reader = stream.getReader();
-		const { signal } = this.options;
-		const onAbort = () => {
-			reader.cancel(signal.reason).catch(() => {});
-		};
-		const chunks = [];
-		let totalSize = 0;
-		try {
-			signal?.addEventListener("abort", onAbort, { once: true });
-			signal?.throwIfAborted();
-			while (totalSize < sampleSize) {
-				const { value, done } = await reader.read();
-				signal?.throwIfAborted();
-				if (done || !value) {
-					hasStreamEnded = true;
-					break;
-				}
-				chunks.push(value);
-				totalSize += value.length;
-			}
-			if (!hasStreamEnded && totalSize === sampleSize) {
-				const { value, done } = await reader.read();
-				signal?.throwIfAborted();
-				if (done || !value) hasStreamEnded = true;
-				else {
-					chunks.push(value);
-					totalSize += value.length;
-				}
-			}
-		} finally {
-			signal?.removeEventListener("abort", onAbort);
-			reader.releaseLock();
-		}
-		if (totalSize > 0) {
-			const sample = chunks.length === 1 ? chunks[0] : concatUint8Arrays(chunks);
-			try {
-				detectedFileType = await this.fromBuffer(sample.subarray(0, sampleSize));
-			} catch (error) {
-				if (!(error instanceof EndOfStreamError)) throw error;
-				detectedFileType = void 0;
-			}
-			if (!hasStreamEnded && detectedFileType?.ext === "pages") detectedFileType = {
-				ext: "zip",
-				mime: "application/zip"
-			};
-		}
-		const transformStream = new TransformStream({
-			start(controller) {
-				for (const chunk of chunks) controller.enqueue(chunk);
-			},
-			transform(chunk, controller) {
-				controller.enqueue(chunk);
-			}
-		});
-		const newStream = stream.pipeThrough(transformStream);
-		newStream.fileType = detectedFileType;
-		return newStream;
-	}
-	async detectGzip(tokenizer) {
-		if (this.gzipProbeDepth >= maximumNestedGzipProbeDepth) return {
-			ext: "gz",
-			mime: "application/gzip"
-		};
-		const limitedInflatedStream = createByteLimitedReadableStream(new GzipHandler(tokenizer).inflate(), maximumNestedGzipDetectionSizeInBytes);
-		const hasUnknownSize = hasUnknownFileSize(tokenizer);
-		let timeout;
-		let probeSignal = this.options.signal;
-		let probeParser;
-		let compressedFileType;
-		if (hasUnknownSize) {
-			const timeoutController = new AbortController();
-			timeout = setTimeout(() => {
-				timeoutController.abort(new DOMException(`Operation timed out after ${unknownSizeGzipProbeTimeoutInMilliseconds} ms`, "TimeoutError"));
-			}, unknownSizeGzipProbeTimeoutInMilliseconds);
-			probeSignal = this.options.signal === void 0 ? timeoutController.signal : AbortSignal.any([this.options.signal, timeoutController.signal]);
-			probeParser = new FileTypeParser({
-				...this.options,
-				signal: probeSignal
-			});
-			probeParser.gzipProbeDepth = this.gzipProbeDepth + 1;
-		} else this.gzipProbeDepth++;
-		try {
-			compressedFileType = await (probeParser ?? this).fromStream(limitedInflatedStream);
-		} catch (error) {
-			if (error?.name === "AbortError" && !probeSignal?.aborted) throw error;
-		} finally {
-			clearTimeout(timeout);
-			if (!hasUnknownSize) this.gzipProbeDepth--;
-		}
-		this.options.signal?.throwIfAborted();
-		if (compressedFileType?.ext === "tar") return {
-			ext: "tar.gz",
-			mime: "application/gzip"
-		};
-		return {
-			ext: "gz",
-			mime: "application/gzip"
-		};
-	}
-	check(header, options) {
-		return checkBytes(this.buffer, header, options);
-	}
-	checkString(header, options) {
-		return this.check(stringToBytes(header, options?.encoding), options);
-	}
-	async detectConfident(tokenizer) {
-		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
-		if (tokenizer.fileInfo.size === void 0) tokenizer.fileInfo.size = Number.MAX_SAFE_INTEGER;
-		this.tokenizer = tokenizer;
-		if (hasUnknownFileSize(tokenizer)) {
-			await tokenizer.peekBuffer(this.buffer, {
-				length: 3,
-				mayBeLess: true
-			});
-			if (this.check([
-				31,
-				139,
-				8
-			])) return this.detectGzip(tokenizer);
-		}
-		await tokenizer.peekBuffer(this.buffer, {
-			length: 32,
-			mayBeLess: true
-		});
-		if (this.check([66, 77])) return {
-			ext: "bmp",
-			mime: "image/bmp"
-		};
-		if (this.check([11, 119])) return {
-			ext: "ac3",
-			mime: "audio/vnd.dolby.dd-raw"
-		};
-		if (this.check([120, 1])) return {
-			ext: "dmg",
-			mime: "application/x-apple-diskimage"
-		};
-		if (this.check([77, 90])) return {
-			ext: "exe",
-			mime: "application/x-msdownload"
-		};
-		if (this.check([37, 33])) {
-			await tokenizer.peekBuffer(this.buffer, {
-				length: 24,
-				mayBeLess: true
-			});
-			if (this.checkString("PS-Adobe-", { offset: 2 }) && this.checkString(" EPSF-", { offset: 14 })) return {
-				ext: "eps",
-				mime: "application/eps"
-			};
-			return {
-				ext: "ps",
-				mime: "application/postscript"
-			};
-		}
-		if (this.check([31, 160]) || this.check([31, 157])) return {
-			ext: "Z",
-			mime: "application/x-compress"
-		};
-		if (this.check([199, 113])) return {
-			ext: "cpio",
-			mime: "application/x-cpio"
-		};
-		if (this.check([96, 234])) return {
-			ext: "arj",
-			mime: "application/x-arj"
-		};
-		if (this.check([
-			239,
-			187,
-			191
-		])) {
-			if (this.detectionReentryCount >= maximumDetectionReentryCount) return;
-			this.detectionReentryCount++;
-			await this.tokenizer.ignore(3);
-			return this.detectConfident(tokenizer);
-		}
-		if (this.check([
-			71,
-			73,
-			70
-		])) return {
-			ext: "gif",
-			mime: "image/gif"
-		};
-		if (this.check([
-			73,
-			73,
-			188
-		])) return {
-			ext: "jxr",
-			mime: "image/vnd.ms-photo"
-		};
-		if (this.check([
-			31,
-			139,
-			8
-		])) return this.detectGzip(tokenizer);
-		if (this.check([
-			66,
-			90,
-			104
-		])) return {
-			ext: "bz2",
-			mime: "application/x-bzip2"
-		};
-		if (this.checkString("ID3")) {
-			await safeIgnore(tokenizer, 6, {
-				maximumLength: 6,
-				reason: "ID3 header prefix"
-			});
-			const id3HeaderLength = await tokenizer.readToken(uint32SyncSafeToken);
-			const isUnknownFileSize = hasUnknownFileSize(tokenizer);
-			if (!Number.isFinite(id3HeaderLength) || id3HeaderLength < 0 || isUnknownFileSize && (id3HeaderLength > maximumId3HeaderSizeInBytes || tokenizer.position + id3HeaderLength > maximumId3HeaderSizeInBytes)) return;
-			if (tokenizer.position + id3HeaderLength > tokenizer.fileInfo.size) {
-				if (isUnknownFileSize) return;
-				return {
-					ext: "mp3",
-					mime: "audio/mpeg"
-				};
-			}
-			try {
-				await safeIgnore(tokenizer, id3HeaderLength, {
-					maximumLength: isUnknownFileSize ? maximumId3HeaderSizeInBytes : tokenizer.fileInfo.size,
-					reason: "ID3 payload"
-				});
-			} catch (error) {
-				if (error instanceof EndOfStreamError) return;
-				throw error;
-			}
-			if (this.detectionReentryCount >= maximumDetectionReentryCount) return;
-			this.detectionReentryCount++;
-			return this.parseTokenizer(tokenizer, this.detectionReentryCount);
-		}
-		if (this.checkString("MP+")) return {
-			ext: "mpc",
-			mime: "audio/x-musepack"
-		};
-		if ((this.buffer[0] === 67 || this.buffer[0] === 70) && this.check([87, 83], { offset: 1 })) return {
-			ext: "swf",
-			mime: "application/x-shockwave-flash"
-		};
-		if (this.check([
-			255,
-			216,
-			255
-		])) {
-			if (this.check([247], { offset: 3 })) return {
-				ext: "jls",
-				mime: "image/jls"
-			};
-			return {
-				ext: "jpg",
-				mime: "image/jpeg"
-			};
-		}
-		if (this.check([
-			79,
-			98,
-			106,
-			1
-		])) return {
-			ext: "avro",
-			mime: "application/avro"
-		};
-		if (this.checkString("FLIF")) return {
-			ext: "flif",
-			mime: "image/flif"
-		};
-		if (this.checkString("8BPS")) return {
-			ext: "psd",
-			mime: "image/vnd.adobe.photoshop"
-		};
-		if (this.checkString("MPCK")) return {
-			ext: "mpc",
-			mime: "audio/x-musepack"
-		};
-		if (this.checkString("FORM") && (this.checkString("AIFF", { offset: 8 }) || this.checkString("AIFC", { offset: 8 }))) return {
-			ext: "aif",
-			mime: "audio/aiff"
-		};
-		if (this.checkString("caff") && this.check([0, 1], { offset: 4 }) && this.checkString("desc", { offset: 8 })) return {
-			ext: "caf",
-			mime: "audio/x-caf"
-		};
-		if (this.checkString("icns", { offset: 0 })) return {
-			ext: "icns",
-			mime: "image/icns"
-		};
-		if (this.check([
-			80,
-			75,
-			3,
-			4
-		])) return detectZip(tokenizer);
-		if (this.checkString("OggS")) {
-			await tokenizer.ignore(28);
-			const type = /* @__PURE__ */ new Uint8Array(8);
-			await tokenizer.readBuffer(type);
-			if (checkBytes(type, [
-				79,
-				112,
-				117,
-				115,
-				72,
-				101,
-				97,
-				100
-			])) return {
-				ext: "opus",
-				mime: "audio/ogg; codecs=opus"
-			};
-			if (checkBytes(type, [
-				128,
-				116,
-				104,
-				101,
-				111,
-				114,
-				97
-			])) return {
-				ext: "ogv",
-				mime: "video/ogg"
-			};
-			if (checkBytes(type, [
-				1,
-				118,
-				105,
-				100,
-				101,
-				111,
-				0
-			])) return {
-				ext: "ogm",
-				mime: "video/ogg"
-			};
-			if (checkBytes(type, [
-				127,
-				70,
-				76,
-				65,
-				67
-			])) return {
-				ext: "oga",
-				mime: "audio/ogg"
-			};
-			if (checkBytes(type, [
-				83,
-				112,
-				101,
-				101,
-				120,
-				32,
-				32
-			])) return {
-				ext: "spx",
-				mime: "audio/ogg"
-			};
-			if (checkBytes(type, [
-				1,
-				118,
-				111,
-				114,
-				98,
-				105,
-				115
-			])) return {
-				ext: "ogg",
-				mime: "audio/ogg"
-			};
-			return {
-				ext: "ogx",
-				mime: "application/ogg"
-			};
-		}
-		if (this.check([80, 75]) && [
-			3,
-			5,
-			7
-		].includes(this.buffer[2]) && [
-			4,
-			6,
-			8
-		].includes(this.buffer[3])) return {
-			ext: "zip",
-			mime: "application/zip"
-		};
-		if (this.checkString("MThd")) return {
-			ext: "mid",
-			mime: "audio/midi"
-		};
-		if (this.checkString("wOFF") && (this.check([
-			0,
-			1,
-			0,
-			0
-		], { offset: 4 }) || this.checkString("OTTO", { offset: 4 }))) return {
-			ext: "woff",
-			mime: "font/woff"
-		};
-		if (this.checkString("wOF2") && (this.check([
-			0,
-			1,
-			0,
-			0
-		], { offset: 4 }) || this.checkString("OTTO", { offset: 4 }))) return {
-			ext: "woff2",
-			mime: "font/woff2"
-		};
-		if (this.check([
-			212,
-			195,
-			178,
-			161
-		]) || this.check([
-			161,
-			178,
-			195,
-			212
-		])) return {
-			ext: "pcap",
-			mime: "application/vnd.tcpdump.pcap"
-		};
-		if (this.checkString("DSD ")) return {
-			ext: "dsf",
-			mime: "audio/x-dsf"
-		};
-		if (this.checkString("LZIP")) return {
-			ext: "lz",
-			mime: "application/lzip"
-		};
-		if (this.checkString("fLaC")) return {
-			ext: "flac",
-			mime: "audio/flac"
-		};
-		if (this.check([
-			66,
-			80,
-			71,
-			251
-		])) return {
-			ext: "bpg",
-			mime: "image/bpg"
-		};
-		if (this.checkString("wvpk")) return {
-			ext: "wv",
-			mime: "audio/wavpack"
-		};
-		if (this.checkString("%PDF")) return {
-			ext: "pdf",
-			mime: "application/pdf"
-		};
-		if (this.check([
-			0,
-			97,
-			115,
-			109
-		])) return {
-			ext: "wasm",
-			mime: "application/wasm"
-		};
-		if (this.check([73, 73])) {
-			const fileType = await this.readTiffHeader(false);
-			if (fileType) return fileType;
-		}
-		if (this.check([77, 77])) {
-			const fileType = await this.readTiffHeader(true);
-			if (fileType) return fileType;
-		}
-		if (this.checkString("MAC ")) return {
-			ext: "ape",
-			mime: "audio/ape"
-		};
-		if (this.check([
-			26,
-			69,
-			223,
-			163
-		])) return detectEbml(tokenizer);
-		if (this.checkString("SQLi")) return {
-			ext: "sqlite",
-			mime: "application/x-sqlite3"
-		};
-		if (this.check([
-			78,
-			69,
-			83,
-			26
-		])) return {
-			ext: "nes",
-			mime: "application/x-nintendo-nes-rom"
-		};
-		if (this.checkString("Cr24")) return {
-			ext: "crx",
-			mime: "application/x-google-chrome-extension"
-		};
-		if (this.checkString("MSCF") || this.checkString("ISc(")) return {
-			ext: "cab",
-			mime: "application/vnd.ms-cab-compressed"
-		};
-		if (this.check([
-			237,
-			171,
-			238,
-			219
-		])) return {
-			ext: "rpm",
-			mime: "application/x-rpm"
-		};
-		if (this.check([
-			197,
-			208,
-			211,
-			198
-		])) return {
-			ext: "eps",
-			mime: "application/eps"
-		};
-		if (this.check([
-			40,
-			181,
-			47,
-			253
-		])) return {
-			ext: "zst",
-			mime: "application/zstd"
-		};
-		if (this.check([
-			127,
-			69,
-			76,
-			70
-		])) return {
-			ext: "elf",
-			mime: "application/x-elf"
-		};
-		if (this.check([
-			33,
-			66,
-			68,
-			78
-		])) return {
-			ext: "pst",
-			mime: "application/vnd.ms-outlook"
-		};
-		if (this.checkString("PAR1") || this.checkString("PARE")) return {
-			ext: "parquet",
-			mime: "application/vnd.apache.parquet"
-		};
-		if (this.checkString("ttcf")) return {
-			ext: "ttc",
-			mime: "font/collection"
-		};
-		if (this.check([
-			254,
-			237,
-			250,
-			206
-		]) || this.check([
-			254,
-			237,
-			250,
-			207
-		]) || this.check([
-			206,
-			250,
-			237,
-			254
-		]) || this.check([
-			207,
-			250,
-			237,
-			254
-		])) return {
-			ext: "macho",
-			mime: "application/x-mach-binary"
-		};
-		if (this.check([
-			4,
-			34,
-			77,
-			24
-		])) return {
-			ext: "lz4",
-			mime: "application/x-lz4"
-		};
-		if (this.checkString("regf")) return {
-			ext: "dat",
-			mime: "application/x-ft-windows-registry-hive"
-		};
-		if (this.checkString("$FL2") || this.checkString("$FL3")) return {
-			ext: "sav",
-			mime: "application/x-spss-sav"
-		};
-		if (this.check([
-			79,
-			84,
-			84,
-			79,
-			0
-		])) return {
-			ext: "otf",
-			mime: "font/otf"
-		};
-		if (this.checkString("#!AMR")) return {
-			ext: "amr",
-			mime: "audio/amr"
-		};
-		if (this.checkString(String.raw`{\rtf`)) return {
-			ext: "rtf",
-			mime: "application/rtf"
-		};
-		if (this.check([
-			70,
-			76,
-			86,
-			1
-		])) return {
-			ext: "flv",
-			mime: "video/x-flv"
-		};
-		if (this.checkString("IMPM")) return {
-			ext: "it",
-			mime: "audio/x-it"
-		};
-		if (this.checkString("-lh0-", { offset: 2 }) || this.checkString("-lh1-", { offset: 2 }) || this.checkString("-lh2-", { offset: 2 }) || this.checkString("-lh3-", { offset: 2 }) || this.checkString("-lh4-", { offset: 2 }) || this.checkString("-lh5-", { offset: 2 }) || this.checkString("-lh6-", { offset: 2 }) || this.checkString("-lh7-", { offset: 2 }) || this.checkString("-lzs-", { offset: 2 }) || this.checkString("-lz4-", { offset: 2 }) || this.checkString("-lz5-", { offset: 2 }) || this.checkString("-lhd-", { offset: 2 })) return {
-			ext: "lzh",
-			mime: "application/x-lzh-compressed"
-		};
-		if (this.check([
-			0,
-			0,
-			1,
-			186
-		])) {
-			if (this.check([33], {
-				offset: 4,
-				mask: [241]
-			})) return {
-				ext: "mpg",
-				mime: "video/MP1S"
-			};
-			if (this.check([68], {
-				offset: 4,
-				mask: [196]
-			})) return {
-				ext: "mpg",
-				mime: "video/MP2P"
-			};
-		}
-		if (this.checkString("ITSF")) return {
-			ext: "chm",
-			mime: "application/vnd.ms-htmlhelp"
-		};
-		if (this.check([
-			202,
-			254,
-			186,
-			190
-		])) {
-			const machOArchitectureCount = UINT32_BE.get(this.buffer, 4);
-			if (machOArchitectureCount > 0 && machOArchitectureCount <= 30) return {
-				ext: "macho",
-				mime: "application/x-mach-binary"
-			};
-			if (UINT16_BE.get(this.buffer, 6) > 30) return {
-				ext: "class",
-				mime: "application/java-vm"
-			};
-		}
-		if (this.checkString(".RMF")) return {
-			ext: "rm",
-			mime: "application/vnd.rn-realmedia"
-		};
-		if (this.checkString("DRACO")) return {
-			ext: "drc",
-			mime: "application/x-ft-draco"
-		};
-		if (this.check([
-			253,
-			55,
-			122,
-			88,
-			90,
-			0
-		])) return {
-			ext: "xz",
-			mime: "application/x-xz"
-		};
-		if (this.checkString("<?xml ")) return {
-			ext: "xml",
-			mime: "application/xml"
-		};
-		if (this.check([
-			55,
-			122,
-			188,
-			175,
-			39,
-			28
-		])) return {
-			ext: "7z",
-			mime: "application/x-7z-compressed"
-		};
-		if (this.check([
-			82,
-			97,
-			114,
-			33,
-			26,
-			7
-		]) && (this.buffer[6] === 0 || this.buffer[6] === 1)) return {
-			ext: "rar",
-			mime: "application/x-rar-compressed"
-		};
-		if (this.checkString("solid ")) return {
-			ext: "stl",
-			mime: "model/stl"
-		};
-		if (this.checkString("AC")) {
-			const version = new StringType(4, "latin1").get(this.buffer, 2);
-			if (/^\d+$/v.test(version) && version >= 1e3 && version <= 1050) return {
-				ext: "dwg",
-				mime: "image/vnd.dwg"
-			};
-		}
-		if (this.checkString("070701") || this.checkString("070702") || this.checkString("070707")) return {
-			ext: "cpio",
-			mime: "application/x-cpio"
-		};
-		if (this.checkString("BLENDER")) return {
-			ext: "blend",
-			mime: "application/x-blender"
-		};
-		if (this.checkString("!<arch>")) {
-			await tokenizer.ignore(8);
-			if (await tokenizer.readToken(new StringType(13, "ascii")) === "debian-binary") return {
-				ext: "deb",
-				mime: "application/x-deb"
-			};
-			return {
-				ext: "ar",
-				mime: "application/x-unix-archive"
-			};
-		}
-		if (this.checkString("WEBVTT") && [
-			"\n",
-			"\r",
-			"	",
-			" ",
-			"\0"
-		].some((char7) => this.checkString(char7, { offset: 6 }))) return {
-			ext: "vtt",
-			mime: "text/vtt"
-		};
-		if (this.check([
-			137,
-			80,
-			78,
-			71,
-			13,
-			10,
-			26,
-			10
-		])) return detectPng(tokenizer);
-		if (this.check([
-			65,
-			82,
-			82,
-			79,
-			87,
-			49,
-			0,
-			0
-		])) return {
-			ext: "arrow",
-			mime: "application/vnd.apache.arrow.file"
-		};
-		if (this.check([
-			103,
-			108,
-			84,
-			70,
-			2,
-			0,
-			0,
-			0
-		])) return {
-			ext: "glb",
-			mime: "model/gltf-binary"
-		};
-		if (this.check([
-			102,
-			114,
-			101,
-			101
-		], { offset: 4 }) || this.check([
-			109,
-			100,
-			97,
-			116
-		], { offset: 4 }) || this.check([
-			109,
-			111,
-			111,
-			118
-		], { offset: 4 }) || this.check([
-			119,
-			105,
-			100,
-			101
-		], { offset: 4 })) return {
-			ext: "mov",
-			mime: "video/quicktime"
-		};
-		if (this.check([
-			73,
-			73,
-			82,
-			79,
-			8,
-			0,
-			0,
-			0,
-			24
-		])) return {
-			ext: "orf",
-			mime: "image/x-olympus-orf"
-		};
-		if (this.checkString("gimp xcf ")) return {
-			ext: "xcf",
-			mime: "image/x-xcf"
-		};
-		if (this.checkString("ftyp", { offset: 4 }) && (this.buffer[8] & 96) !== 0) {
-			const brandMajor = new StringType(4, "latin1").get(this.buffer, 8).replace("\0", " ").trim();
-			switch (brandMajor) {
-				case "avif":
-				case "avis": return {
-					ext: "avif",
-					mime: "image/avif"
-				};
-				case "mif1": return {
-					ext: "heic",
-					mime: "image/heif"
-				};
-				case "msf1": return {
-					ext: "heic",
-					mime: "image/heif-sequence"
-				};
-				case "heic":
-				case "heix": return {
-					ext: "heic",
-					mime: "image/heic"
-				};
-				case "hevc":
-				case "hevx": return {
-					ext: "heic",
-					mime: "image/heic-sequence"
-				};
-				case "qt": return {
-					ext: "mov",
-					mime: "video/quicktime"
-				};
-				case "M4V":
-				case "M4VH":
-				case "M4VP": return {
-					ext: "m4v",
-					mime: "video/x-m4v"
-				};
-				case "M4P": return {
-					ext: "m4p",
-					mime: "video/mp4"
-				};
-				case "M4B": return {
-					ext: "m4b",
-					mime: "audio/mp4"
-				};
-				case "M4A": return {
-					ext: "m4a",
-					mime: "audio/x-m4a"
-				};
-				case "F4V": return {
-					ext: "f4v",
-					mime: "video/mp4"
-				};
-				case "F4P": return {
-					ext: "f4p",
-					mime: "video/mp4"
-				};
-				case "F4A": return {
-					ext: "f4a",
-					mime: "audio/mp4"
-				};
-				case "F4B": return {
-					ext: "f4b",
-					mime: "audio/mp4"
-				};
-				case "crx": return {
-					ext: "cr3",
-					mime: "image/x-canon-cr3"
-				};
-				default:
-					if (brandMajor.startsWith("3g")) {
-						if (brandMajor.startsWith("3g2")) return {
-							ext: "3g2",
-							mime: "video/3gpp2"
-						};
-						return {
-							ext: "3gp",
-							mime: "video/3gpp"
-						};
-					}
-					return {
-						ext: "mp4",
-						mime: "video/mp4"
-					};
-			}
-		}
-		if (this.checkString("REGEDIT4\r\n")) return {
-			ext: "reg",
-			mime: "application/x-ms-regedit"
-		};
-		if (this.check([
-			82,
-			73,
-			70,
-			70
-		])) {
-			if (this.checkString("WEBP", { offset: 8 })) return {
-				ext: "webp",
-				mime: "image/webp"
-			};
-			if (this.check([
-				65,
-				86,
-				73
-			], { offset: 8 })) return {
-				ext: "avi",
-				mime: "video/vnd.avi"
-			};
-			if (this.check([
-				87,
-				65,
-				86,
-				69
-			], { offset: 8 })) return {
-				ext: "wav",
-				mime: "audio/wav"
-			};
-			if (this.check([
-				81,
-				76,
-				67,
-				77
-			], { offset: 8 })) return {
-				ext: "qcp",
-				mime: "audio/qcelp"
-			};
-		}
-		if (this.check([
-			73,
-			73,
-			85,
-			0,
-			24,
-			0,
-			0,
-			0,
-			136,
-			231,
-			116,
-			216
-		])) return {
-			ext: "rw2",
-			mime: "image/x-panasonic-rw2"
-		};
-		if (this.check([
-			48,
-			38,
-			178,
-			117,
-			142,
-			102,
-			207,
-			17,
-			166,
-			217
-		])) return detectAsf(tokenizer);
-		if (this.check([
-			171,
-			75,
-			84,
-			88,
-			32,
-			49,
-			49,
-			187,
-			13,
-			10,
-			26,
-			10
-		])) return {
-			ext: "ktx",
-			mime: "image/ktx"
-		};
-		if ((this.check([
-			126,
-			16,
-			4
-		]) || this.check([
-			126,
-			24,
-			4
-		])) && this.check([
-			48,
-			77,
-			73,
-			69
-		], { offset: 4 })) return {
-			ext: "mie",
-			mime: "application/x-mie"
-		};
-		if (this.check([
-			39,
-			10,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0
-		], { offset: 2 })) return {
-			ext: "shp",
-			mime: "application/x-esri-shape"
-		};
-		if (this.check([
-			255,
-			79,
-			255,
-			81
-		])) return {
-			ext: "j2c",
-			mime: "image/j2c"
-		};
-		if (this.check([
-			0,
-			0,
-			0,
-			12,
-			106,
-			80,
-			32,
-			32,
-			13,
-			10,
-			135,
-			10
-		])) {
-			await tokenizer.ignore(20);
-			switch (await tokenizer.readToken(new StringType(4, "ascii"))) {
-				case "jp2 ": return {
-					ext: "jp2",
-					mime: "image/jp2"
-				};
-				case "jpx ": return {
-					ext: "jpx",
-					mime: "image/jpx"
-				};
-				case "jpm ": return {
-					ext: "jpm",
-					mime: "image/jpm"
-				};
-				case "mjp2": return {
-					ext: "mj2",
-					mime: "image/mj2"
-				};
-				default: return;
-			}
-		}
-		if (this.check([255, 10]) || this.check([
-			0,
-			0,
-			0,
-			12,
-			74,
-			88,
-			76,
-			32,
-			13,
-			10,
-			135,
-			10
-		])) return {
-			ext: "jxl",
-			mime: "image/jxl"
-		};
-		if (this.check([254, 255])) {
-			if (this.checkString("<?xml ", {
-				offset: 2,
-				encoding: "utf-16be"
-			})) return {
-				ext: "xml",
-				mime: "application/xml"
-			};
-			return;
-		}
-		if (this.check([
-			208,
-			207,
-			17,
-			224,
-			161,
-			177,
-			26,
-			225
-		])) return {
-			ext: "cfb",
-			mime: "application/x-cfb"
-		};
-		if (this.checkString("FRM8") && this.checkString("DSD ", { offset: 12 })) return {
-			ext: "dff",
-			mime: "audio/x-dff"
-		};
-		await tokenizer.peekBuffer(this.buffer, {
-			length: Math.min(256, tokenizer.fileInfo.size),
-			mayBeLess: true
-		});
-		if (this.check([
-			97,
-			99,
-			115,
-			112
-		], { offset: 36 })) return {
-			ext: "icc",
-			mime: "application/vnd.iccprofile"
-		};
-		if (this.checkString("**ACE", { offset: 7 }) && this.checkString("**", { offset: 12 })) return {
-			ext: "ace",
-			mime: "application/x-ace-compressed"
-		};
-		if (this.checkString("BEGIN:")) {
-			if (this.checkString("VCARD", { offset: 6 })) return {
-				ext: "vcf",
-				mime: "text/vcard"
-			};
-			if (this.checkString("VCALENDAR", { offset: 6 })) return {
-				ext: "ics",
-				mime: "text/calendar"
-			};
-		}
-		if (this.checkString("FUJIFILMCCD-RAW")) return {
-			ext: "raf",
-			mime: "image/x-fujifilm-raf"
-		};
-		if (this.checkString("Extended Module:")) return {
-			ext: "xm",
-			mime: "audio/x-xm"
-		};
-		if (this.checkString("Creative Voice File")) return {
-			ext: "voc",
-			mime: "audio/x-voc"
-		};
-		if (this.check([
-			4,
-			0,
-			0,
-			0
-		]) && this.buffer.length >= 16) {
-			const jsonSize = new DataView(this.buffer.buffer).getUint32(12, true);
-			if (jsonSize > 12 && this.buffer.length >= jsonSize + 16) try {
-				const header = new TextDecoder().decode(this.buffer.subarray(16, jsonSize + 16));
-				if (JSON.parse(header).files) return {
-					ext: "asar",
-					mime: "application/x-asar"
-				};
-			} catch {}
-		}
-		if (this.check([
-			6,
-			14,
-			43,
-			52,
-			2,
-			5,
-			1,
-			1,
-			13,
-			1,
-			2,
-			1,
-			1,
-			2
-		])) return {
-			ext: "mxf",
-			mime: "application/mxf"
-		};
-		if (this.checkString("SCRM", { offset: 44 })) return {
-			ext: "s3m",
-			mime: "audio/x-s3m"
-		};
-		if (this.check([71]) && this.check([71], { offset: 188 })) return {
-			ext: "mts",
-			mime: "video/mp2t"
-		};
-		if (this.check([71], { offset: 4 }) && this.check([71], { offset: 196 })) return {
-			ext: "mts",
-			mime: "video/mp2t"
-		};
-		if (this.check([
-			66,
-			79,
-			79,
-			75,
-			77,
-			79,
-			66,
-			73
-		], { offset: 60 })) return {
-			ext: "mobi",
-			mime: "application/x-mobipocket-ebook"
-		};
-		if (this.check([
-			68,
-			73,
-			67,
-			77
-		], { offset: 128 })) return {
-			ext: "dcm",
-			mime: "application/dicom"
-		};
-		if (this.check([
-			76,
-			0,
-			0,
-			0,
-			1,
-			20,
-			2,
-			0,
-			0,
-			0,
-			0,
-			0,
-			192,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			70
-		])) return {
-			ext: "lnk",
-			mime: "application/x-ms-shortcut"
-		};
-		if (this.check([
-			98,
-			111,
-			111,
-			107,
-			0,
-			0,
-			0,
-			0,
-			109,
-			97,
-			114,
-			107,
-			0,
-			0,
-			0,
-			0
-		])) return {
-			ext: "alias",
-			mime: "application/x-ft-apple.alias"
-		};
-		if (this.checkString("Kaydara FBX Binary  \0")) return {
-			ext: "fbx",
-			mime: "application/x-ft-fbx"
-		};
-		if (this.check([76, 80], { offset: 34 }) && (this.check([
-			0,
-			0,
-			1
-		], { offset: 8 }) || this.check([
-			1,
-			0,
-			2
-		], { offset: 8 }) || this.check([
-			2,
-			0,
-			2
-		], { offset: 8 }))) return {
-			ext: "eot",
-			mime: "application/vnd.ms-fontobject"
-		};
-		if (this.check([
-			6,
-			6,
-			237,
-			245,
-			216,
-			29,
-			70,
-			229,
-			189,
-			49,
-			239,
-			231,
-			254,
-			116,
-			183,
-			29
-		])) return {
-			ext: "indd",
-			mime: "application/x-indesign"
-		};
-		if (this.check([
-			255,
-			255,
-			0,
-			0,
-			7,
-			0,
-			0,
-			0,
-			4,
-			0,
-			0,
-			0,
-			1,
-			0,
-			1,
-			0
-		]) || this.check([
-			0,
-			0,
-			255,
-			255,
-			0,
-			0,
-			0,
-			7,
-			0,
-			0,
-			0,
-			4,
-			0,
-			1,
-			0,
-			1
-		])) return {
-			ext: "jmp",
-			mime: "application/x-jmp-data"
-		};
-		await tokenizer.peekBuffer(this.buffer, {
-			length: Math.min(512, tokenizer.fileInfo.size),
-			mayBeLess: true
-		});
-		if (this.checkString("ustar", { offset: 257 }) && (this.checkString("\0", { offset: 262 }) || this.checkString(" ", { offset: 262 })) || this.check([
-			0,
-			0,
-			0,
-			0,
-			0,
-			0
-		], { offset: 257 }) && tarHeaderChecksumMatches(this.buffer)) return {
-			ext: "tar",
-			mime: "application/x-tar"
-		};
-		if (this.check([255, 254])) {
-			const encoding = "utf-16le";
-			if (this.checkString("<?xml ", {
-				offset: 2,
-				encoding
-			})) return {
-				ext: "xml",
-				mime: "application/xml"
-			};
-			if (this.check([255, 14], { offset: 2 }) && this.checkString("SketchUp Model", {
-				offset: 4,
-				encoding
-			})) return {
-				ext: "skp",
-				mime: "application/vnd.sketchup.skp"
-			};
-			if (this.checkString("Windows Registry Editor Version 5.00\r\n", {
-				offset: 2,
-				encoding
-			})) return {
-				ext: "reg",
-				mime: "application/x-ms-regedit"
-			};
-			return;
-		}
-		if (this.checkString("-----BEGIN PGP MESSAGE-----")) return {
-			ext: "pgp",
-			mime: "application/pgp-encrypted"
-		};
-		const isoStandardIdentifierOffset = 32769;
-		const isoStandardIdentifierLength = 5;
-		if (tokenizer.supportsRandomAccess() && tokenizer.fileInfo.size >= 32774) {
-			const isoStandardIdentifier = new Uint8Array(isoStandardIdentifierLength);
-			await tokenizer.peekBuffer(isoStandardIdentifier, {
-				position: isoStandardIdentifierOffset,
-				length: isoStandardIdentifierLength,
-				mayBeLess: true
-			});
-			if (checkBytes(isoStandardIdentifier, stringToBytes("CD001"))) return {
-				ext: "iso",
-				mime: "application/x-iso9660-image"
-			};
-		}
-	}
-	async detectImprecise(tokenizer) {
-		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
-		const fileSize = getKnownFileSizeOrMaximum(tokenizer.fileInfo.size);
-		await tokenizer.peekBuffer(this.buffer, {
-			length: Math.min(8, fileSize),
-			mayBeLess: true
-		});
-		if (this.check([
-			0,
-			0,
-			1,
-			186
-		]) || this.check([
-			0,
-			0,
-			1,
-			179
-		])) return {
-			ext: "mpg",
-			mime: "video/mpeg"
-		};
-		if (this.check([
-			0,
-			1,
-			0,
-			0,
-			0
-		])) return {
-			ext: "ttf",
-			mime: "font/ttf"
-		};
-		if (this.check([
-			0,
-			0,
-			1,
-			0
-		])) return {
-			ext: "ico",
-			mime: "image/x-icon"
-		};
-		if (this.check([
-			0,
-			0,
-			2,
-			0
-		])) return {
-			ext: "cur",
-			mime: "image/x-icon"
-		};
-		await tokenizer.peekBuffer(this.buffer, {
-			length: Math.min(4 + this.options.mpegOffsetTolerance, fileSize),
-			mayBeLess: true
-		});
-		if (this.buffer.length >= 4 + this.options.mpegOffsetTolerance) for (let depth = 0; depth <= this.options.mpegOffsetTolerance; ++depth) {
-			const type = this.scanMpeg(depth);
-			if (type) return type;
-		}
-	}
-	async readTiffTag(isBigEndian) {
-		const tagId = await this.tokenizer.readToken(isBigEndian ? UINT16_BE : UINT16_LE);
-		await this.tokenizer.ignore(10);
-		switch (tagId) {
-			case 50341: return {
-				ext: "arw",
-				mime: "image/x-sony-arw"
-			};
-			case 50706: return {
-				ext: "dng",
-				mime: "image/x-adobe-dng"
-			};
-		}
-	}
-	async readTiffIFD(isBigEndian) {
-		const numberOfTags = await this.tokenizer.readToken(isBigEndian ? UINT16_BE : UINT16_LE);
-		if (numberOfTags > maximumTiffTagCount) return;
-		if (hasUnknownFileSize(this.tokenizer) && 2 + numberOfTags * 12 > maximumTiffIfdOffsetInBytes) return;
-		for (let n = 0; n < numberOfTags; ++n) {
-			const fileType = await this.readTiffTag(isBigEndian);
-			if (fileType) return fileType;
-		}
-	}
-	async readTiffHeader(isBigEndian) {
-		const tiffFileType = {
-			ext: "tif",
-			mime: "image/tiff"
-		};
-		const version = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 2);
-		const ifdOffset = (isBigEndian ? UINT32_BE : UINT32_LE).get(this.buffer, 4);
-		if (version === 42) {
-			if (ifdOffset >= 6) {
-				if (this.checkString("CR", { offset: 8 })) return {
-					ext: "cr2",
-					mime: "image/x-canon-cr2"
-				};
-				if (ifdOffset >= 8) {
-					const someId1 = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 8);
-					const someId2 = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 10);
-					if (someId1 === 28 && someId2 === 254 || someId1 === 31 && someId2 === 11) return {
-						ext: "nef",
-						mime: "image/x-nikon-nef"
-					};
-				}
-			}
-			if (hasUnknownFileSize(this.tokenizer) && ifdOffset > maximumTiffStreamIfdOffsetInBytes) return tiffFileType;
-			const maximumTiffOffset = hasUnknownFileSize(this.tokenizer) ? maximumTiffIfdOffsetInBytes : this.tokenizer.fileInfo.size;
-			try {
-				await safeIgnore(this.tokenizer, ifdOffset, {
-					maximumLength: maximumTiffOffset,
-					reason: "TIFF IFD offset"
-				});
-			} catch (error) {
-				if (error instanceof EndOfStreamError) return;
-				throw error;
-			}
-			let fileType;
-			try {
-				fileType = await this.readTiffIFD(isBigEndian);
-			} catch (error) {
-				if (error instanceof EndOfStreamError) return;
-				throw error;
-			}
-			return fileType ?? tiffFileType;
-		}
-		if (version === 43) return tiffFileType;
-	}
-	/**
-	Scan check MPEG 1 or 2 Layer 3 header, or 'layer 0' for ADTS (MPEG sync-word 0xFFE).
-	
-	@param {number} offset - Offset to scan for sync-preamble.
-	@returns {{ext: string, mime: string} | undefined} The detected file type, if any.
-	*/
-	scanMpeg(offset) {
-		if (this.check([255, 224], {
-			offset,
-			mask: [255, 224]
-		})) {
-			if (this.check([16], {
-				offset: offset + 1,
-				mask: [22]
-			})) return {
-				ext: "aac",
-				mime: "audio/aac"
-			};
-			if (this.check([255, 254], { offset })) return;
-			if (this.check([8], {
-				offset: offset + 1,
-				mask: [24]
-			})) return;
-			if (this.check([240], {
-				offset: offset + 2,
-				mask: [240]
-			})) return;
-			if (this.check([12], {
-				offset: offset + 2,
-				mask: [12]
-			})) return;
-			if (this.check([2], {
-				offset: offset + 1,
-				mask: [6]
-			})) return {
-				ext: "mp3",
-				mime: "audio/mpeg"
-			};
-			if (this.check([4], {
-				offset: offset + 1,
-				mask: [6]
-			})) return {
-				ext: "mp2",
-				mime: "audio/mpeg"
-			};
-			if (this.check([6], {
-				offset: offset + 1,
-				mask: [6]
-			})) return {
-				ext: "mp1",
-				mime: "audio/mpeg"
-			};
-		}
-	}
-};
-new Set(extensions);
-new Set(mimeTypes);
 // node_modules/mdast-util-to-string/lib/index.js
 /**
 * @typedef {import('mdast').Nodes} Nodes
@@ -37821,6 +25412,103 @@ function all(values, includeImageAlt, includeHtml) {
 */
 function node(value) {
 	return Boolean(value && typeof value === "object");
+}
+// src/sync/anchors.js
+const HTML_HEADING = /<h[1-6]\b([^>]*)>([\s\S]*?)<\/h[1-6]>/gi;
+const ID_ATTRIBUTE = /\bid="([^"]*)"/i;
+const HTML_TAG = /<[^>]*>/g;
+const HTML_ENTITIES = Object.freeze({
+	amp: "&",
+	lt: "<",
+	gt: ">",
+	quot: "\"",
+	"#39": "'",
+	"#039": "'",
+	nbsp: " "
+});
+/**
+* @typedef {object} HeadingAnchor A heading of a Markdown file as GitHub
+*   links to it.
+* @property {string} slug The anchor GitHub generates for the heading.
+* @property {string} text The plain text of the heading.
+* @property {boolean} removed Whether the heading became the page title and
+*   is not part of the page content.
+*/
+function normalizeText(text) {
+	return text.replace(/\s+/g, " ").trim();
+}
+function decodeEntities(text) {
+	return text.replace(/&(#?\w+);/g, (entity, name) => Object.hasOwn(HTML_ENTITIES, name) ? HTML_ENTITIES[name] : entity);
+}
+function collectHeadings(node, headings) {
+	if (node.type === "heading") headings.push(node);
+	for (const child of node.children ?? []) collectHeadings(child, headings);
+	return headings;
+}
+/**
+* Lists the headings of a Markdown syntax tree with the anchors GitHub
+* generates for them.
+* @param {import("mdast").Root} tree
+* @param {number} [removedOffset] Start offset of the heading that became the
+*   page title.
+* @returns {HeadingAnchor[]}
+*/
+function headingAnchors(tree, removedOffset) {
+	const slugger = new BananaSlug();
+	return collectHeadings(tree, []).map((node) => {
+		const text = toString(node, { includeImageAlt: false });
+		return {
+			slug: slugger.slug(text),
+			text: normalizeText(text),
+			removed: node.position.start.offset === removedOffset
+		};
+	});
+}
+/**
+* Lists the headings of BookStack page HTML with their IDs, in page order.
+* @param {string} html
+* @returns {{id?: string, text: string}[]}
+*/
+function htmlHeadings(html) {
+	return [...html.matchAll(HTML_HEADING)].map(([, attributes, inner]) => ({
+		id: ID_ATTRIBUTE.exec(attributes)?.[1],
+		text: normalizeText(decodeEntities(inner.replace(HTML_TAG, "")))
+	}));
+}
+function decodeFragment(fragment) {
+	try {
+		return decodeURIComponent(fragment);
+	} catch {
+		return fragment;
+	}
+}
+function findAnchor(anchors, fragment) {
+	const decoded = decodeFragment(fragment);
+	return anchors.find(({ slug }) => slug === decoded) ?? anchors.find(({ slug }) => slug === decoded.toLowerCase());
+}
+/**
+* Finds the BookStack heading ID for a GitHub anchor of a page.
+*
+* The heading is matched by its text and by how often the same text came
+* before it, so headings that BookStack renders differently do not shift the
+* others. A heading that became the page title links to the top of the page.
+* @param {HeadingAnchor[]} anchors The headings of the linked file.
+* @param {string} html The HTML of the linked page.
+* @param {string} fragment The anchor of the link, without `#`.
+* @returns {{found: boolean, id?: string}} `found` is false when the file has
+*   no such heading or the page HTML does not contain it.
+*/
+function resolveAnchor(anchors, html, fragment) {
+	const anchor = findAnchor(anchors, fragment);
+	if (!anchor) return { found: false };
+	if (anchor.removed) return { found: true };
+	const content = anchors.filter(({ removed }) => !removed);
+	const occurrence = content.slice(0, content.indexOf(anchor)).filter(({ text }) => text === anchor.text).length;
+	const id = htmlHeadings(html).filter(({ text }) => text === anchor.text)[occurrence]?.id;
+	return id ? {
+		found: true,
+		id
+	} : { found: false };
 }
 // node_modules/character-entities/index.js
 /**
@@ -49491,7 +37179,7 @@ function check(tokens, before, after) {
 		runs.push(run);
 		index = end;
 	}
-	pair(runs, wrong);
+	pair$1(runs, wrong);
 	index = -1;
 	while (++index < tokens.length) {
 		const involved = wrong.get(tokens[index]);
@@ -49595,7 +37283,7 @@ function improve(items, chosen, mistake, before, after) {
 * @returns {undefined}
 *   Nothing, `wrong` is changed.
 */
-function pair(runs, wrong) {
+function pair$1(runs, wrong) {
 	/** @type {Map<string, Array<Run>>} */
 	const openersByMarker = /* @__PURE__ */ new Map();
 	for (const closer of runs) {
@@ -52550,6 +40238,12774 @@ function relativeDestination(file, url) {
 	if (WINDOWS_DRIVE.test(path) || isAbsolute(path) || path.includes("\\") || path.includes("\0")) return;
 	return resolve(dirname(file), path);
 }
+// src/sync/operations.js
+/**
+* Kinds of item an operation applies to. Pages and chapters use the type
+* names of the BookStack API.
+*/
+const KIND = Object.freeze({
+	target: "target",
+	chapter: "chapter",
+	page: "page",
+	image: "image"
+});
+/**
+* Kinds that the outputs and the summary table count. Uploads are logged but
+* not counted, because they belong to their page.
+*/
+const COUNTED_KINDS = Object.freeze([
+	KIND.target,
+	KIND.chapter,
+	KIND.page
+]);
+/**
+* Outcomes of an operation, in the order the report lists them.
+*/
+const STATUS = Object.freeze({
+	created: "created",
+	updated: "updated",
+	adopted: "adopted",
+	deleted: "deleted",
+	skipped: "skipped",
+	failed: "failed"
+});
+/**
+* API paths of the BookStack entities a sync writes.
+*/
+const ENDPOINTS = Object.freeze({
+	[KIND.chapter]: "/chapters",
+	[KIND.page]: "/pages",
+	[KIND.image]: "/image-gallery"
+});
+// src/sync/tracking.js
+/**
+* BookStack tag names that link a page or chapter to its repository source.
+*/
+const TRACKING_TAGS = Object.freeze({
+	source: "sync-source",
+	hash: "sync-hash",
+	repo: "sync-repo",
+	id: "sync-id"
+});
+/**
+* BookStack tag names that record the uploads of a page. Images cannot carry
+* tags, so their page does.
+*/
+const ASSET_TAGS = Object.freeze({
+	record: "sync-asset",
+	pending: "sync-asset-pending"
+});
+const RESERVED_TAGS = [...Object.values(TRACKING_TAGS), ...Object.values(ASSET_TAGS)];
+const trackingFields = new Map(Object.entries(TRACKING_TAGS).map(([field, name]) => [name, field]));
+const tagList = new Intl.ListFormat("en", { type: "conjunction" });
+/**
+* Reads the tracking tags of a page or chapter into `source`, `hash`, `repo`
+* and `id`.
+*
+* Tag names are compared case-insensitively, as BookStack does. A field that
+* appears twice sets `ambiguous`, because its owner is unclear.
+* @param {{tags?: {name: string, value: string}[]}} entity
+* @returns {{source?: string, hash?: string, repo?: string, id?: string, ambiguous?: true}}
+*/
+function readTracking(entity) {
+	const tracking = {};
+	for (const tag of entity.tags ?? []) {
+		const field = trackingFields.get(tag.name.toLowerCase());
+		if (!field) continue;
+		if (Object.hasOwn(tracking, field)) tracking.ambiguous = true;
+		tracking[field] = tag.value;
+	}
+	return tracking;
+}
+/**
+* Checks whether tracking names this repository. With repo tags disabled
+* (`false`), only tracking without a repository matches. Ambiguous tracking
+* never matches.
+* @param {ReturnType<typeof readTracking>} tracking
+* @param {string|false} repoTag
+*/
+function hasRepository(tracking, repoTag) {
+	return !tracking.ambiguous && (repoTag === false ? tracking.repo === void 0 : tracking.repo === repoTag);
+}
+/**
+* Checks whether tracking is complete and belongs to this repository, which
+* makes the entity safe to update or delete.
+* @param {ReturnType<typeof readTracking>} tracking
+* @param {string|false} repoTag
+*/
+function ownsTracking(tracking, repoTag) {
+	return Boolean(tracking.source && tracking.hash && hasRepository(tracking, repoTag));
+}
+/**
+* Rejects a source path, stable ID or user tags that would corrupt the
+* tracking tags.
+* @param {{source: string, id?: string, tags: {name: string}[]}} item
+*/
+function checkTrackingInputs(item) {
+	if (item.source !== item.source.trim()) throw new Error("A sync source cannot begin or end with whitespace");
+	if (exceedsTagLength(item.source)) throw new Error(`A sync source can have at most 191 characters`);
+	if (item.id !== void 0 && exceedsTagLength(item.id)) throw new Error(`A page id can have at most 191 characters`);
+	if (item.tags.some(({ name }) => RESERVED_TAGS.includes(name.toLowerCase()))) throw new Error(`Tags named ${tagList.format(RESERVED_TAGS)} are reserved`);
+}
+function contentHash(content) {
+	return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+/**
+* Builds the complete tag list for a page or chapter.
+*
+* It holds the user's tags plus the source, a hash of the content, the
+* repository, the stable ID and the upload records of the page. The hash
+* changes with the content, so comparing tags detects every change.
+* @param {{source: string, id?: string, tags: {name: string, value: string}[], assetTags?: {name: string, value: string}[]}} item
+* @param {object} content The fields sent to BookStack.
+* @param {string|false} repoTag
+*/
+function trackedTags(item, content, repoTag) {
+	checkTrackingInputs(item);
+	const tags = [
+		...item.tags,
+		{
+			name: TRACKING_TAGS.source,
+			value: item.source
+		},
+		{
+			name: TRACKING_TAGS.hash,
+			value: contentHash(content)
+		}
+	];
+	if (repoTag !== false) tags.push({
+		name: TRACKING_TAGS.repo,
+		value: repoTag
+	});
+	if (item.id !== void 0) tags.push({
+		name: TRACKING_TAGS.id,
+		value: item.id
+	});
+	return [...tags, ...item.assetTags ?? []];
+}
+// src/sync/matching.js
+function singleMatch(matches, kind, name) {
+	if (matches.length > 1) {
+		const ids = matches.map(({ id }) => id).join(", ");
+		throw new Error(`Ambiguous ${kind} "${name}": BookStack IDs ${ids}`);
+	}
+	return matches[0];
+}
+function tagValues(entry, name) {
+	return (entry.tags ?? []).filter((tag) => tag.name.toLowerCase() === name).map((tag) => tag.value);
+}
+/**
+* Checks whether any tag of an entry names the item's source or stable ID,
+* including tags that appear more than once.
+*/
+function mentionsItem(entry, item) {
+	if (tagValues(entry, TRACKING_TAGS.source).includes(item.source)) return true;
+	return item.id !== void 0 && tagValues(entry, TRACKING_TAGS.id).includes(item.id);
+}
+/**
+* Fails when an entry for the item carries a tracking tag twice, because it is
+* unclear which repository owns it.
+*/
+function rejectDuplicateTracking(entries, kind, item) {
+	const broken = entries.find((entry) => readTracking(entry).ambiguous && mentionsItem(entry, item));
+	if (broken) throw new Error(`BookStack ${kind} ${broken.id} has duplicate tracking tags`);
+}
+/**
+* Lists the entries tracked for an item.
+*
+* A stable ID wins over the source path. Without an ID match, a source match
+* counts only if the entry has no other ID, which keeps an existing page when
+* the file gains an ID.
+*/
+function trackedCandidates(entries, item) {
+	const byId = item.id === void 0 ? [] : entries.filter((entry) => readTracking(entry).id === item.id);
+	if (byId.length > 0) return byId;
+	return entries.filter((entry) => {
+		const tracking = readTracking(entry);
+		return tracking.source === item.source && (item.id === void 0 || tracking.id === void 0);
+	});
+}
+function warnAboutOtherOwners(candidates, { kind, item, warn }) {
+	for (const entry of candidates) {
+		const owner = readTracking(entry).repo ?? "a repository without repo-tag";
+		warn(`Leaving BookStack ${kind} ${entry.id} alone: "${item.source}" is tracked there by ${owner}`);
+	}
+}
+/**
+* Returns the entry this repository tracks for an item. Entries that other
+* repositories track for it are reported through `warn` and left alone.
+* @param {object} options
+* @param {object[]} options.entries Pages or chapters of the book inventory.
+* @param {string} options.kind `KIND.page` or `KIND.chapter`.
+* @param {{source: string, name: string, id?: string}} options.item
+* @param {string|false} options.repoTag
+* @param {(message: string) => void} options.warn
+* @returns {object|undefined}
+*/
+function findTracked(options) {
+	const { entries, kind, item, repoTag } = options;
+	rejectDuplicateTracking(entries, kind, item);
+	const candidates = trackedCandidates(entries, item);
+	const owned = singleMatch(candidates.filter((entry) => hasRepository(readTracking(entry), repoTag)), kind, item.name);
+	if (!owned) warnAboutOtherOwners(candidates, options);
+	return owned;
+}
+/**
+* Loads the tags of an entry that the inventory listed without them.
+*/
+async function loadTags({ client, kind }, entry) {
+	if (Array.isArray(entry.tags)) return;
+	const details = await client.request("GET", `${ENDPOINTS[kind]}/${entry.id}`);
+	if (!Array.isArray(details?.tags)) throw new Error(`BookStack ${kind} ${entry.id} did not return its tags`);
+	entry.tags = details.tags;
+}
+/**
+* Returns the single entry with the item's name and no tracking tags, such as
+* a page created by v1. Entries without tags in the inventory are fetched to
+* be sure they are untracked.
+*/
+async function findAdoptable(options) {
+	const { entries, kind, item } = options;
+	const sameName = entries.filter((entry) => entry.name === item.name);
+	for (const entry of sameName) await loadTags(options, entry);
+	return singleMatch(sameName.filter((entry) => Object.keys(readTracking(entry)).length === 0), kind, item.name);
+}
+/**
+* Finds the page or chapter an item syncs to.
+*
+* That is the entry this repository tracks for it, or else a single untracked
+* entry with the same name. Fails when either lookup is ambiguous.
+* @param {object} options
+* @param {{request: Function}} options.client
+* @param {object[]} options.entries Pages or chapters of the book inventory.
+* @param {string} options.kind `KIND.page` or `KIND.chapter`.
+* @param {{source: string, name: string, id?: string}} options.item
+* @param {string|false} options.repoTag
+* @param {(message: string) => void} options.warn
+* @returns {Promise<{existing?: object, adopted: boolean}>}
+*/
+async function findExisting(options) {
+	const owned = findTracked(options);
+	if (owned) return {
+		existing: owned,
+		adopted: false
+	};
+	const adoptable = await findAdoptable(options);
+	return {
+		existing: adoptable,
+		adopted: adoptable !== void 0
+	};
+}
+// src/sync/links.js
+/**
+* Kinds of file or directory a relative link can point to.
+*/
+const TARGET = Object.freeze({
+	page: "page",
+	chapter: "chapter",
+	book: "book",
+	file: "file",
+	directory: "directory",
+	missing: "missing"
+});
+/**
+* @typedef {object} RepositoryLocation Where the files of the repository can
+*   be viewed on GitHub.
+* @property {string} serverUrl Such as `https://github.com`.
+* @property {string} repository Such as `owner/repository`.
+* @property {string} ref The branch, tag or commit the run syncs.
+*/
+/**
+* Returns where GitHub shows the files of the synced repository, from the
+* environment of a GitHub Actions run.
+*
+* A branch or tag is preferred over the commit, so links stay the same from
+* one commit to the next and pages are not updated on every run.
+* @param {Record<string, string|undefined>} env
+* @returns {RepositoryLocation|undefined} Nothing outside GitHub Actions.
+*/
+function repositoryLocation(env) {
+	const ref = ["branch", "tag"].includes(env.GITHUB_REF_TYPE) && env.GITHUB_REF_NAME ? env.GITHUB_REF_NAME : env.GITHUB_SHA;
+	if (!env.GITHUB_SERVER_URL || !env.GITHUB_REPOSITORY || !ref) return;
+	return {
+		serverUrl: env.GITHUB_SERVER_URL.replace(/\/+$/, ""),
+		repository: env.GITHUB_REPOSITORY,
+		ref
+	};
+}
+function isPageId(id) {
+	return Number.isSafeInteger(id) && id > 0;
+}
+function fragmentOf(url) {
+	const index = url.indexOf("#");
+	return index === -1 ? "" : url.slice(index + 1);
+}
+function encodePath(path) {
+	return path.split("/").map(encodeURIComponent).join("/");
+}
+function isGitMetadata$1(source) {
+	return source.split("/").some((segment) => segment.toLowerCase() === ".git");
+}
+/**
+* Creates the link index of one sync.
+*
+* It knows every page and chapter the sync writes, learns their IDs as the
+* sync goes on and turns relative links into links that work in BookStack.
+* @param {object} options
+* @param {{request: Function}} options.client
+* @param {string} options.baseUrl Base URL of the BookStack installation.
+* @param {string} options.workspace Real path of the workspace.
+* @param {string|false} options.repoTag
+* @param {RepositoryLocation} [options.location]
+* @param {import("./target-run.js").TargetRun[]} options.runs Prepared
+*   targets.
+*/
+function createLinkIndex(options) {
+	const { client, workspace, repoTag, location } = options;
+	const baseUrl = options.baseUrl.replace(/\/+$/, "");
+	/** Syncable pages by absolute file path. */
+	const pages = /* @__PURE__ */ new Map();
+	/** Chapter directories and book roots by absolute path. */
+	const directories = /* @__PURE__ */ new Map();
+	for (const run of options.runs) {
+		for (const page of run.syncablePages([...run.pages.keys()])) pages.set(page.path, {
+			page,
+			run
+		});
+		for (const { directory } of run.layout?.chapters ?? []) directories.set(directory, {
+			kind: TARGET.chapter,
+			run,
+			directory
+		});
+		if (run.target.bookId !== void 0 && run.target.resolvedPath) directories.set(run.target.resolvedPath, {
+			kind: TARGET.book,
+			run
+		});
+	}
+	const pageIds = /* @__PURE__ */ new Map();
+	const chapterIds = /* @__PURE__ */ new Map();
+	const pageHtml = /* @__PURE__ */ new Map();
+	const chapterSlugs = /* @__PURE__ */ new Map();
+	const warned = /* @__PURE__ */ new Set();
+	function sourceOf(path) {
+		return relative(workspace, path).split(sep$1).join("/");
+	}
+	function trackedId(entries, kind, item) {
+		try {
+			return findTracked({
+				entries,
+				kind,
+				item,
+				repoTag,
+				warn: () => {}
+			})?.id;
+		} catch {
+			return;
+		}
+	}
+	function pageIdOf({ page, run }) {
+		if (!pageIds.has(page.path) && run.inventory) {
+			const id = trackedId(run.inventory.pages, KIND.page, page);
+			pageIds.set(page.path, id);
+		}
+		return pageIds.get(page.path);
+	}
+	function chapterIdOf({ run, directory }) {
+		if (!chapterIds.has(directory) && run.inventory) {
+			const item = {
+				source: sourceOf(directory),
+				name: ""
+			};
+			const id = trackedId(run.inventory.chapters, KIND.chapter, item);
+			chapterIds.set(directory, id);
+		}
+		return chapterIds.get(directory);
+	}
+	function htmlOf(id) {
+		if (!pageHtml.has(id)) {
+			const html = client.request("GET", `${ENDPOINTS.page}/${id}`).then((page) => typeof page?.html === "string" ? page.html : "").catch(() => "");
+			pageHtml.set(id, html);
+		}
+		return pageHtml.get(id);
+	}
+	function chapterSlugsOf(id) {
+		if (!chapterSlugs.has(id)) chapterSlugs.set(id, client.request("GET", `${ENDPOINTS.chapter}/${id}`));
+		return chapterSlugs.get(id);
+	}
+	/**
+	* Reports a link problem once, and only when the final links of the page
+	* are built, since earlier ones may still change.
+	*/
+	function warn({ run, report }, message) {
+		if (report && !warned.has(message)) {
+			warned.add(message);
+			run.warn(message);
+		}
+	}
+	/**
+	* Finds what a link path points to, following symlinks inside the
+	* workspace.
+	*/
+	async function locate(path) {
+		let canonical;
+		try {
+			canonical = await realpath(path);
+		} catch (error) {
+			if (error.code === "ENOENT" || error.code === "ENOTDIR") return { kind: TARGET.missing };
+			throw error;
+		}
+		if (!isWithin(workspace, canonical) || isGitMetadata$1(sourceOf(canonical))) return { kind: TARGET.missing };
+		const page = pages.get(path) ?? pages.get(canonical);
+		if (page) return {
+			kind: TARGET.page,
+			...page
+		};
+		const directory = directories.get(path) ?? directories.get(canonical);
+		if (directory) return directory;
+		return {
+			kind: (await lstat$1(canonical)).isDirectory() ? TARGET.directory : TARGET.file,
+			source: sourceOf(canonical)
+		};
+	}
+	function repositoryUrl(source, kind, fragment) {
+		if (!location) return;
+		const view = kind === TARGET.directory ? "tree" : "blob";
+		const { serverUrl, repository, ref } = location;
+		const url = `${serverUrl}/${repository}/${view}/${encodePath(ref)}/${encodePath(source)}`;
+		return fragment ? `${url}#${fragment}` : url;
+	}
+	async function anchorFor(from, target, id, fragment) {
+		const anchor = resolveAnchor(target.page.headings, await htmlOf(id), fragment);
+		if (!anchor.found) warn(from, `${from.page.source}: link to "${target.page.source}#${fragment}" does not match a heading, so it opens the page`);
+		return anchor.id;
+	}
+	async function pageUrl(from, target, fragment) {
+		const id = pageIdOf(target);
+		if (!isPageId(id)) return repositoryUrl(target.page.source, TARGET.file, fragment);
+		const url = `${baseUrl}/link/${id}`;
+		const anchor = fragment && await anchorFor(from, target, id, fragment);
+		return anchor ? `${url}#${anchor}` : url;
+	}
+	async function chapterUrl(target) {
+		const id = chapterIdOf(target);
+		if (!isPageId(id)) return repositoryUrl(sourceOf(target.directory), TARGET.directory);
+		const chapter = await chapterSlugsOf(id);
+		return `${baseUrl}/books/${chapter.book_slug}/chapter/${chapter.slug}`;
+	}
+	function bookUrl({ run }) {
+		const slug = run.inventory?.slug;
+		if (!slug) return repositoryUrl(sourceOf(run.target.resolvedPath), TARGET.directory);
+		return `${baseUrl}/books/${slug}`;
+	}
+	/**
+	* Returns the link for a fragment of the page itself, such as
+	* `#requirements`.
+	*/
+	async function ownAnchor(from, fragment) {
+		const id = pageIdOf(from);
+		if (!isPageId(id)) return;
+		const anchor = await anchorFor(from, from, id, fragment);
+		return anchor ? `#${anchor}` : void 0;
+	}
+	/**
+	* Returns the BookStack or GitHub URL for one link, or `undefined` to
+	* keep the link as written.
+	*/
+	async function urlFor(from, url) {
+		if (url.startsWith("#")) return url.length > 1 ? ownAnchor(from, url.slice(1)) : void 0;
+		const path = relativeDestination(from.page.path, url);
+		if (!path) return;
+		const fragment = fragmentOf(url);
+		const target = await locate(path);
+		switch (target.kind) {
+			case TARGET.page: return pageUrl(from, target, fragment);
+			case TARGET.chapter: return chapterUrl(target);
+			case TARGET.book: return bookUrl(target);
+			case TARGET.missing:
+				warn(from, `${from.page.source}: link "${url}" points to no file in the repository`);
+				return;
+			default: return repositoryUrl(target.source, target.kind, fragment);
+		}
+	}
+	return {
+		/**
+		* Returns the Markdown of a page with its relative links rewritten.
+		*
+		* Links to synced files lead to their page, chapter or book.
+		* Links to other files of the repository lead to GitHub. Links to
+		* missing files are kept and reported through the target's warnings
+		* when `report` is set.
+		* @param {object} page A syncable page.
+		* @param {import("./target-run.js").TargetRun} run
+		* @param {{report?: boolean}} [options]
+		*/
+		async rewrite(page, run, { report = false } = {}) {
+			const from = {
+				page,
+				run,
+				report
+			};
+			const replacements = [];
+			for (const link of markdownDestinations(page.markdown, DESTINATION.link)) {
+				const url = await urlFor(from, link.url);
+				if (url !== void 0 && url !== link.url) replacements.push({
+					...link,
+					url
+				});
+			}
+			return rewriteDestinations(page.markdown, replacements);
+		},
+		/**
+		* Notes the ID of a synced page. A written page gets new HTML, so its
+		* cached HTML is dropped.
+		* @param {string} path Absolute path of the Markdown file.
+		* @param {{status: string, id: number|string}} result
+		* @param {boolean} written
+		*/
+		notePage(path, { id }, written) {
+			pageIds.set(path, id);
+			if (written) pageHtml.delete(id);
+		},
+		/**
+		* Notes the ID of a synced chapter. A written chapter can get a new
+		* slug, so its cached slug is dropped.
+		* @param {string} directory
+		* @param {{status: string, id: number|string}} result
+		* @param {boolean} written
+		*/
+		noteChapter(directory, { id }, written) {
+			chapterIds.set(directory, id);
+			if (written) chapterSlugs.delete(id);
+		}
+	};
+}
+// src/sync/report.js
+const SUMMARY_TITLE = "BookStack Sync";
+const COLUMNS = Object.freeze([...Object.values(STATUS), "total"]);
+const HTML_ESCAPES = Object.freeze({
+	"&": "&amp;",
+	"<": "&lt;",
+	">": "&gt;",
+	"\"": "&quot;",
+	"'": "&#39;"
+});
+/**
+* Escapes text for the job summary, a Markdown file of HTML blocks. Line
+* breaks become `<br>`, because a blank line would end the HTML block and
+* let the rest of the text render as Markdown.
+* @param {unknown} value
+*/
+function escapeHtml(value) {
+	return String(value).replace(/[&<>"']/g, (match) => HTML_ESCAPES[match]).replace(/\r\n|\r|\n/g, "<br>");
+}
+function capitalize(text) {
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+/**
+* Names a target with its destination, such as `docs (book 12)`.
+*/
+function targetLabel({ path, bookId, chapterId }) {
+	return `${path} (${chapterId === void 0 ? `book ${bookId}` : `chapter ${chapterId}`})`;
+}
+/**
+* Describes an operation in one line, such as `created page docs/guide.md`.
+*/
+function describe({ status, kind, source, upload }) {
+	return upload ? `${status} ${kind} ${upload} of ${source}` : `${status} ${kind} ${source}`;
+}
+/**
+* Keeps a log message on one line. The runner reads log lines that start with
+* `::` as workflow commands, so a file name with a line break could otherwise
+* issue one. `core.info` writes its message unchanged.
+* @param {string} text
+*/
+function singleLine(text) {
+	return text.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
+}
+function allOperations(targets) {
+	return targets.flatMap(({ operations }) => operations);
+}
+/**
+* Counts operations per status plus their total, for the outputs and the
+* summary table. Only the `COUNTED_KINDS` count.
+* @param {{status: string, kind: string}[]} operations
+* @returns {Record<string, number>}
+*/
+function countOperations(operations) {
+	const counts = Object.fromEntries(COLUMNS.map((column) => [column, 0]));
+	for (const { status, kind } of operations) {
+		if (!COUNTED_KINDS.includes(kind)) continue;
+		counts[status]++;
+		counts.total++;
+	}
+	return counts;
+}
+/**
+* Logs the warnings and operations of one target in a collapsible group.
+* Failures become errors annotated with the source file, and every other
+* operation is logged as info.
+*/
+async function logTarget(actions, target, dryRun) {
+	const prefix = dryRun ? "Dry run: " : "";
+	await actions.group(targetLabel(target), async () => {
+		for (const warning of target.warnings) actions.warning(warning, { file: target.path });
+		for (const operation of target.operations) if (operation.status === STATUS.failed) actions.error(operation.reason, { file: operation.source });
+		else actions.info(singleLine(`${prefix}${describe(operation)}`));
+	});
+}
+/**
+* Builds one table row with the escaped label and one count per column.
+*/
+function tableRow(label, counts) {
+	return [escapeHtml(label), ...COLUMNS.map((column) => String(counts[column]))];
+}
+/**
+* Builds the count table with a header, one row per target and a totals row.
+*/
+function countsTable(targets, totals) {
+	return [
+		["Target", ...COLUMNS].map((column) => ({
+			header: true,
+			data: capitalize(column)
+		})),
+		...targets.map((target) => tableRow(targetLabel(target), countOperations(target.operations))),
+		tableRow("Totals", totals)
+	];
+}
+/**
+* Lists every failure as escaped text, starting with an error that stopped
+* the whole sync.
+*/
+function failureItems({ targets, error }) {
+	const failures = allOperations(targets).filter(({ status }) => status === STATUS.failed).map(({ source, reason }) => `${source}: ${reason}`);
+	return (error ? [error.message, ...failures] : failures).map(escapeHtml);
+}
+/**
+* Builds the HTML list of changes a dry run would make.
+*/
+function plannedChanges(targets) {
+	const items = allOperations(targets).filter(({ status }) => status !== STATUS.failed && status !== STATUS.skipped).map((operation) => `<li>${escapeHtml(describe(operation))}</li>`);
+	return items.length ? `<ul>${items.join("")}</ul>` : "<p>No changes planned.</p>";
+}
+/**
+* Writes the job summary with a count table per target, the failures and,
+* for a dry run, the planned changes.
+*/
+async function writeSummary(summary, result, totals) {
+	summary.addHeading(SUMMARY_TITLE, 2);
+	if (result.dryRun) summary.addRaw("<p><strong>Dry run:</strong> no changes were written to BookStack.</p>", true);
+	summary.addTable(countsTable(result.targets, totals));
+	const failures = failureItems(result);
+	if (failures.length) summary.addHeading("Failures", 3).addList(failures);
+	if (result.dryRun) summary.addDetails("Planned changes", plannedChanges(result.targets));
+	await summary.write();
+}
+/**
+* Reports a sync run. It logs every target, sets one output per status and
+* the total, and writes the job summary when one is given. A summary that
+* cannot be written only causes a warning, because the sync itself is done.
+* @param {typeof import("@actions/core")} actions
+* @param {{targets: object[], dryRun?: boolean, error?: Error}} result
+* @param {typeof import("@actions/core").summary} [summary]
+*/
+async function reportRun(actions, result, summary) {
+	for (const target of result.targets) await logTarget(actions, target, result.dryRun);
+	const totals = countOperations(allOperations(result.targets));
+	for (const [status, count] of Object.entries(totals)) actions.setOutput(status, count);
+	if (!summary) return;
+	try {
+		await writeSummary(summary, result, totals);
+	} catch (error) {
+		actions.warning(`Could not write the BookStack job summary: ${error.message}`);
+	}
+}
+// node_modules/balanced-match/dist/esm/index.js
+const range = (a, b, str) => {
+	let begs, beg, left, right = void 0, result;
+	let ai = str.indexOf(a);
+	let bi = str.indexOf(b, ai + 1);
+	let i = ai;
+	if (ai >= 0 && bi > 0) {
+		if (a === b) return [ai, bi];
+		begs = [];
+		left = str.length;
+		while (i >= 0 && !result) {
+			if (i === ai) {
+				begs.push(i);
+				ai = str.indexOf(a, i + 1);
+			} else if (begs.length === 1) {
+				const r = begs.pop();
+				if (r !== void 0) result = [r, bi];
+			} else {
+				beg = begs.pop();
+				if (beg !== void 0 && beg < left) {
+					left = beg;
+					right = bi;
+				}
+				bi = str.indexOf(b, i + 1);
+			}
+			i = ai < bi && ai >= 0 ? ai : bi;
+		}
+		if (begs.length && right !== void 0) result = [left, right];
+	}
+	return result;
+};
+// node_modules/brace-expansion/dist/esm/index.js
+const escSlash = "\0SLASH" + Math.random().toFixed(16) + "\0";
+const escOpen = "\0OPEN" + Math.random().toFixed(16) + "\0";
+const escClose = "\0CLOSE" + Math.random().toFixed(16) + "\0";
+const escComma = "\0COMMA" + Math.random().toFixed(16) + "\0";
+const escPeriod = "\0PERIOD" + Math.random().toFixed(16) + "\0";
+const escSlashPattern = new RegExp(escSlash, "g");
+const escOpenPattern = new RegExp(escOpen, "g");
+const escClosePattern = new RegExp(escClose, "g");
+const escCommaPattern = new RegExp(escComma, "g");
+const escPeriodPattern = new RegExp(escPeriod, "g");
+const slashPattern = /\\\\/g;
+const openPattern = /\\{/g;
+const closePattern = /\\}/g;
+const commaPattern = /\\,/g;
+const periodPattern = /\\\./g;
+const EXPANSION_MAX = 1e5;
+const EXPANSION_MAX_LENGTH = 4e6;
+const EXPANSION_MAX_DEPTH = 1e3;
+const EXPANSION_MAX_REWRITES = 1e3;
+const EXPANSION_MAX_STEPS = 2e7;
+const CALL_STEPS = 16;
+function numeric(str) {
+	return !isNaN(str) ? parseInt(str, 10) : str.charCodeAt(0);
+}
+function escapeBraces(str) {
+	return str.replace(slashPattern, escSlash).replace(openPattern, escOpen).replace(closePattern, escClose).replace(commaPattern, escComma).replace(periodPattern, escPeriod);
+}
+function unescapeBraces(str) {
+	return str.replace(escSlashPattern, "\\").replace(escOpenPattern, "{").replace(escClosePattern, "}").replace(escCommaPattern, ",").replace(escPeriodPattern, ".");
+}
+function pushAll(target, items) {
+	for (let i = 0; i < items.length; i++) target.push(items[i]);
+}
+function balancedWithBudget(str, masked, budget) {
+	if (budget.remaining < 0) return;
+	const r = range("{", "}", masked);
+	const unmatched = r !== void 0 && masked.indexOf("{") < r[0];
+	budget.remaining -= r && !unmatched ? r[1] + 1 : str.length;
+	if (!r || budget.remaining < 0) return;
+	return {
+		end: r[1],
+		pre: str.slice(0, r[0]),
+		body: str.slice(r[0] + 1, r[1]),
+		post: str.slice(r[1] + 1),
+		unmatched
+	};
+}
+function maskUnmatchedOpens(masked, budget) {
+	budget.remaining -= masked.length;
+	const open = [];
+	for (let i = 0; i < masked.length; i++) {
+		const c = masked.charCodeAt(i);
+		if (c === 123) open.push(i);
+		else if (c === 125 && open.length) open.pop();
+	}
+	let out = "";
+	let last = 0;
+	for (let i = 0; i < open.length; i++) {
+		const at = open[i];
+		out += masked.slice(last, at) + "\0";
+		last = at + 1;
+	}
+	return out + masked.slice(last);
+}
+function commaSetFollows(str, budget) {
+	budget.remaining -= str.length;
+	if (budget.remaining < 0) return false;
+	let close = false;
+	for (let i = str.length - 1; i >= 0; i--) {
+		const c = str.charCodeAt(i);
+		if (c === 125) close = true;
+		else if (c === 10 || c === 13 || c === 8232 || c === 8233) close = false;
+		else if (c === 44 && close && str.charCodeAt(i + 1) !== 44) return true;
+	}
+	return false;
+}
+/**
+* Basically just str.split(","), but handling cases
+* where we have nested braced sections, which should be
+* treated as individual members, like {a,{b,c},d}
+*
+* Returns `undefined` if the step budget runs out before the whole set is
+* split, since splitting what is left on every comma would tear apart the
+* nested sets it still holds.
+*/
+function parseCommaParts(str, budget) {
+	const parts = [];
+	let carry = "";
+	for (;;) {
+		const m = balancedWithBudget(str, str, budget);
+		if (budget.remaining < 0) return;
+		if (!m) {
+			const tail = str.split(",");
+			tail[0] = carry + tail[0];
+			pushAll(parts, tail);
+			return parts;
+		}
+		const { pre, body, post } = m;
+		const p = pre.split(",");
+		p[0] = carry + p[0];
+		p[p.length - 1] += "{" + body + "}";
+		if (!post.length) {
+			pushAll(parts, p);
+			return parts;
+		}
+		carry = p.pop();
+		pushAll(parts, p);
+		str = post;
+	}
+}
+function bound(value, fallback) {
+	return value === void 0 || isNaN(value) ? fallback : value;
+}
+function expand(str, options = {}) {
+	if (!str) return [];
+	const max = bound(options.max, EXPANSION_MAX);
+	const maxLength = bound(options.maxLength, EXPANSION_MAX_LENGTH);
+	const maxDepth = bound(options.maxDepth, EXPANSION_MAX_DEPTH);
+	const maxRewrites = bound(options.maxRewrites, EXPANSION_MAX_REWRITES);
+	const maxSteps = bound(options.maxSteps, EXPANSION_MAX_STEPS);
+	if (str.slice(0, 2) === "{}") str = "\\{\\}" + str.slice(2);
+	return expand_(escapeBraces(str), max, maxLength, maxDepth, 0, maxRewrites, { remaining: maxSteps }, true).map(unescapeBraces);
+}
+function embrace(str) {
+	return "{" + str + "}";
+}
+function isPadded(el) {
+	return /^-?0\d/.test(el);
+}
+function lte(i, y) {
+	return i <= y;
+}
+function gte(i, y) {
+	return i >= y;
+}
+function combine(acc, pre, values, max, maxLength, dropEmpties, budget) {
+	const out = [];
+	let length = 0;
+	let nonEmpty;
+	outer: for (let a = 0; a < acc.length; a++) {
+		const prefix = acc[a] + pre;
+		let vs = values;
+		if (dropEmpties && !prefix) {
+			if (!nonEmpty) nonEmpty = values.filter((v) => v);
+			vs = nonEmpty;
+		}
+		for (let v = 0; v < vs.length; v++) {
+			if (out.length >= max) break outer;
+			const expansion = prefix + vs[v];
+			if (length + expansion.length > maxLength) break outer;
+			out.push(expansion);
+			length += expansion.length;
+		}
+	}
+	budget.remaining -= out.length;
+	return out;
+}
+function expandSequence(body, isAlphaSequence, max, maxLength, budget) {
+	const n = body.split(/\.\./);
+	const N = [];
+	/* c8 ignore start */
+	if (n[0] === void 0 || n[1] === void 0) return N;
+	/* c8 ignore stop */
+	const x = numeric(n[0]);
+	const y = numeric(n[1]);
+	const width = Math.max(n[0].length, n[1].length);
+	let incr = n.length === 3 && n[2] !== void 0 ? Math.max(Math.abs(numeric(n[2])), 1) : 1;
+	let test = lte;
+	if (y < x) {
+		incr *= -1;
+		test = gte;
+	}
+	const pad = n.some(isPadded);
+	const cost = pad ? width : 1;
+	let length = 0;
+	for (let i = x; test(i, y) && N.length < max; i += incr) {
+		budget.remaining -= cost;
+		if (budget.remaining < 0) return;
+		let c;
+		if (isAlphaSequence) {
+			c = String.fromCharCode(i);
+			if (c === "\\") c = "";
+		} else {
+			c = String(i);
+			if (pad) {
+				const need = width - c.length;
+				if (need > 0) {
+					const z = new Array(need + 1).join("0");
+					if (i < 0) c = "-" + z + c.slice(1);
+					else c = z + c;
+				}
+			}
+		}
+		if (length + c.length > maxLength) break;
+		N.push(c);
+		length += c.length;
+	}
+	return N;
+}
+function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTop) {
+	budget.remaining -= CALL_STEPS;
+	if (depth > maxDepth) return [str];
+	let acc = [""];
+	let rewrites = 0;
+	let dropEmpties = false;
+	let firstGroup = true;
+	let masked = str;
+	for (;;) {
+		const m = balancedWithBudget(str, masked, budget);
+		if (!m) return combine(acc, str, [""], max, maxLength, dropEmpties, budget);
+		if (m.unmatched) masked = maskUnmatchedOpens(masked, budget);
+		const pre = m.pre;
+		const literal = () => combine(acc, pre + "{" + m.body + "}" + m.post, [""], max, maxLength, dropEmpties, budget);
+		if (/\$$/.test(pre)) {
+			acc = combine(acc, pre + "{" + m.body + "}", [""], max, maxLength, dropEmpties && !m.post.length, budget);
+			firstGroup = false;
+			if (!m.post.length) break;
+			str = m.post;
+			masked = masked.slice(m.end + 1);
+			continue;
+		}
+		const isNumericSequence = /^-?\d+\.\.-?\d+(?:\.\.-?\d+)?$/.test(m.body);
+		const isAlphaSequence = /^[a-zA-Z]\.\.[a-zA-Z](?:\.\.-?\d+)?$/.test(m.body);
+		const isSequence = isNumericSequence || isAlphaSequence;
+		const isOptions = m.body.indexOf(",") >= 0;
+		if (!isSequence && !isOptions) {
+			if (rewrites < maxRewrites && commaSetFollows(m.post, budget)) {
+				rewrites++;
+				str = m.pre + "{" + m.body + escClose + m.post;
+				masked = masked.slice(0, m.end) + escClose + masked.slice(m.end + 1);
+				isTop = true;
+				continue;
+			}
+			return literal();
+		}
+		if (firstGroup) {
+			dropEmpties = isTop && !isSequence;
+			firstGroup = false;
+		}
+		let values;
+		if (isSequence) {
+			values = expandSequence(m.body, isAlphaSequence, max, maxLength, budget);
+			if (!values) return literal();
+		} else {
+			let n = parseCommaParts(m.body, budget);
+			if (!n) return literal();
+			if (n.length === 1 && n[0] !== void 0) {
+				n = expand_(n[0], max, maxLength, maxDepth, depth + 1, maxRewrites, budget, false).map(embrace);
+				if (budget.remaining < 0) return literal();
+				/* c8 ignore start */
+				if (n.length === 1) {
+					const next = combine(acc, pre + n[0], [""], max, maxLength, dropEmpties && !m.post.length, budget);
+					if (budget.remaining < 0) return literal();
+					acc = next;
+					if (!m.post.length) break;
+					str = m.post;
+					masked = masked.slice(m.end + 1);
+					continue;
+				}
+			}
+			let dropsEmpties = dropEmpties && !m.post.length && !pre;
+			for (let d = 0; dropsEmpties && d < acc.length; d++) if (acc[d]) dropsEmpties = false;
+			values = [];
+			let valuesLength = 0;
+			outer: for (let j = 0; j < n.length; j++) {
+				const expanded = expand_(n[j], max, maxLength, maxDepth, depth + 1, maxRewrites, budget, false);
+				if (budget.remaining < 0) return literal();
+				for (let k = 0; k < expanded.length; k++) {
+					const v = expanded[k];
+					if (dropsEmpties && !v) continue;
+					if (values.length >= max || valuesLength + v.length > maxLength) break outer;
+					values.push(v);
+					valuesLength += v.length;
+				}
+			}
+		}
+		const next = combine(acc, pre, values, max, maxLength, dropEmpties && !m.post.length, budget);
+		if (budget.remaining < 0) return literal();
+		acc = next;
+		if (!m.post.length) break;
+		str = m.post;
+		masked = masked.slice(m.end + 1);
+	}
+	return acc;
+}
+// node_modules/@isaacs/nonrecursive-glob-match/dist/esm/numeric-range.js
+const digit = (a, b) => a === b ? {
+	t: "lit",
+	ch: String(a)
+} : {
+	t: "class",
+	re: new RegExp(`^[${a}-${b}]$`)
+};
+const prefix = (d, alts) => alts.map((s) => [digit(d, d), ...s]);
+const fixed = (a, b) => {
+	if (!a) return [[]];
+	let lo = +a[0];
+	let hi = +b[0];
+	const ra = a.slice(1);
+	const rb = b.slice(1);
+	if (lo === hi) return prefix(lo, fixed(ra, rb));
+	const zeros = "0".repeat(ra.length);
+	const nines = "9".repeat(ra.length);
+	const out = [];
+	if (ra !== zeros) out.push(...prefix(lo++, fixed(ra, nines)));
+	const last = rb === nines ? [] : prefix(hi--, fixed(zeros, rb));
+	if (lo <= hi) out.push([digit(lo, hi), ...Array.from(ra, () => digit(0, 9))]);
+	out.push(...last);
+	return out;
+};
+const nonneg = (a, b, width) => {
+	if (width) return fixed(String(a).padStart(width, "0"), String(b).padStart(width, "0"));
+	const out = [];
+	for (let len = String(a).length; len <= String(b).length; len++) {
+		const lo = Math.max(a, len === 1 ? 0 : 10 ** (len - 1));
+		const hi = Math.min(b, 10 ** len - 1);
+		out.push(...fixed(String(lo), String(hi)));
+	}
+	return out;
+};
+/**
+* The strings that the bash brace expansion `{lo..hi}` makes, as
+* the alternatives of an `@(...)` extglob. Each one is a sequence of
+* digits and digit classes, so there are only a few of them, even for
+* a large range.
+*
+* If either end has a leading zero, such as `{01..10}`, each number
+* has leading zeros to make it as long as the longer end, counting a
+* `-` sign. So `{-05..3}` makes `-05` to `-01`, then `000` to `003`.
+*
+* Returns undefined if either end is not a safe integer.
+*/
+const numericRange = (loStr, hiStr) => {
+	let lo = Number(loStr);
+	let hi = Number(hiStr);
+	if (!Number.isSafeInteger(lo) || !Number.isSafeInteger(hi)) return;
+	if (lo > hi) [lo, hi] = [hi, lo];
+	const width = /^-?0\d/.test(loStr) || /^-?0\d/.test(hiStr) ? Math.max(loStr.length, hiStr.length) : 0;
+	const out = [];
+	if (lo < 0) {
+		const neg = nonneg(Math.max(-hi, 1), -lo, width && width - 1);
+		out.push(...neg.map((s) => [{
+			t: "lit",
+			ch: "-"
+		}, ...s]));
+	}
+	if (hi >= 0) out.push(...nonneg(Math.max(lo, 0), hi, width));
+	return out;
+};
+// node_modules/@isaacs/nonrecursive-glob-match/dist/esm/parse-class.js
+const posixClasses = {
+	"[:alnum:]": ["\\p{L}\\p{Nl}\\p{Nd}"],
+	"[:alpha:]": ["\\p{L}\\p{Nl}"],
+	"[:ascii:]": ["\\x00-\\x7f"],
+	"[:blank:]": ["\\p{Zs}\\t"],
+	"[:cntrl:]": ["\\p{Cc}"],
+	"[:digit:]": ["\\p{Nd}"],
+	"[:graph:]": ["\\p{Z}\\p{C}", true],
+	"[:lower:]": ["\\p{Ll}"],
+	"[:print:]": ["\\p{C}", true],
+	"[:punct:]": ["\\p{P}\\p{S}"],
+	"[:space:]": ["\\p{Z}\\t\\r\\n\\v\\f"],
+	"[:upper:]": ["\\p{Lu}"],
+	"[:word:]": ["\\p{L}\\p{Nl}\\p{Nd}\\p{Pc}"],
+	"[:xdigit:]": ["A-Fa-f0-9"]
+};
+const braceEscape = (s) => s.replace(/[[\]\\-]/g, "\\$&");
+const noMatch = /$./;
+const parseClass = (glob, position, nocase = false, form) => {
+	const norm = (c) => {
+		const n = form ? c.normalize(form) : c;
+		return [...n].length === 1 ? n : c;
+	};
+	const pos = position;
+	/* c8 ignore start */
+	if (glob.charAt(pos) !== "[") throw new Error("not in a brace expression");
+	/* c8 ignore stop */
+	const ranges = [];
+	const negs = [];
+	let i = pos + 1;
+	let sawStart = false;
+	let escaping = false;
+	let negate = false;
+	let endPos = pos;
+	let rangeStart = "";
+	WHILE: while (i < glob.length) {
+		const c = String.fromCodePoint(glob.codePointAt(i));
+		if ((c === "!" || c === "^") && i === pos + 1) {
+			negate = true;
+			i++;
+			continue;
+		}
+		if (c === "]" && sawStart && !escaping) {
+			endPos = i + 1;
+			break;
+		}
+		sawStart = true;
+		if (c === "\\") {
+			if (!escaping) {
+				escaping = true;
+				i++;
+				continue;
+			}
+		}
+		if (c === "[" && !escaping) {
+			for (const [cls, [unip, neg]] of Object.entries(posixClasses)) if (glob.startsWith(cls, i)) {
+				if (rangeStart) return [noMatch, glob.length - pos];
+				i += cls.length;
+				if (neg) negs.push(unip);
+				else ranges.push(unip);
+				continue WHILE;
+			}
+		}
+		escaping = false;
+		const n = norm(c);
+		if (rangeStart) {
+			if (n.codePointAt(0) > rangeStart.codePointAt(0)) ranges.push(braceEscape(rangeStart) + "-" + braceEscape(n));
+			else if (n === rangeStart) ranges.push(braceEscape(n));
+			rangeStart = "";
+			i += c.length;
+			continue;
+		}
+		if (glob.startsWith("-]", i + c.length)) {
+			ranges.push(braceEscape(n + "-"));
+			i += c.length + 1;
+			continue;
+		}
+		if (glob.startsWith("-", i + c.length)) {
+			rangeStart = n;
+			i += c.length + 1;
+			continue;
+		}
+		ranges.push(braceEscape(n));
+		i += c.length;
+	}
+	if (endPos < i) return [noMatch, 0];
+	if (!ranges.length && !negs.length) return [noMatch, glob.length - pos];
+	const sranges = "[" + (negate ? "^" : "") + ranges.join("") + "]";
+	const snegs = "[" + (negate ? "" : "^") + negs.join("") + "]";
+	const comb = "^" + (ranges.length && negs.length ? "(" + sranges + "|" + snegs + ")" : ranges.length ? sranges : snegs);
+	return [new RegExp(comb, nocase ? "iu" : "u"), endPos - pos];
+};
+// node_modules/@isaacs/nonrecursive-glob-match/dist/esm/index.js
+const MATCH = {
+	t: "match",
+	id: 0
+};
+const extTypes = "!?+*@";
+const lit = (ch) => ({
+	t: "lit",
+	ch
+});
+const reEscape = (s) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+const newFoldRe = (s) => new RegExp(`^${reEscape(s)}$`, "iu");
+const foldCache = /* @__PURE__ */ new Map();
+const foldRe = (ch) => {
+	let re = foldCache.get(ch);
+	if (!re) {
+		re = newFoldRe(ch);
+		if (foldCache.size >= 1e3) foldCache.clear();
+		foldCache.set(ch, re);
+	}
+	return re;
+};
+const litMatch = (l, c) => {
+	if (c === l.ch) return true;
+	if (!l.re) return false;
+	const code = c.charCodeAt(0);
+	if (code >= 128) return l.re.test(c);
+	const ascii = l.ascii ??= /* @__PURE__ */ new Uint8Array(128);
+	ascii[code] ||= l.re.test(c) ? 1 : 2;
+	return ascii[code] === 1;
+};
+const tokenize = (p, nocase, noext, form, mark) => {
+	const toks = [];
+	for (let i = 0; i < p.length;) {
+		const c = String.fromCodePoint(p.codePointAt(i));
+		if (mark) {
+			const m = c === "\\" && p.startsWith(mark, i + 1) ? 1 : 0;
+			if (m || c === mark) {
+				const start = i + m + mark.length;
+				const end = p.indexOf(mark, start);
+				const r = /^(-?\d+)\.\.(-?\d+)$/.exec(p.slice(start, end));
+				const alts = end !== -1 && r && numericRange(r[1], r[2]);
+				if (alts) {
+					toks.push({
+						t: "ext",
+						type: "@",
+						alts
+					});
+					i = end + mark.length;
+					continue;
+				}
+			}
+		}
+		if (c === "\\") {
+			const e = p.codePointAt(i + 1);
+			const ch = e === void 0 ? c : String.fromCodePoint(e);
+			toks.push(lit(ch));
+			i += 1 + ch.length;
+			continue;
+		}
+		if (c === "[") {
+			const [re, consumed] = parseClass(p, i, nocase, form);
+			if (consumed) {
+				toks.push({
+					t: "class",
+					re
+				});
+				i += consumed;
+				continue;
+			}
+		}
+		if (!noext && extTypes.includes(c) && p[i + 1] === "(") {
+			toks.push({
+				t: "open",
+				type: c
+			});
+			i += 2;
+			continue;
+		}
+		toks.push(!noext && c === "|" ? { t: "bar" } : !noext && c === ")" ? { t: "close" } : c === "*" ? { t: "star" } : c === "?" ? { t: "any" } : lit(c));
+		i += c.length;
+	}
+	return toks;
+};
+const pair = (toks) => {
+	const pairs = /* @__PURE__ */ new Map();
+	const stack = [];
+	toks.forEach((tok, i) => {
+		if (tok.t === "open") stack.push(i);
+		else if (tok.t === "close" && stack.length) pairs.set(stack.pop(), i);
+	});
+	return pairs;
+};
+const build = (toks, pairs, start, end, top) => {
+	let seq = [];
+	const alts = [seq];
+	for (let i = start; i < end; i++) {
+		const tok = toks[i];
+		const close = pairs.get(i);
+		if (tok.t === "open" && close !== void 0) {
+			const sub = build(toks, pairs, i + 1, close, false);
+			seq.push({
+				t: "ext",
+				type: tok.type,
+				alts: sub
+			});
+			i = close;
+		} else if (tok.t === "bar" && !top) alts.push(seq = []);
+		else if (tok.t === "open") seq.push(lit(tok.type), lit("("));
+		else if (tok.t === "bar") seq.push(lit("|"));
+		else if (tok.t === "close") seq.push(lit(")"));
+		else seq.push(tok);
+	}
+	return alts;
+};
+const normalize$1 = (items, form) => {
+	const out = [];
+	let run = "";
+	const flush = () => {
+		for (const ch of run.normalize(form)) out.push(lit(ch));
+		run = "";
+	};
+	for (const it of items) {
+		if (it.t === "lit") {
+			run += it.ch;
+			continue;
+		}
+		flush();
+		out.push(it.t === "ext" ? {
+			...it,
+			alts: it.alts.map((a) => normalize$1(a, form))
+		} : it);
+	}
+	flush();
+	return out;
+};
+const compile = (items, nocase) => {
+	let id = 1;
+	const split = (out) => ({
+		t: "split",
+		id: id++,
+		out
+	});
+	const seq = (items, next) => items.reduceRight((next, it) => item(it, next), next);
+	const item = (it, next) => {
+		switch (it.t) {
+			case "lit":
+				const re = nocase ? foldRe(it.ch) : void 0;
+				return {
+					t: "lit",
+					id: id++,
+					ch: it.ch,
+					re,
+					next
+				};
+			case "any":
+			case "star": return {
+				t: it.t,
+				id: id++,
+				next
+			};
+			case "class": return {
+				t: "class",
+				id: id++,
+				re: it.re,
+				next
+			};
+		}
+		const alts = (next) => it.alts.map((a) => seq(a, next));
+		switch (it.type) {
+			case "@": return split(alts(next));
+			case "?": return split([next, ...alts(next)]);
+			case "!": return {
+				t: "neg",
+				id: id++,
+				sub: split(alts(MATCH)),
+				next
+			};
+		}
+		const after = split([]);
+		const entry = split(alts(after));
+		after.out.push(next, entry);
+		return it.type === "*" ? after : entry;
+	};
+	return [seq(items, MATCH), id];
+};
+const show = (start) => {
+	const lines = [];
+	const seen = /* @__PURE__ */ new Set();
+	const ref = (n) => n.t === "match" ? "match" : String(n.id);
+	const walk = (n, indent) => {
+		if (n.t === "match" || seen.has(n)) return;
+		seen.add(n);
+		const line = (desc) => lines.push(`${indent}${n.id}: ${desc}`);
+		switch (n.t) {
+			case "split":
+				line(`split -> ${n.out.map(ref).join(", ")}`);
+				for (const o of n.out) walk(o, indent);
+				return;
+			case "neg":
+				line(`!(${ref(n.sub)}) -> ${ref(n.next)}`);
+				walk(n.sub, indent + "  ");
+				return walk(n.next, indent);
+			case "lit":
+				line(`${JSON.stringify(n.ch)} -> ${ref(n.next)}`);
+				break;
+			case "class":
+				line(`${n.re} -> ${ref(n.next)}`);
+				break;
+			default: line(`${n.t === "any" ? "?" : "*"} -> ${ref(n.next)}`);
+		}
+		walk(n.next, indent);
+	};
+	walk(start, "");
+	return [`start -> ${ref(start)}`, ...lines].join("\n");
+};
+var State = class {
+	gen;
+	threads = [];
+	match = false;
+	runs = [];
+	ids = [];
+	constructor(gen) {
+		this.gen = gen;
+	}
+	get dead() {
+		return !this.threads.length && !this.match && !this.runs.length;
+	}
+};
+const sameState = (a, b) => {
+	if (a.ids.length !== b.ids.length) return false;
+	if (a.runs.length !== b.runs.length) return false;
+	if (a.ids.some((id, i) => id !== b.ids[i])) return false;
+	return a.runs.every((r) => b.runs.some((o) => o.neg === r.neg && sameState(o.state, r.state)));
+};
+const marks = (size) => ({
+	has: new Float64Array(size),
+	seen: new Float64Array(size),
+	gen: 0
+});
+var Sim = class {
+	dots;
+	dotStart;
+	#marks;
+	constructor(dots, dotStart, marks) {
+		this.dots = dots;
+		this.dotStart = dotStart;
+		this.#marks = marks;
+	}
+	state() {
+		return new State(++this.#marks.gen);
+	}
+	done(state) {
+		state.ids = state.threads.map((n) => n.id).sort((a, b) => a - b);
+		if (state.match) state.ids.unshift(MATCH.id);
+		return state;
+	}
+	#visit(state, node) {
+		const { seen } = this.#marks;
+		if (seen[node.id] === state.gen) return false;
+		seen[node.id] = state.gen;
+		return true;
+	}
+	#addThread(state, node) {
+		const { has } = this.#marks;
+		if (has[node.id] === state.gen) return false;
+		has[node.id] = state.gen;
+		state.threads.push(node);
+		return true;
+	}
+	restricted(i, top) {
+		return top && (this.dots || this.dotStart && i === 0);
+	}
+	add(state, node, i, top) {
+		switch (node.t) {
+			case "split":
+				if (!this.#visit(state, node)) return;
+				for (const o of node.out) this.add(state, o, i, top);
+				return;
+			case "neg":
+				if (!this.#visit(state, node)) return;
+				const sub = this.state();
+				this.add(sub, node.sub, i, false);
+				this.done(sub);
+				return this.addRun(state, {
+					t: "run",
+					neg: node,
+					state: sub
+				}, i, top);
+			case "star":
+				if (this.restricted(i, top)) return;
+				if (this.#addThread(state, node)) this.add(state, node.next, i, top);
+				return;
+			case "match":
+				state.match = true;
+				return;
+			default: this.#addThread(state, node);
+		}
+	}
+	addRun(state, run, i, top) {
+		for (const r of state.runs) if (r.neg === run.neg && sameState(r.state, run.state)) return;
+		state.runs.push(run);
+		if (!run.state.match) this.add(state, run.neg.next, i, top);
+	}
+	step(state, c, i, top) {
+		const next = this.state();
+		for (const th of state.threads) switch (th.t) {
+			case "lit":
+				if (litMatch(th, c)) this.add(next, th.next, i + 1, top);
+				break;
+			case "any":
+				if (!this.restricted(i, top)) this.add(next, th.next, i + 1, top);
+				break;
+			case "class":
+				if (!this.restricted(i, top) && th.re.test(c)) this.add(next, th.next, i + 1, top);
+				break;
+			case "star": if (!this.restricted(i, top)) this.add(next, th, i + 1, top);
+		}
+		if (!this.restricted(i, top)) for (const run of state.runs) {
+			if (run.state.dead) {
+				this.addRun(next, run, i + 1, top);
+				continue;
+			}
+			const sub = this.step(run.state, c, i, false);
+			this.addRun(next, {
+				t: "run",
+				neg: run.neg,
+				state: sub
+			}, i + 1, top);
+		}
+		return this.done(next);
+	}
+};
+const stateKey = (state) => {
+	const ids = state.ids.join();
+	if (!state.runs.length) return ids;
+	return `${ids}|${state.runs.map((r) => `${r.neg.id}(${stateKey(r.state)})`).sort().join("|")}`;
+};
+const DFA_BUDGET = 1 << 18;
+var Dfa = class {
+	#start;
+	#states = /* @__PURE__ */ new Map();
+	#size = 0;
+	#plain;
+	#dotStart;
+	#sim;
+	#dotSim;
+	constructor(start, marks) {
+		this.#start = start;
+		this.#sim = new Sim(false, false, marks);
+		this.#dotSim = new Sim(false, true, marks);
+	}
+	#make(state) {
+		return {
+			state,
+			match: state.match,
+			dead: state.dead,
+			next: /* @__PURE__ */ new Map()
+		};
+	}
+	#intern(state) {
+		const key = stateKey(state);
+		const found = this.#states.get(key);
+		if (found) return found;
+		if (this.#size > DFA_BUDGET) this.#clear();
+		const d = this.#make(state);
+		this.#states.set(key, d);
+		this.#size += key.length + 1;
+		return d;
+	}
+	#clear() {
+		this.#states.clear();
+		this.#size = 0;
+		this.#plain = void 0;
+		this.#dotStart = void 0;
+	}
+	start(dotStart) {
+		if (dotStart) {
+			if (this.#dotStart) return this.#dotStart;
+			const state = this.#dotSim.state();
+			this.#dotSim.add(state, this.#start, 0, true);
+			return this.#dotStart = this.#make(this.#dotSim.done(state));
+		}
+		if (this.#plain) return this.#plain;
+		const state = this.#sim.state();
+		this.#sim.add(state, this.#start, 0, true);
+		return this.#plain = this.#intern(this.#sim.done(state));
+	}
+	next(d, c) {
+		const code = c.charCodeAt(0);
+		const found = code < 128 ? void 0 : d.next.get(c);
+		if (found) return found;
+		const n = d === this.#dotStart ? this.#intern(this.#dotSim.step(d.state, c, 0, true)) : this.#intern(this.#sim.step(d.state, c, 1, true));
+		if (code < 128) {
+			if (!d.ascii) {
+				d.ascii = new Array(128);
+				this.#size += 128;
+			}
+			d.ascii[code] = n;
+		} else d.next.set(c, n);
+		this.#size++;
+		return n;
+	}
+};
+const linear = (start) => {
+	const nodes = [];
+	for (let n = start; n.t !== "match"; n = n.next) {
+		if (n.t === "split" || n.t === "neg") return void 0;
+		nodes.push(n);
+	}
+	return nodes;
+};
+const testLinear = (nodes, chars, start, end) => {
+	let ni = 0;
+	let ci = start;
+	let starNi = -1;
+	let starCi = 0;
+	while (ci < end) {
+		const n = nodes[ni];
+		if (n?.t === "star") {
+			starNi = ni++;
+			starCi = ci;
+			continue;
+		}
+		const c = chars[ci];
+		if (n && (n.t === "any" || n.t === "lit" && litMatch(n, c) || n.t === "class" && n.re.test(c))) {
+			ni++;
+			ci++;
+			continue;
+		}
+		if (starNi === -1) return false;
+		ni = starNi + 1;
+		ci = ++starCi;
+	}
+	while (nodes[ni]?.t === "star") ni++;
+	return ni === nodes.length;
+};
+const lengths = (items) => {
+	let min = 0;
+	let max = 0;
+	for (const it of items) {
+		const [lo, hi] = itemLengths(it);
+		min += lo;
+		max += hi;
+	}
+	return [min, max];
+};
+const itemLengths = (it) => {
+	if (it.t === "star") return [0, 1e400];
+	if (it.t !== "ext") return [1, 1];
+	if (it.type === "!") return [0, 1e400];
+	const alts = it.alts.map(lengths);
+	const min = Math.min(...alts.map((a) => a[0]));
+	const max = Math.max(...alts.map((a) => a[1]));
+	const loop = max === 0 ? 0 : 1e400;
+	return it.type === "@" ? [min, max] : it.type === "?" ? [0, max] : it.type === "*" ? [0, loop] : [min, loop];
+};
+const hasAffix = (lits, chars, start) => {
+	for (let j = 0; j < lits.length; j++) if (!litMatch(lits[j], chars[start + j])) return false;
+	return true;
+};
+const slashOrSurrogate = /[/\ud800-\udfff]/;
+const surrogate = /[\ud800-\udfff]/;
+const codePoints = (s) => surrogate.test(s) ? [...s] : s;
+const noSlash = (s) => {
+	if (s.includes("/")) throw new Error("can only match a single path portion, got: " + s);
+};
+var Matcher = class {
+	pattern;
+	options;
+	#start;
+	#size;
+	#marks;
+	#dotsSim;
+	#literal;
+	#literalFold = false;
+	#literalRe;
+	#linear;
+	#wild = false;
+	#min = 0;
+	#max = 1e400;
+	#prefix = [];
+	#suffix = [];
+	#prefixStr;
+	#suffixStr;
+	#affix = false;
+	#dfa;
+	#form;
+	constructor(pattern, options = {}) {
+		if (pattern.includes("/")) throw new Error("can only match a single path portion, got pattern: " + pattern);
+		this.pattern = pattern;
+		this.options = options;
+		const { nocase = false, noext = false, normalize: n } = options;
+		this.#form = n === true ? "NFC" : n || void 0;
+		const literal = /^[?*+@]\(\)$/.test(pattern);
+		const toks = tokenize(pattern, nocase, noext || literal, this.#form, options.rangeMark);
+		let [items] = build(toks, pair(toks), 0, toks.length, true);
+		if (this.#form) items = normalize$1(items, this.#form);
+		const [start, size] = compile(items, nocase);
+		this.#start = start;
+		this.#size = size;
+		if (items.every((it) => it.t === "lit")) {
+			this.#literal = items.map((it) => it.ch).join("");
+			this.#literalFold = nocase;
+		} else {
+			const lit = (it) => it.t !== "lit" ? void 0 : nocase ? {
+				ch: it.ch,
+				re: foldRe(it.ch)
+			} : { ch: it.ch };
+			for (const it of items) {
+				const l = lit(it);
+				if (!l) break;
+				this.#prefix.push(l);
+			}
+			for (let j = items.length - 1; j >= 0; j--) {
+				const l = lit(items[j]);
+				if (!l) break;
+				this.#suffix.unshift(l);
+			}
+			this.#affix = !!(this.#prefix.length || this.#suffix.length);
+			if (!nocase) {
+				this.#prefixStr = this.#prefix.map((l) => l.ch).join("");
+				this.#suffixStr = this.#suffix.map((l) => l.ch).join("");
+			}
+			this.#linear = linear(this.#start)?.slice(this.#prefix.length, -this.#suffix.length || void 0);
+			this.#wild = !!this.#linear?.every((n) => n.t === "star" || n.t === "any");
+			const [min, max] = lengths(items);
+			this.#min = min;
+			this.#max = max;
+		}
+	}
+	test(s) {
+		if (this.#form) {
+			noSlash(s);
+			return this.#test(s.normalize(this.#form));
+		}
+		if (slashOrSurrogate.test(s)) {
+			noSlash(s);
+			return this.#test(s, [...s]);
+		}
+		return this.#test(s, s);
+	}
+	/**
+	* The same as {@link Matcher#test}, but the string is not checked
+	* for `/` chars, so the result for a string that has one is not
+	* defined. Only use it for a string that is known to be one path
+	* portion, such as a part of a path that was split on `/`. It can
+	* be faster, because some patterns do not need to look at each char
+	* of the string.
+	*/
+	testUnchecked(s) {
+		return this.#test(this.#form ? s.normalize(this.#form) : s);
+	}
+	#test(s, chars) {
+		if (this.#literal !== void 0) return this.#literalFold ? (this.#literalRe ??= newFoldRe(this.#literal)).test(s) : s === this.#literal;
+		const min = this.#min;
+		const max = this.#max;
+		if (chars === void 0) {
+			const most = s.length;
+			const least = most + 1 >> 1;
+			if (most < min || least > max) return false;
+			if (least < min || most > max) chars = codePoints(s);
+		}
+		if (chars !== void 0 && (chars.length < min || chars.length > max)) return false;
+		const prefix = this.#prefix.length;
+		if (this.#affix) {
+			if (this.#prefixStr !== void 0 && this.#suffixStr !== void 0) {
+				if (!s.startsWith(this.#prefixStr) || !s.endsWith(this.#suffixStr)) return false;
+			} else {
+				chars ??= codePoints(s);
+				const end = chars.length - this.#suffix.length;
+				if (!hasAffix(this.#prefix, chars, 0) || !hasAffix(this.#suffix, chars, end)) return false;
+			}
+		}
+		const dotStart = !this.options.dot && s.startsWith(".");
+		if (this.#linear) {
+			if (s === "." || s === "..") return false;
+			if (dotStart && !prefix) return false;
+			if (this.#wild) return true;
+			chars ??= codePoints(s);
+			const end = chars.length - this.#suffix.length;
+			return testLinear(this.#linear, chars, prefix, end);
+		}
+		chars ??= codePoints(s);
+		if (s === "." || s === "..") {
+			this.#marks ??= marks(this.#size);
+			const sim = this.#dotsSim ??= new Sim(true, false, this.#marks);
+			const start = sim.state();
+			sim.add(start, this.#start, 0, true);
+			let state = sim.done(start);
+			for (let i = 0; i < chars.length; i++) state = sim.step(state, chars[i], i, true);
+			return state.match;
+		}
+		this.#marks ??= marks(this.#size);
+		const dfa = this.#dfa ??= new Dfa(this.#start, this.#marks);
+		let d = dfa.start(dotStart);
+		const str = chars === s;
+		for (let i = 0; i < chars.length; i++) {
+			if (d.dead) return false;
+			const code = str ? s.charCodeAt(i) : chars[i].charCodeAt(0);
+			d = d.ascii?.[code] ?? dfa.next(d, chars[i]);
+		}
+		return d.match;
+	}
+	/** a readable listing of the state machine */
+	toString() {
+		return show(this.#start);
+	}
+};
+// node_modules/minimatch/dist/esm/assert-valid-pattern.js
+const MAX_PATTERN_LENGTH = 65536;
+const assertValidPattern = (pattern) => {
+	if (typeof pattern !== "string") throw new TypeError("invalid pattern");
+	if (pattern.length > MAX_PATTERN_LENGTH) throw new TypeError("pattern is too long");
+};
+// node_modules/minimatch/dist/esm/escape.js
+/**
+* Escape all magic characters in a glob pattern.
+*
+* If the {@link MinimatchOptions.windowsPathsNoEscape}
+* option is used, then characters are escaped by wrapping in `[]`, because
+* a magic character wrapped in a character class can only be satisfied by
+* that exact character.  In this mode, `\` is _not_ escaped, because it is
+* not interpreted as a magic character, but instead as a path separator.
+*
+* If the {@link MinimatchOptions.magicalBraces} option is used,
+* then braces (`{` and `}`) will be escaped.
+*
+* A leading `#` or `!` is escaped as well, so that the result is never a
+* comment or a negated pattern. In `windowsPathsNoEscape` mode, a leading
+* `!` is written as `@(!)`, because `[!` starts a negated class.
+*/
+const escape = (s, { windowsPathsNoEscape = false, magicalBraces = false } = {}) => {
+	const e = magicalBraces ? windowsPathsNoEscape ? s.replace(/[?*()[\]{}]/g, "[$&]") : s.replace(/[?*()[\]\\{}]/g, "\\$&") : windowsPathsNoEscape ? s.replace(/[?*()[\]]/g, "[$&]") : s.replace(/[?*()[\]\\]/g, "\\$&");
+	const c = e.charAt(0);
+	if (c === "#") return (windowsPathsNoEscape ? "[#]" : "\\#") + e.slice(1);
+	if (c === "!") return (windowsPathsNoEscape ? "@(!)" : "\\!") + e.slice(1);
+	return e;
+};
+// node_modules/minimatch/dist/esm/unescape.js
+/**
+* Un-escape a string that has been escaped with {@link escape}.
+*
+* If the {@link MinimatchOptions.windowsPathsNoEscape} option is used, then
+* square-bracket escapes are removed, but not backslash escapes.
+*
+* For example, it will turn the string `'[*]'` into `*`, but it will not
+* turn `'\\*'` into `'*'`, because `\` is a path separator in
+* `windowsPathsNoEscape` mode.
+*
+* When `windowsPathsNoEscape` is not set, then both square-bracket escapes and
+* backslash escapes are removed.
+*
+* Slashes (and backslashes in `windowsPathsNoEscape` mode) cannot be escaped
+* or unescaped.
+*
+* When `magicalBraces` is not set, escapes of braces (`{` and `}`) will not be
+* unescaped.
+*/
+const unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true } = {}) => {
+	if (windowsPathsNoEscape && s.startsWith("@(!)")) return "!" + unescape(s.slice(4), {
+		windowsPathsNoEscape,
+		magicalBraces
+	});
+	if (magicalBraces) return windowsPathsNoEscape ? s.replace(/\[([^/\\])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^/\\])\]/g, "$1$2").replace(/\\([^/])/g, "$1");
+	return windowsPathsNoEscape ? s.replace(/\[([^/\\{}])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^/\\{}])\]/g, "$1$2").replace(/\\([^/{}])/g, "$1");
+};
+// node_modules/minimatch/dist/esm/index.js
+const DEFAULT_BRACE_EXPAND_MAX = 1e5;
+const DEFAULT_GLOB_STAR_RECURSION_MAX = 200;
+const AWE_KEY = "allowWindowsEscape";
+const minimatch = (p, pattern, options) => {
+	assertValidPattern(pattern);
+	if (!options?.nocomment && pattern.charAt(0) === "#") return false;
+	return cachedMinimatch(pattern, options).match(p);
+};
+let cache = /* @__PURE__ */ new Map();
+let oldCache = /* @__PURE__ */ new Map();
+let cacheSize = 0;
+let cacheTotalWeight = 0;
+const cacheMax = 256;
+const cacheMaxWeight = 32768;
+const cacheMaxEntryWeight = 4096;
+const cacheWeight = (mm) => {
+	let w = mm.pattern.length;
+	for (const s of mm.globSet) {
+		w += s.length + 1;
+		if (w > cacheMaxEntryWeight) break;
+	}
+	return w;
+};
+const tri = (v) => v === void 0 ? 0 : v ? 2 : 1;
+const booleanWeights = new Map(Object.keys({
+	nobrace: 0,
+	nocomment: 0,
+	nonegate: 0,
+	noglobstar: 0,
+	noext: 0,
+	nonull: 0,
+	partial: 0,
+	dot: 0,
+	nocase: 0,
+	nocaseMagicOnly: 0,
+	magicalBraces: 0,
+	matchBase: 0,
+	flipNegate: 0,
+	preserveMultipleSlashes: 0,
+	windowsNoMagicRoot: 0
+}).map((k, i) => [k, 24 * 3 ** i]));
+const optionsKey = (o) => {
+	let n = 0;
+	let wpe = false;
+	for (const k in o) {
+		const v = o[k];
+		switch (k) {
+			case "windowsPathsNoEscape":
+				if (v) wpe = true;
+				break;
+			case AWE_KEY:
+				if (v === false) wpe = true;
+				break;
+			case "platform": {
+				const p = v || defaultPlatform$2;
+				if (p === defaultPlatform$2) break;
+				if (p === "darwin") n += 3;
+				else if (p === "win32") n += 6;
+				else if (p === "linux") n += 9;
+				else return JSON.stringify(o);
+				break;
+			}
+			case "optimizationLevel":
+				if (v === void 0) break;
+				n += v >= 2 ? 1 : v >= 1 ? 0 : 2;
+				break;
+			case "braceExpandMax":
+				if (v !== void 0 && v !== DEFAULT_BRACE_EXPAND_MAX) return JSON.stringify(o);
+				break;
+			case "maxGlobstarRecursion":
+				if (v !== void 0 && v !== DEFAULT_GLOB_STAR_RECURSION_MAX) return JSON.stringify(o);
+				break;
+			case "normalize":
+				if (v !== void 0) return JSON.stringify(o);
+				break;
+			default: n += (booleanWeights.get(k) ?? 0) * tri(v);
+		}
+	}
+	return wpe ? n + 12 : n;
+};
+const copyOptions = (o) => {
+	const copy = {};
+	for (const k in o) copy[k] = o[k];
+	return copy;
+};
+const cachedMinimatch = (pattern, options) => {
+	const key = options ? optionsKey(options) : 0;
+	let mm = cache.get(key)?.get(pattern);
+	if (mm) return mm;
+	mm = oldCache.get(key)?.get(pattern) ?? new Minimatch(pattern, copyOptions(options));
+	const weight = cacheWeight(mm);
+	if (weight > cacheMaxEntryWeight) return mm;
+	if (cacheSize >= cacheMax || cacheTotalWeight + weight > cacheMaxWeight) {
+		oldCache = cache;
+		cache = /* @__PURE__ */ new Map();
+		cacheSize = 0;
+		cacheTotalWeight = 0;
+	}
+	let byPattern = cache.get(key);
+	if (!byPattern) cache.set(key, byPattern = /* @__PURE__ */ new Map());
+	byPattern.set(pattern, mm);
+	cacheSize++;
+	cacheTotalWeight += weight;
+	return mm;
+};
+/* c8 ignore start */
+const defaultPlatform$2 = typeof process === "object" && process ? process.env?.__MINIMATCH_TESTING_PLATFORM__ || process.platform : "posix";
+const path = {
+	win32: { sep: "\\" },
+	posix: { sep: "/" }
+};
+minimatch.sep = defaultPlatform$2 === "win32" ? path.win32.sep : path.posix.sep;
+const GLOBSTAR = Symbol("globstar **");
+minimatch.GLOBSTAR = GLOBSTAR;
+const filter = (pattern, options) => {
+	let mm;
+	return (p) => (mm ??= cachedMinimatch(pattern, options)).match(p);
+};
+minimatch.filter = filter;
+const ext = (a, b = {}) => Object.assign({}, a, b);
+const defaults = (def) => {
+	if (!def || typeof def !== "object" || !Object.keys(def).length) return minimatch;
+	const orig = minimatch;
+	const m = (p, pattern, options = {}) => orig(p, pattern, ext(def, options));
+	return Object.assign(m, {
+		Minimatch: class Minimatch extends orig.Minimatch {
+			constructor(pattern, options = {}) {
+				super(pattern, ext(def, options));
+			}
+			static defaults(options) {
+				return orig.defaults(ext(def, options)).Minimatch;
+			}
+		},
+		unescape: (s, options = {}) => orig.unescape(s, ext(def, options)),
+		escape: (s, options = {}) => orig.escape(s, ext(def, options)),
+		filter: (pattern, options = {}) => orig.filter(pattern, ext(def, options)),
+		defaults: (options) => orig.defaults(ext(def, options)),
+		braceExpand: (pattern, options = {}) => orig.braceExpand(pattern, ext(def, options)),
+		match: (list, pattern, options = {}) => orig.match(list, pattern, ext(def, options)),
+		sep: orig.sep,
+		GLOBSTAR
+	});
+};
+minimatch.defaults = defaults;
+const braceExpand = (pattern, options = {}) => {
+	assertValidPattern(pattern);
+	if (options.nobrace || !/\{(?:(?!\{).)*\}/.test(pattern)) return [pattern];
+	let p = pattern.replace(/\\\\/g, "\\\\\\\\");
+	if (options.windowsPathsNoEscape || options[AWE_KEY] === false) p = p.replace(/\[([{}])\]/g, "[\\$1]");
+	return expand(p, { max: options.braceExpandMax });
+};
+minimatch.braceExpand = braceExpand;
+const RANGE_MIN = 100;
+const rangeRe = /(?<![\\$])\{(-?\d+)\.\.(-?\d+)\}/g;
+const inRepeatOrNegExt = (portion, mark) => {
+	const stack = [];
+	for (let i = 0; i < portion.length; i++) {
+		const c = portion.charAt(i);
+		if (c === "\\") i++;
+		else if (c === mark) {
+			if (stack.some((t) => t !== "@" && t !== "?")) return true;
+		} else if (portion.charAt(i + 1) === "(" && "!?+*@".includes(c)) {
+			stack.push(c);
+			i++;
+		} else if (c === ")") stack.pop();
+	}
+	return false;
+};
+const match = (list, pattern, options = {}) => {
+	const mm = new Minimatch(pattern, options);
+	list = list.filter((f) => mm.match(f));
+	if (mm.options.nonull && !list.length) list.push(pattern);
+	return list;
+};
+minimatch.match = match;
+const globMagic = /[?*]|[+@!]\(.*?\)|\[|\]/;
+const classEnd = (pattern, start) => {
+	let i = start + 1;
+	if (pattern.charAt(i) === "!" || pattern.charAt(i) === "^") i++;
+	let sawStart = false;
+	for (; i < pattern.length; i++) {
+		const c = pattern.charAt(i);
+		if (c === "]" && sawStart) return i;
+		sawStart = true;
+		if (c === "\\") i++;
+	}
+	return -1;
+};
+const literal = (pattern, noext) => {
+	if (!noext && (pattern === "+()" || pattern === "@()")) return pattern;
+	let lit = "";
+	for (let i = 0; i < pattern.length; i++) {
+		const c = pattern.charAt(i);
+		if (c === "\\") lit += pattern.charAt(++i) || c;
+		else if (c === "*" || c === "?") return;
+		else if (c === "[") {
+			const close = classEnd(pattern, i);
+			if (close === -1) {
+				lit += c;
+				continue;
+			}
+			let body = pattern.slice(i + 1, close);
+			if (body.startsWith("\\")) body = body.slice(1);
+			if ([...body].length !== 1 || "!^".includes(pattern.charAt(i + 1))) return;
+			lit += body;
+			i = close;
+		} else if (!noext && "+@!".includes(c) && pattern.charAt(i + 1) === "(" && pattern.includes(")", i + 2)) return;
+		else lit += c;
+	}
+	return lit;
+};
+const MAX_EXTGLOBS = 256;
+const extglobCount = (pattern) => {
+	let n = 0;
+	for (let i = 0; i < pattern.length - 1; i++) {
+		const c = pattern.charAt(i);
+		if (c === "\\") i++;
+		else if ("+@!?*".includes(c) && pattern.charAt(i + 1) === "(") {
+			n++;
+			i++;
+		}
+	}
+	return n;
+};
+const assertValidExtglobs = (pattern) => {
+	if (extglobCount(pattern) > MAX_EXTGLOBS) throw new TypeError("pattern has too many extglobs");
+};
+const extSafe = (pattern) => {
+	if (/^[?*+@]\(\)$/.test(pattern) || pattern.includes("[:")) return false;
+	let depth = 0;
+	for (let i = 0; i < pattern.length; i++) {
+		const c = pattern.charAt(i);
+		if (c === "\\") {
+			if (++i === pattern.length) return false;
+		} else if (c === "[") {
+			const close = classEnd(pattern, i);
+			if (close !== -1) i = close;
+		} else if ("+@!?*".includes(c) && pattern.charAt(i + 1) === "(") {
+			depth++;
+			i++;
+		} else if (c === ")") {
+			if (!depth--) return false;
+		} else if (c === "|" && !depth) return false;
+	}
+	return !depth;
+};
+let lastSplit;
+let lastChecked;
+const portionMatch = (p, f) => typeof p === "string" ? f === p : f !== "" && p.testUnchecked(f);
+const endIndex = (p, last, lastStart, prev, prevStart) => portionMatch(p, last) ? lastStart : prev !== void 0 && portionMatch(p, prev) ? prevStart : -1;
+const isDots = (p) => p === "." || p === "..";
+const isDrive = (p) => typeof p === "string" && /^[a-z]:$/i.test(p);
+const isLongUNC = (p) => typeof p === "string" && /^unc$/i.test(p);
+const uncHost = (p) => {
+	if (p[0] !== "" || p[1] !== "") return -1;
+	const h = p[2] !== "?" ? 2 : isLongUNC(p[3]) ? 4 : -1;
+	const host = p[h];
+	const share = p[h + 1];
+	return h !== -1 && host !== void 0 && host !== "" && host !== GLOBSTAR && share !== void 0 && share !== "" && share !== GLOBSTAR ? h : -1;
+};
+const walkable = (p, dot) => !isDots(p) && (dot || !p.startsWith("."));
+const dotPortion = (f, start, end, dot, sep) => {
+	for (let k = start; k < end;) {
+		if (f.charCodeAt(k) === 46) {
+			if (!dot) return true;
+			const n = f.charCodeAt(k + 1) === 46 ? k + 2 : k + 1;
+			if (n >= end || isSep(f.charCodeAt(n), sep)) return true;
+		}
+		const s = nextSep(f, k, sep);
+		if (s === -1) return false;
+		k = s + 1;
+		while (k < end && isSep(f.charCodeAt(k), sep)) k++;
+	}
+	return false;
+};
+const isSep = (c, sep) => sep === "/" ? c === 47 : sep === "\\" ? c === 92 : c === 47 || c === 92;
+const nextSep = (f, from, sep) => {
+	if (sep !== "both") return f.indexOf(sep, from);
+	const s = f.indexOf("/", from);
+	const b = f.indexOf("\\", from);
+	return s === -1 ? b : b === -1 ? s : Math.min(s, b);
+};
+const lastSep = (f, from, sep) => sep !== "both" ? f.lastIndexOf(sep, from) : Math.max(f.lastIndexOf("/", from), f.lastIndexOf("\\", from));
+const PENDING = {};
+var Minimatch = class {
+	options;
+	set;
+	pattern;
+	windowsPathsNoEscape;
+	nonegate;
+	negate;
+	comment;
+	empty;
+	preserveMultipleSlashes;
+	partial;
+	globSet;
+	globParts;
+	nocase;
+	isWindows;
+	platform;
+	windowsNoMagicRoot;
+	maxGlobstarRecursion;
+	#endCheck;
+	#literalCheck;
+	#level2;
+	#form;
+	#literals = [];
+	#shapes = [];
+	#endRows = [];
+	#matchers = /* @__PURE__ */ new Map();
+	#pending = false;
+	#rangeMark;
+	#globstarParts = /* @__PURE__ */ new WeakMap();
+	constructor(pattern, options = {}) {
+		assertValidPattern(pattern);
+		options = options || {};
+		this.options = options;
+		this.maxGlobstarRecursion = options.maxGlobstarRecursion ?? DEFAULT_GLOB_STAR_RECURSION_MAX;
+		this.pattern = pattern;
+		this.platform = options.platform || defaultPlatform$2;
+		this.isWindows = this.platform === "win32";
+		this.windowsPathsNoEscape = !!options.windowsPathsNoEscape || options[AWE_KEY] === false;
+		if (this.windowsPathsNoEscape) this.pattern = this.pattern.replace(/\\/g, "/");
+		this.preserveMultipleSlashes = !!options.preserveMultipleSlashes;
+		this.negate = false;
+		this.nonegate = !!options.nonegate;
+		this.comment = false;
+		this.empty = false;
+		this.partial = !!options.partial;
+		this.nocase = !!this.options.nocase;
+		this.windowsNoMagicRoot = options.windowsNoMagicRoot !== void 0 ? options.windowsNoMagicRoot : !!(this.isWindows && this.nocase);
+		this.globSet = [];
+		this.globParts = [];
+		this.set = [];
+		this.#endCheck = !this.preserveMultipleSlashes;
+		this.#level2 = (options.optimizationLevel ?? 1) >= 2;
+		const n = options.normalize;
+		this.#form = n === true ? "NFC" : n || void 0;
+		this.make();
+		const drives = this.set.map((row) => this.#rootIndex(row));
+		this.#endRows = this.set.map((row, r) => this.#endCheck && row.length - 1 > drives[r]);
+		this.#literals = this.set.map((row, r) => {
+			const end = this.#endRows[r] ? row.length - 1 : row.length;
+			const lits = row.slice(drives[r] + 1, end).filter((p) => typeof p === "string" && !!p);
+			return [...new Set(lits)];
+		});
+		this.#literalCheck = this.#literals.some((l) => l.length);
+		this.#shapes = this.set.map((row, r) => {
+			const [p0, p1, p2] = row;
+			if (this.#endRows[r] && row.length === 2) {
+				if (p0 === GLOBSTAR && p1 !== GLOBSTAR) return "tail";
+			}
+			if (this.#endRows[r] && options.matchBase && row.length === 1 && p0 !== GLOBSTAR && p0 !== "") return "base";
+			if (!this.#endCheck || drives[r] !== -1) return void 0;
+			if (row.length === 3 && p0 === GLOBSTAR && p2 === GLOBSTAR && p1 !== GLOBSTAR && p1 !== "" && this.maxGlobstarRecursion > 0) return "mid";
+			if (row.length === 2 && p1 === GLOBSTAR && p0 !== GLOBSTAR && p0 !== "") return "head";
+		});
+	}
+	#norm(p) {
+		return this.#form ? p.normalize(this.#form) : p;
+	}
+	#rootIndex(row) {
+		if (!this.isWindows) return -1;
+		if (isDrive(row[0])) return 0;
+		if (row[0] === "" && row[1] === "" && row[2] === "?" && isDrive(row[3])) return 3;
+		const h = uncHost(row);
+		return h === -1 ? -1 : h + 1;
+	}
+	hasMagic() {
+		if (this.options.magicalBraces && this.set.length > 1) return true;
+		for (const pattern of this.set) for (const part of pattern) if (typeof part !== "string") return true;
+		return false;
+	}
+	make() {
+		const pattern = this.pattern;
+		const options = this.options;
+		if (!options.nocomment && pattern.charAt(0) === "#") {
+			this.comment = true;
+			return;
+		}
+		if (!pattern) {
+			this.empty = true;
+			return;
+		}
+		this.parseNegate();
+		this.globSet = [...new Set(this.#expandBraces())];
+		const rawGlobParts = this.globSet.map((s) => this.#slashSplit(s));
+		this.globParts = this.preprocess(rawGlobParts);
+		this.#pending = true;
+		let set = this.globParts.map((s, _, __) => {
+			if (this.isWindows && this.windowsNoMagicRoot) {
+				const n = s[2] === "?" && isLongUNC(s[3]) ? 6 : 4;
+				const isUNC = s[0] === "" && s[1] === "" && (s[2] === "?" || !globMagic.test(s[2])) && s.slice(3, n).every((p) => !globMagic.test(p));
+				const isDrive = /^[a-z]:/i.test(s[0]);
+				if (isUNC) return [...s.slice(0, n).map((p) => this.#norm(p)), ...s.slice(n).map((ss) => this.parse(ss))];
+				else if (isDrive) return [this.#norm(s[0]), ...s.slice(1).map((ss) => this.parse(ss))];
+			}
+			return s.map((ss) => this.parse(ss));
+		});
+		this.set = set.filter((s) => s.indexOf(false) === -1);
+		if (this.isWindows) for (let i = 0; i < this.set.length; i++) {
+			const p = this.set[i];
+			if (p[0] === "" && p[1] === "" && this.globParts[i][2] === "?" && (isDrive(p[3]) || isLongUNC(this.globParts[i][3]))) {
+				if (isLongUNC(this.globParts[i][3])) p[3] = "UNC";
+				p[2] = "?";
+			}
+		}
+		if (!options.noext) this.mergeRows();
+		this.#pending = false;
+		this.set.forEach((row, i) => {
+			for (let k = 0; k < row.length; k++) if (row[k] === PENDING) row[k] = this.parse(this.globParts[i][k]);
+		});
+	}
+	mergeRows() {
+		let merged = true;
+		while (merged) {
+			merged = false;
+			if (this.set.length < 2) return;
+			let keys = this.#mergeKeys();
+			const len = Math.max(0, ...this.set.map((r) => r.length));
+			for (let k = 0; k < len; k++) {
+				const groups = /* @__PURE__ */ new Map();
+				const R = this.set.length + 1;
+				this.set.forEach((row, i) => {
+					if (!(row[k] instanceof Matcher || row[k] === PENDING) || !extSafe(this.globParts[i][k])) return;
+					const { pre, suf } = keys[i];
+					const key = pre[k] * R + suf[k + 1];
+					const g = groups.get(key);
+					if (g) g.push(i);
+					else groups.set(key, [i]);
+				});
+				const drop = /* @__PURE__ */ new Set();
+				for (const g of groups.values()) {
+					if (g.length < 2) continue;
+					const [first, ...rest] = g;
+					const glob = `@(${g.map((i) => this.globParts[i][k]).join("|")})`;
+					if (extglobCount(glob) > MAX_EXTGLOBS) continue;
+					this.globParts[first][k] = glob;
+					this.set[first][k] = this.parse(glob);
+					for (const i of rest) drop.add(i);
+				}
+				if (drop.size) {
+					merged = true;
+					this.set = this.set.filter((_, i) => !drop.has(i));
+					this.globParts = this.globParts.filter((_, i) => !drop.has(i));
+					if (this.set.length < 2) return;
+					keys = this.#mergeKeys();
+				}
+			}
+		}
+	}
+	#mergeKeys() {
+		const partIds = /* @__PURE__ */ new Map();
+		const ids = this.globParts.map((parts) => parts.map((s) => {
+			let id = partIds.get(s);
+			if (id === void 0) partIds.set(s, id = partIds.size);
+			return id;
+		}));
+		const P = partIds.size;
+		const len = Math.max(0, ...ids.map((r) => r.length));
+		const keys = ids.map((r) => ({
+			pre: [0],
+			suf: new Array(r.length + 1).fill(0)
+		}));
+		for (let k = 0; k < len; k++) {
+			const m = /* @__PURE__ */ new Map();
+			ids.forEach((r, i) => {
+				if (k >= r.length) return;
+				const { pre } = keys[i];
+				const key = pre[k] * P + r[k];
+				let id = m.get(key);
+				if (id === void 0) m.set(key, id = m.size + 1);
+				pre.push(id);
+			});
+		}
+		for (let k = len - 1; k >= 0; k--) {
+			const m = /* @__PURE__ */ new Map();
+			ids.forEach((r, i) => {
+				if (k >= r.length) return;
+				const { suf } = keys[i];
+				const key = suf[k + 1] * P + r[k];
+				let id = m.get(key);
+				if (id === void 0) m.set(key, id = m.size + 1);
+				suf[k] = id;
+			});
+		}
+		return keys;
+	}
+	preprocess(globParts) {
+		if (this.options.noglobstar) {
+			for (const partset of globParts) for (let j = 0; j < partset.length; j++) if (partset[j] === "**") partset[j] = "*";
+		}
+		const { optimizationLevel = 1 } = this.options;
+		if (optimizationLevel >= 2) {
+			globParts = this.firstPhasePreProcess(globParts);
+			globParts = this.secondPhasePreProcess(globParts);
+		} else if (optimizationLevel >= 1) globParts = this.levelOneOptimize(globParts);
+		else globParts = this.adjascentGlobstarOptimize(globParts);
+		return globParts;
+	}
+	adjascentGlobstarOptimize(globParts) {
+		return globParts.map((parts) => {
+			let gs = -1;
+			while (-1 !== (gs = parts.indexOf("**", gs + 1))) {
+				let i = gs;
+				while (parts[i + 1] === "**") i++;
+				if (i !== gs) parts.splice(gs, i - gs);
+			}
+			return parts;
+		});
+	}
+	levelOneOptimize(globParts) {
+		return globParts.map((parts) => {
+			const root = this.#rootIndex(parts) + 1;
+			parts = parts.reduce((set, part) => {
+				const prev = set[set.length - 1];
+				if (part === "**" && prev === "**") return set;
+				if (part === "..") {
+					if (set.length > root && prev && prev !== ".." && prev !== "." && prev !== "**") {
+						set.pop();
+						return set;
+					}
+				}
+				set.push(part);
+				return set;
+			}, []);
+			return parts.length === 0 ? [""] : parts;
+		});
+	}
+	#canMatch(f) {
+		const sep = !this.isWindows || !f.includes("\\") ? "/" : f.includes("/") ? "both" : "\\";
+		let ends = this.#endCheck ? 0 : -1;
+		let last = "";
+		let lastStart = 0;
+		let prev;
+		let prevStart = 0;
+		const dot = !!this.options.dot;
+		ROWS: for (let r = 0; r < this.set.length; r++) {
+			const row = this.set[r];
+			const p = row[row.length - 1];
+			let end = ends !== -1 && this.#endRows[r] && p !== GLOBSTAR;
+			if (end && ends === 0) {
+				const i = lastSep(f, f.length, sep);
+				lastStart = i + 1;
+				last = f.slice(lastStart);
+				if (last === "" && i >= 0) {
+					let j = i;
+					while (j > 0 && isSep(f.charCodeAt(j - 1), sep)) j--;
+					prevStart = j === 0 ? 0 : lastSep(f, j - 1, sep) + 1;
+					prev = f.slice(prevStart, j);
+				}
+				const resolves = this.#level2 && (isDots(last) || last === "" && prev !== void 0 && isDots(prev));
+				ends = resolves ? -1 : 1;
+				end = !resolves;
+			}
+			let tailStart = -1;
+			if (end && typeof p === "string") {
+				tailStart = endIndex(p, last, lastStart, prev, prevStart);
+				if (tailStart === -1) continue;
+			}
+			if (this.#literalCheck) {
+				for (const l of this.#literals[r]) if (!f.includes(l)) continue ROWS;
+			}
+			if (end && typeof p === "object") {
+				tailStart = endIndex(p, last, lastStart, prev, prevStart);
+				if (tailStart === -1) continue;
+			}
+			const shape = this.#shapes[r];
+			if (shape === "base" && end) return "yes";
+			if (shape === "tail" && end) {
+				if (this.#level2 && dotPortion(f, 0, tailStart, true, sep)) return "maybe";
+				if (!dotPortion(f, 0, tailStart, dot, sep)) return "yes";
+				continue;
+			}
+			if (shape === "mid" || shape === "head") {
+				const m = this.#walk(f, row, shape === "head", dot, sep);
+				if (m !== "no") return m;
+				continue;
+			}
+			return "maybe";
+		}
+		return "no";
+	}
+	#matchShape(file, row, shape) {
+		const dot = !!this.options.dot;
+		const n = file.length;
+		if (shape === "head") {
+			if (n < 2 || !portionMatch(row[0], file[0])) return false;
+			for (let i = 1; i < n; i++) if (!walkable(file[i], dot)) return false;
+			return true;
+		}
+		const x = row[1];
+		if (shape === "tail") {
+			let t = n - 1;
+			if (!portionMatch(x, file[t])) {
+				if (file[t] !== "" || n === 1 || !portionMatch(x, file[--t])) return false;
+			}
+			for (let i = 0; i < t; i++) if (!walkable(file[i], dot)) return false;
+			return true;
+		}
+		for (let k = 0; k < n; k++) {
+			if (portionMatch(x, file[k]) && k + 1 < n) {
+				let i = k + 1;
+				while (i < n && walkable(file[i], dot)) i++;
+				if (i === n) return true;
+			}
+			if (!walkable(file[k], dot)) return false;
+		}
+		return false;
+	}
+	#walk(f, row, head, dot, sep) {
+		if (this.#level2 && dotPortion(f, 0, f.length, true, sep)) return "maybe";
+		const x = row[head ? 0 : 1];
+		let s = 0;
+		for (let e = nextSep(f, s, sep); e !== -1; e = nextSep(f, s, sep)) {
+			let next = e + 1;
+			while (next < f.length && isSep(f.charCodeAt(next), sep)) next++;
+			if ((typeof x === "string" ? e - s === x.length && f.startsWith(x, s) : e > s && x.testUnchecked(f.slice(s, e))) && !dotPortion(f, next, f.length, dot, sep)) return "yes";
+			if (head || dotPortion(f, s, next, dot, sep)) return "no";
+			s = next;
+		}
+		return "no";
+	}
+	#cachedSplit(f) {
+		const last = lastSplit;
+		return last?.f === f && last.isWindows === this.isWindows && last.preserveMultipleSlashes === this.preserveMultipleSlashes && last.normalize === this.#form ? last : void 0;
+	}
+	#split(f) {
+		const { isWindows, preserveMultipleSlashes } = this;
+		let parts = this.#slashSplit(isWindows ? f.split("\\").join("/") : f);
+		const normalize = this.#form;
+		if (normalize) parts = parts.map((p) => p.normalize(normalize));
+		lastSplit = {
+			f,
+			isWindows,
+			preserveMultipleSlashes,
+			normalize,
+			parts
+		};
+		return lastSplit;
+	}
+	#levelTwoFileOptimize(file) {
+		const parts = [...file];
+		let didSomething = false;
+		do {
+			didSomething = false;
+			if (!this.preserveMultipleSlashes) {
+				for (let i = 1; i < parts.length - 1; i++) {
+					const p = parts[i];
+					if (i === 1 && p === "" && parts[0] === "") continue;
+					if (p === "." || p === "") {
+						didSomething = true;
+						parts.splice(i, 1);
+						i--;
+					}
+				}
+				if (parts[0] === "." && parts.length === 2 && (parts[1] === "." || parts[1] === "")) {
+					didSomething = true;
+					parts.pop();
+				}
+			}
+			const root = this.#rootIndex(parts) + 1;
+			let dd = root;
+			while (-1 !== (dd = parts.indexOf("..", dd + 1))) {
+				const p = parts[dd - 1];
+				if (p && p !== "." && p !== ".." && p !== "**") {
+					didSomething = true;
+					parts.splice(dd - 1, 2);
+					dd = Math.max(dd - 2, root);
+				}
+			}
+		} while (didSomething);
+		return parts.length === 0 ? [""] : parts;
+	}
+	firstPhasePreProcess(globParts) {
+		const { braceExpandMax = DEFAULT_BRACE_EXPAND_MAX } = this.options;
+		let splitCells = 0;
+		const maxSplitCells = 1e6;
+		let didSomething = false;
+		do {
+			didSomething = false;
+			for (let parts of globParts) {
+				let gs = -1;
+				while (-1 !== (gs = parts.indexOf("**", gs + 1))) {
+					let gss = gs;
+					while (parts[gss + 1] === "**") gss++;
+					if (gss > gs) parts.splice(gs + 1, gss - gs);
+					let next = parts[gs + 1];
+					const p = parts[gs + 2];
+					const p2 = parts[gs + 3];
+					if (next !== "..") continue;
+					if (!p || p === "." || p === ".." || !p2 || p2 === "." || p2 === "..") continue;
+					const addedCells = parts.length - 1;
+					if (globParts.length >= braceExpandMax || splitCells + addedCells > maxSplitCells) throw new RangeError(`optimizationLevel 2: too many patterns from '**/..'`);
+					didSomething = true;
+					parts.splice(gs, 1);
+					const other = parts.slice(0);
+					other[gs] = "**";
+					splitCells += addedCells;
+					globParts.push(other);
+					gs--;
+				}
+				if (!this.preserveMultipleSlashes) {
+					for (let i = 1; i < parts.length - 1; i++) {
+						const p = parts[i];
+						if (i === 1 && p === "" && parts[0] === "") continue;
+						if (p === "." || p === "") {
+							didSomething = true;
+							parts.splice(i, 1);
+							i--;
+						}
+					}
+					if (parts[0] === "." && parts.length === 2 && (parts[1] === "." || parts[1] === "")) {
+						didSomething = true;
+						parts.pop();
+					}
+				}
+				const root = this.#rootIndex(parts) + 1;
+				let dd = root;
+				while (-1 !== (dd = parts.indexOf("..", dd + 1))) {
+					const p = parts[dd - 1];
+					if (p && p !== "." && p !== ".." && p !== "**") {
+						didSomething = true;
+						const splin = dd === 1 && parts[dd + 1] === "**" ? ["."] : [];
+						parts.splice(dd - 1, 2, ...splin);
+						if (parts.length === 0) parts.push("");
+						dd = Math.max(dd - 2, root);
+					}
+				}
+			}
+		} while (didSomething);
+		return globParts;
+	}
+	secondPhasePreProcess(globParts) {
+		const keys = /* @__PURE__ */ new Set();
+		const rows = globParts.filter((parts) => {
+			const key = parts.join("/");
+			if (keys.has(key)) return false;
+			keys.add(key);
+			return true;
+		});
+		const stars = /* @__PURE__ */ new Map();
+		for (const parts of rows) {
+			const s = [];
+			for (let i = 0; i < parts.length; i++) if (parts[i] === "*") s.push(i);
+			if (s.length) stars.set(s.join(","), s);
+		}
+		if (!stars.size || rows.length * stars.size > 1e5) return rows;
+		const { dot } = this.options;
+		return rows.filter((parts) => {
+			for (const s of stars.values()) {
+				if (s[s.length - 1] >= parts.length) continue;
+				const c = [...parts];
+				let ok = true;
+				let changed = false;
+				for (const i of s) {
+					const p = parts[i];
+					if (p === "*") continue;
+					if (!p || p === "**" || !dot && p.startsWith(".")) {
+						ok = false;
+						break;
+					}
+					c[i] = "*";
+					changed = true;
+				}
+				if (ok && changed && keys.has(c.join("/"))) return false;
+			}
+			return true;
+		});
+	}
+	parseNegate() {
+		if (this.nonegate) return;
+		const pattern = this.pattern;
+		let negate = false;
+		let negateOffset = 0;
+		for (let i = 0; i < pattern.length && pattern.charAt(i) === "!"; i++) {
+			negate = !negate;
+			negateOffset++;
+		}
+		if (negateOffset) this.pattern = pattern.slice(negateOffset);
+		this.negate = negate;
+	}
+	#matchRow(file, resolved, pattern, partial) {
+		let fileStartIndex = 0;
+		let patternStartIndex = 0;
+		const fh = this.isWindows ? uncHost(resolved) : -1;
+		const ph = fh === -1 ? -1 : uncHost(pattern);
+		if (ph !== -1) {
+			const host = pattern[ph];
+			const share = pattern[ph + 1];
+			if (typeof host !== "string" || typeof share !== "string") {
+				fileStartIndex = fh;
+				patternStartIndex = ph;
+			} else if (resolved[fh].toLowerCase() === host.toLowerCase() && resolved[fh + 1].toLowerCase() === share.toLowerCase()) {
+				fileStartIndex = fh + 2;
+				patternStartIndex = ph + 2;
+			}
+		} else if (this.isWindows) {
+			const fileDrive = typeof file[0] === "string" && /^[a-z]:$/i.test(file[0]);
+			const fileUNC = !fileDrive && file[0] === "" && file[1] === "" && file[2] === "?" && /^[a-z]:$/i.test(file[3]);
+			const patternDrive = typeof pattern[0] === "string" && /^[a-z]:$/i.test(pattern[0]);
+			const patternUNC = !patternDrive && pattern[0] === "" && pattern[1] === "" && pattern[2] === "?" && typeof pattern[3] === "string" && /^[a-z]:$/i.test(pattern[3]);
+			const fdi = fileUNC ? 3 : fileDrive ? 0 : void 0;
+			const pdi = patternUNC ? 3 : patternDrive ? 0 : void 0;
+			if (typeof fdi === "number" && typeof pdi === "number") {
+				const [fd, pd] = [file[fdi], pattern[pdi]];
+				if (fd.toLowerCase() === pd.toLowerCase()) {
+					patternStartIndex = pdi + 1;
+					fileStartIndex = fdi + 1;
+				}
+			}
+		}
+		file = resolved;
+		if (pattern.includes(GLOBSTAR)) return this.#matchGlobstar(file, pattern, partial, fileStartIndex, patternStartIndex);
+		return this.#matchOne(file, pattern, partial, fileStartIndex, patternStartIndex);
+	}
+	#matchGlobstar(file, pattern, partial, fileIndex, patternIndex) {
+		const { head, body, tail, segments } = this.#getGlobstarParts(pattern, partial, patternIndex);
+		if (head.length) {
+			const headEnd = fileIndex + head.length;
+			if (!this.#matchOne(file, head, partial, fileIndex, 0, headEnd)) return false;
+			fileIndex += head.length;
+			patternIndex += head.length;
+		}
+		let fileTailMatch = 0;
+		if (tail.length) {
+			if (tail.length + fileIndex > file.length) return false;
+			let tailStart = file.length - tail.length;
+			if (this.#matchOne(file, tail, partial, tailStart, 0)) fileTailMatch = tail.length;
+			else {
+				if (file[file.length - 1] !== "" || fileIndex + tail.length === file.length) return false;
+				tailStart--;
+				if (!this.#matchOne(file, tail, partial, tailStart, 0)) return false;
+				fileTailMatch = tail.length + 1;
+			}
+		}
+		if (!body.length) {
+			let sawSome = !!fileTailMatch;
+			for (let i = fileIndex; i < file.length - fileTailMatch; i++) {
+				const f = String(file[i]);
+				sawSome = true;
+				if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) return false;
+			}
+			return partial || sawSome;
+		}
+		return !!this.#matchGlobStarBodySections(file, segments, file.length - fileTailMatch, fileIndex, 0, partial, 0, !!fileTailMatch, /* @__PURE__ */ new Set());
+	}
+	#getGlobstarParts(pattern, partial, patternIndex) {
+		let byStart = this.#globstarParts.get(pattern);
+		if (!byStart) {
+			byStart = [];
+			this.#globstarParts.set(pattern, byStart);
+		}
+		const key = patternIndex * 2 + (partial ? 1 : 0);
+		const found = byStart[key];
+		if (found) return found;
+		const firstgs = pattern.indexOf(GLOBSTAR, patternIndex);
+		const lastgs = pattern.lastIndexOf(GLOBSTAR);
+		const head = pattern.slice(patternIndex, firstgs);
+		const body = pattern.slice(firstgs + 1, partial ? void 0 : lastgs);
+		const tail = partial ? [] : pattern.slice(lastgs + 1);
+		const segments = [[[], 0]];
+		let current = segments[0];
+		let nonGsParts = 0;
+		const nonGsPartsSums = [0];
+		for (const b of body) if (b === GLOBSTAR) {
+			nonGsPartsSums.push(nonGsParts);
+			current = [[], 0];
+			segments.push(current);
+		} else {
+			current[0].push(b);
+			nonGsParts++;
+		}
+		segments.forEach((b, i) => {
+			b[1] = nonGsParts - nonGsPartsSums[i];
+		});
+		const parts = {
+			head,
+			body,
+			tail,
+			segments
+		};
+		byStart[key] = parts;
+		return parts;
+	}
+	#matchGlobStarBodySections(file, bodySegments, fileLength, fileIndex, bodyIndex, partial, globStarDepth, sawTail, tried) {
+		const bs = bodySegments[bodyIndex];
+		if (!bs) {
+			if (partial) return fileIndex >= fileLength || fileIndex === fileLength - 1 && file[fileIndex] === "";
+			for (let i = fileIndex; i < fileLength; i++) {
+				sawTail = true;
+				const f = file[i];
+				if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) return false;
+			}
+			return sawTail;
+		}
+		const [body, need] = bs;
+		const after = partial ? fileLength : fileLength - need;
+		while (fileIndex <= after) {
+			const key = bodyIndex * (file.length + 1) + fileIndex;
+			if (tried.has(key)) return false;
+			tried.add(key);
+			if (this.#matchOne(file, body, partial, fileIndex, 0, fileIndex + body.length) && globStarDepth < this.maxGlobstarRecursion) {
+				const sub = this.#matchGlobStarBodySections(file, bodySegments, fileLength, fileIndex + body.length, bodyIndex + 1, partial, globStarDepth + 1, sawTail, tried);
+				if (sub !== false) return sub;
+			}
+			if (fileIndex === after) break;
+			const f = file[fileIndex];
+			if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) return false;
+			fileIndex++;
+		}
+		return partial || null;
+	}
+	#matchOne(file, pattern, partial, fileIndex, patternIndex, fileEnd = file.length) {
+		let fi;
+		let pi;
+		let pl;
+		let fl;
+		for (fi = fileIndex, pi = patternIndex, fl = Math.min(fileEnd, file.length), pl = pattern.length; fi < fl && pi < pl; fi++, pi++) {
+			let p = pattern[pi];
+			let f = file[fi];
+			/* c8 ignore start */
+			if (p === false || p === GLOBSTAR) return false;
+			/* c8 ignore stop */
+			if (!portionMatch(p, f)) return false;
+		}
+		if (fi === fl && pi === pl) return true;
+		else if (fi === fl) return partial;
+		else if (pi === pl) return fi === fl - 1 && file[fi] === "";
+		else throw new Error("wtf?");
+		/* c8 ignore stop */
+	}
+	braceExpand() {
+		return braceExpand(this.pattern, this.options);
+	}
+	#expandBraces() {
+		const { pattern } = this;
+		if (this.options.nobrace) return this.braceExpand();
+		let code = 57344;
+		while (pattern.includes(String.fromCharCode(code))) if (++code > 63743) return this.braceExpand();
+		const mark = String.fromCharCode(code);
+		let found = false;
+		const marked = pattern.replace(rangeRe, (m, lo, hi) => {
+			const a = Number(lo);
+			const b = Number(hi);
+			if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || Math.abs(a - b) + 1 < RANGE_MIN) return m;
+			found = true;
+			return `${mark}${lo}..${hi}${mark}`;
+		});
+		if (!found) return this.braceExpand();
+		const set = braceExpand(marked, this.options);
+		for (const p of set) for (const portion of p.split("/")) {
+			const c = portion.indexOf("[");
+			if (c !== -1 && c < portion.lastIndexOf(mark)) return this.braceExpand();
+			if (!this.options.noext && inRepeatOrNegExt(portion, mark)) return this.braceExpand();
+		}
+		this.#rangeMark = mark;
+		return set;
+	}
+	parse(pattern) {
+		assertValidPattern(pattern);
+		const options = this.options;
+		if (pattern === "**") return GLOBSTAR;
+		if (pattern === "") return "";
+		const { nocase, nocaseMagicOnly, noext = false, dot, normalize } = options;
+		const rangeMark = this.#rangeMark;
+		const lit = rangeMark && pattern.includes(rangeMark) ? void 0 : literal(pattern, noext);
+		if (lit !== void 0 && !(nocase && !nocaseMagicOnly && pattern.toUpperCase() !== pattern.toLowerCase())) return this.#norm(lit);
+		if (this.#pending) return PENDING;
+		let m = this.#matchers.get(pattern);
+		if (!m) {
+			if (!noext) assertValidExtglobs(pattern);
+			m = new Matcher(pattern, {
+				nocase,
+				noext,
+				dot,
+				normalize,
+				...rangeMark && { rangeMark }
+			});
+			this.#matchers.set(pattern, m);
+		}
+		return m;
+	}
+	#slashSplit(p) {
+		if (this.preserveMultipleSlashes) return p.split("/");
+		else if (this.isWindows && /^\/\/[^/]+/.test(p)) return ["", ...p.split(/\/+/)];
+		else return p.split(/\/+/);
+	}
+	match(f, partial = this.partial) {
+		if (this.comment) return false;
+		if (this.empty) return f === "";
+		if (f === "/" && partial) return true;
+		const options = this.options;
+		let split = this.#cachedSplit(f);
+		if (!split) {
+			if (!partial && !this.#form && (this.#endCheck || this.#literalCheck) && lastChecked !== f) {
+				lastChecked = f;
+				const can = this.#canMatch(f);
+				if (can === "no") return options.flipNegate ? false : this.negate;
+				if (can === "yes") return options.flipNegate ? true : !this.negate;
+			}
+			split = this.#split(f);
+		}
+		const ff = split.parts;
+		const resolved = this.#level2 ? split.resolved ??= this.#levelTwoFileOptimize(ff) : ff;
+		const set = this.set;
+		let filename = ff[ff.length - 1];
+		if (!filename) for (let i = ff.length - 2; !filename && i >= 0; i--) filename = ff[i];
+		for (let r = 0; r < set.length; r++) {
+			const pattern = set[r];
+			const shape = partial ? void 0 : this.#shapes[r];
+			if (shape === "base" ? portionMatch(pattern[0], filename) : shape ? this.#matchShape(resolved, pattern, shape) : options.matchBase && pattern.length === 1 ? this.#matchRow([filename], [filename], pattern, partial) : this.#matchRow(ff, resolved, pattern, partial)) {
+				if (options.flipNegate) return true;
+				return !this.negate;
+			}
+		}
+		if (options.flipNegate) return false;
+		return this.negate;
+	}
+	static defaults(def) {
+		return minimatch.defaults(def).Minimatch;
+	}
+};
+/* c8 ignore stop */
+minimatch.Minimatch = Minimatch;
+minimatch.escape = escape;
+minimatch.unescape = unescape;
+// node_modules/lru-cache/dist/esm/node/index.min.js
+var S = channel("lru-cache:metrics");
+var W = tracingChannel("lru-cache");
+var L = typeof performance == "object" && performance && typeof performance.now == "function" ? performance : Date;
+var R = () => S.hasSubscribers || W.hasSubscribers;
+var U = /* @__PURE__ */ new Set();
+var M = typeof process == "object" && process ? process : {};
+var k = (d, e, t, i) => {
+	typeof M.emitWarning == "function" ? M.emitWarning(d, e, t, i) : console.error(`[${t}] ${e}: ${d}`);
+};
+var H = (d) => !U.has(d);
+var T = (d) => !!d && d === Math.floor(d) && d > 0 && isFinite(d);
+var j = (d) => T(d) ? d <= Math.pow(2, 8) ? Uint8Array : d <= Math.pow(2, 16) ? Uint16Array : d <= Math.pow(2, 32) ? Uint32Array : d <= Number.MAX_SAFE_INTEGER ? O : null : null;
+var O = class extends Array {
+	constructor(e) {
+		super(e), this.fill(0);
+	}
+};
+var x = class d {
+	heap;
+	length;
+	static #o = !1;
+	static create(e) {
+		let t = j(e);
+		if (!t) return [];
+		d.#o = !0;
+		let i = new d(e, t);
+		return d.#o = !1, i;
+	}
+	constructor(e, t) {
+		if (!d.#o) throw new TypeError("instantiate Stack using Stack.create(n)");
+		this.heap = new t(e), this.length = 0;
+	}
+	push(e) {
+		this.heap[this.length++] = e;
+	}
+	pop() {
+		return this.heap[--this.length];
+	}
+};
+var I = class d {
+	#o;
+	#c;
+	#S;
+	#O;
+	#w;
+	#M;
+	#I;
+	#m;
+	get perf() {
+		return this.#m;
+	}
+	ttl;
+	ttlResolution;
+	ttlAutopurge;
+	updateAgeOnGet;
+	updateAgeOnHas;
+	allowStale;
+	noDisposeOnSet;
+	noUpdateTTL;
+	maxEntrySize;
+	sizeCalculation;
+	noDeleteOnFetchRejection;
+	noDeleteOnStaleGet;
+	allowStaleOnFetchAbort;
+	allowStaleOnFetchRejection;
+	ignoreFetchAbort;
+	backgroundFetchSize;
+	#n;
+	#b;
+	#s;
+	#i;
+	#t;
+	#l;
+	#u;
+	#a;
+	#h;
+	#y;
+	#r;
+	#_;
+	#F;
+	#d;
+	#g;
+	#T;
+	#U;
+	#f;
+	#D;
+	static unsafeExposeInternals(e) {
+		return {
+			starts: e.#F,
+			ttls: e.#d,
+			autopurgeTimers: e.#g,
+			sizes: e.#_,
+			keyMap: e.#s,
+			keyList: e.#i,
+			valList: e.#t,
+			next: e.#l,
+			prev: e.#u,
+			get head() {
+				return e.#a;
+			},
+			get tail() {
+				return e.#h;
+			},
+			free: e.#y,
+			isBackgroundFetch: (t) => e.#e(t),
+			backgroundFetch: (t, i, s, n) => e.#P(t, i, s, n),
+			moveToTail: (t) => e.#L(t),
+			indexes: (t) => e.#A(t),
+			rindexes: (t) => e.#z(t),
+			isStale: (t) => e.#p(t)
+		};
+	}
+	get max() {
+		return this.#o;
+	}
+	get maxSize() {
+		return this.#c;
+	}
+	get calculatedSize() {
+		return this.#b;
+	}
+	get size() {
+		return this.#n;
+	}
+	get fetchMethod() {
+		return this.#M;
+	}
+	get memoMethod() {
+		return this.#I;
+	}
+	get dispose() {
+		return this.#S;
+	}
+	get onInsert() {
+		return this.#O;
+	}
+	get disposeAfter() {
+		return this.#w;
+	}
+	constructor(e) {
+		let { max: t = 0, ttl: i, ttlResolution: s = 1, ttlAutopurge: n, updateAgeOnGet: o, updateAgeOnHas: l, allowStale: h, dispose: r, onInsert: c, disposeAfter: m, noDisposeOnSet: _, noUpdateTTL: u, maxSize: g = 0, maxEntrySize: f = 0, sizeCalculation: y, fetchMethod: a, memoMethod: w, noDeleteOnFetchRejection: F, noDeleteOnStaleGet: b, allowStaleOnFetchRejection: p, allowStaleOnFetchAbort: A, ignoreFetchAbort: z, backgroundFetchSize: C = 1, perf: E } = e;
+		if (this.backgroundFetchSize = C, E !== void 0 && typeof E?.now != "function") throw new TypeError("perf option must have a now() method if specified");
+		if (this.#m = E ?? L, t !== 0 && !T(t)) throw new TypeError("max option must be a nonnegative integer");
+		let v = t ? j(t) : Array;
+		if (!v) throw new Error("invalid max value: " + t);
+		if (this.#o = t, this.#c = g, this.maxEntrySize = f || this.#c, this.sizeCalculation = y, this.sizeCalculation) {
+			if (!this.#c && !this.maxEntrySize) throw new TypeError("cannot set sizeCalculation without setting maxSize or maxEntrySize");
+			if (typeof this.sizeCalculation != "function") throw new TypeError("sizeCalculation set to non-function");
+		}
+		if (w !== void 0 && typeof w != "function") throw new TypeError("memoMethod must be a function if defined");
+		if (this.#I = w, a !== void 0 && typeof a != "function") throw new TypeError("fetchMethod must be a function if specified");
+		if (this.#M = a, this.#U = !!a, this.#s = /* @__PURE__ */ new Map(), this.#i = Array.from({ length: t }).fill(void 0), this.#t = Array.from({ length: t }).fill(void 0), this.#l = new v(t), this.#u = new v(t), this.#a = 0, this.#h = 0, this.#y = x.create(t), this.#n = 0, this.#b = 0, typeof r == "function" && (this.#S = r), typeof c == "function" && (this.#O = c), typeof m == "function" ? (this.#w = m, this.#r = []) : (this.#w = void 0, this.#r = void 0), this.#T = !!this.#S, this.#D = !!this.#O, this.#f = !!this.#w, this.noDisposeOnSet = !!_, this.noUpdateTTL = !!u, this.noDeleteOnFetchRejection = !!F, this.allowStaleOnFetchRejection = !!p, this.allowStaleOnFetchAbort = !!A, this.ignoreFetchAbort = !!z, this.maxEntrySize !== 0) {
+			if (this.#c !== 0 && !T(this.#c)) throw new TypeError("maxSize must be a positive integer if specified");
+			if (!T(this.maxEntrySize)) throw new TypeError("maxEntrySize must be a positive integer if specified");
+			this.#X();
+		}
+		if (this.allowStale = !!h, this.noDeleteOnStaleGet = !!b, this.updateAgeOnGet = !!o, this.updateAgeOnHas = !!l, this.ttlResolution = T(s) || s === 0 ? s : 1, this.ttlAutopurge = !!n, this.ttl = i || 0, this.ttl) {
+			if (!T(this.ttl)) throw new TypeError("ttl must be a positive integer if specified");
+			this.#k();
+		}
+		if (this.#o === 0 && this.ttl === 0 && this.#c === 0) throw new TypeError("At least one of max, maxSize, or ttl is required");
+		if (!this.ttlAutopurge && !this.#o && !this.#c) {
+			let D = "LRU_CACHE_UNBOUNDED";
+			H(D) && (U.add(D), k("TTL caching without ttlAutopurge, max, or maxSize can result in unbounded memory consumption.", "UnboundedCacheWarning", D, d));
+		}
+	}
+	getRemainingTTL(e) {
+		return this.#s.has(e) ? 1 / 0 : 0;
+	}
+	#k() {
+		let e = new O(this.#o), t = new O(this.#o);
+		this.#d = e, this.#F = t;
+		let i = this.ttlAutopurge ? Array.from({ length: this.#o }) : void 0;
+		this.#g = i, this.#H = (h, r, c = this.#m.now()) => {
+			t[h] = r !== 0 ? c : 0, e[h] = r, s(h, r);
+		}, this.#R = (h) => {
+			t[h] = e[h] !== 0 ? this.#m.now() : 0, s(h, e[h]);
+		};
+		let s = this.ttlAutopurge ? (h, r) => {
+			if (i?.[h] && (clearTimeout(i[h]), i[h] = void 0), r && r !== 0 && i) {
+				let c = setTimeout(() => {
+					this.#p(h) ? (this.#E(this.#i[h], "expire"), i[h] = void 0) : s(h, l(h));
+				}, r + 1);
+				c.unref && c.unref(), i[h] = c;
+			}
+		} : () => {};
+		this.#v = (h, r) => {
+			if (e[r]) {
+				let c = e[r], m = t[r];
+				if (!c || !m) return;
+				h.ttl = c, h.start = m, h.now = n || o();
+				h.remainingTTL = c - (h.now - m);
+			}
+		};
+		let n = 0, o = () => {
+			let h = this.#m.now();
+			if (this.ttlResolution > 0) {
+				n = h;
+				let r = setTimeout(() => n = 0, this.ttlResolution);
+				r.unref && r.unref();
+			}
+			return h;
+		};
+		this.getRemainingTTL = (h) => {
+			let r = this.#s.get(h);
+			return r === void 0 ? 0 : l(r);
+		};
+		let l = (h) => {
+			let r = e[h], c = t[h];
+			if (!r || !c) return 1 / 0;
+			return r - ((n || o()) - c);
+		};
+		this.#p = (h) => {
+			let r = t[h], c = e[h];
+			return !!c && !!r && (n || o()) - r > c;
+		};
+	}
+	#R = () => {};
+	#v = () => {};
+	#H = () => {};
+	#p = () => !1;
+	#X() {
+		let e = new O(this.#o);
+		this.#b = 0, this.#_ = e, this.#x = (t) => {
+			this.#b -= e[t], e[t] = 0;
+		}, this.#N = (t, i, s, n) => {
+			if (!T(s)) {
+				if (this.#e(i)) return this.backgroundFetchSize;
+				if (n) {
+					if (typeof n != "function") throw new TypeError("sizeCalculation must be a function");
+					if (s = n(i, t), !T(s)) throw new TypeError("sizeCalculation return invalid (expect positive integer)");
+				} else throw new TypeError("invalid size value (must be positive integer). When maxSize or maxEntrySize is used, sizeCalculation or size must be set.");
+			}
+			return s;
+		}, this.#j = (t, i, s) => {
+			if (e[t] = i, this.#c) {
+				let n = this.#c - e[t];
+				for (; this.#b > n;) this.#G(!0);
+			}
+			this.#b += e[t], s && (s.entrySize = i, s.totalCalculatedSize = this.#b);
+		};
+	}
+	#x = (e) => {};
+	#j = (e, t, i) => {};
+	#N = (e, t, i, s) => {
+		if (i || s) throw new TypeError("cannot set size without setting maxSize or maxEntrySize on cache");
+		return 0;
+	};
+	*#A({ allowStale: e = this.allowStale } = {}) {
+		if (this.#n) for (let t = this.#h; this.#V(t) && ((e || !this.#p(t)) && (yield t), t !== this.#a);) t = this.#u[t];
+	}
+	*#z({ allowStale: e = this.allowStale } = {}) {
+		if (this.#n) for (let t = this.#a; this.#V(t) && ((e || !this.#p(t)) && (yield t), t !== this.#h);) t = this.#l[t];
+	}
+	#V(e) {
+		return e !== void 0 && this.#s.get(this.#i[e]) === e;
+	}
+	*entries() {
+		for (let e of this.#A()) this.#t[e] !== void 0 && this.#i[e] !== void 0 && !this.#e(this.#t[e]) && (yield [this.#i[e], this.#t[e]]);
+	}
+	*rentries() {
+		for (let e of this.#z()) this.#t[e] !== void 0 && this.#i[e] !== void 0 && !this.#e(this.#t[e]) && (yield [this.#i[e], this.#t[e]]);
+	}
+	*keys() {
+		for (let e of this.#A()) {
+			let t = this.#i[e];
+			t !== void 0 && !this.#e(this.#t[e]) && (yield t);
+		}
+	}
+	*rkeys() {
+		for (let e of this.#z()) {
+			let t = this.#i[e];
+			t !== void 0 && !this.#e(this.#t[e]) && (yield t);
+		}
+	}
+	*values() {
+		for (let e of this.#A()) this.#t[e] !== void 0 && !this.#e(this.#t[e]) && (yield this.#t[e]);
+	}
+	*rvalues() {
+		for (let e of this.#z()) this.#t[e] !== void 0 && !this.#e(this.#t[e]) && (yield this.#t[e]);
+	}
+	[Symbol.iterator]() {
+		return this.entries();
+	}
+	[Symbol.toStringTag] = "LRUCache";
+	find(e, t = {}) {
+		for (let i of this.#A()) {
+			let s = this.#t[i], n = this.#e(s) ? s.__staleWhileFetching : s;
+			if (n !== void 0 && e(n, this.#i[i], this)) return this.#C(this.#i[i], t);
+		}
+	}
+	forEach(e, t = this) {
+		for (let i of this.#A()) {
+			let s = this.#t[i], n = this.#e(s) ? s.__staleWhileFetching : s;
+			n !== void 0 && e.call(t, n, this.#i[i], this);
+		}
+	}
+	rforEach(e, t = this) {
+		for (let i of this.#z()) {
+			let s = this.#t[i], n = this.#e(s) ? s.__staleWhileFetching : s;
+			n !== void 0 && e.call(t, n, this.#i[i], this);
+		}
+	}
+	purgeStale() {
+		let e = !1;
+		for (let t of this.#z({ allowStale: !0 })) this.#p(t) && (this.#E(this.#i[t], "expire"), e = !0);
+		return e;
+	}
+	info(e) {
+		let t = this.#s.get(e);
+		if (t === void 0) return;
+		let i = this.#t[t], s = this.#e(i) ? i.__staleWhileFetching : i;
+		if (s === void 0) return;
+		let n = { value: s };
+		if (this.#d && this.#F) {
+			let o = this.#d[t], l = this.#F[t];
+			if (o && l) n.ttl = o - (this.#m.now() - l), n.start = Date.now();
+		}
+		return this.#_ && (n.size = this.#_[t]), n;
+	}
+	dump() {
+		let e = [];
+		for (let t of this.#A({ allowStale: !0 })) {
+			let i = this.#i[t], s = this.#t[t], n = this.#e(s) ? s.__staleWhileFetching : s;
+			if (n === void 0 || i === void 0) continue;
+			let o = { value: n };
+			if (this.#d && this.#F) {
+				o.ttl = this.#d[t];
+				let l = this.#m.now() - this.#F[t];
+				o.start = Math.floor(Date.now() - l);
+			}
+			this.#_ && (o.size = this.#_[t]), e.unshift([i, o]);
+		}
+		return e;
+	}
+	load(e) {
+		this.clear();
+		for (let [t, i] of e) {
+			if (i.start) {
+				let s = Date.now() - i.start;
+				i.start = this.#m.now() - s;
+			}
+			this.#W(t, i.value, i);
+		}
+	}
+	set(e, t, i = {}) {
+		let { status: s = S.hasSubscribers ? {} : void 0 } = i;
+		i.status = s, s && (s.op = "set", s.key = e, t !== void 0 && (s.value = t), s.cache = this);
+		let n = this.#W(e, t, i);
+		return s && S.hasSubscribers && S.publish(s), n;
+	}
+	#W(e, t, i, s) {
+		let { ttl: n = this.ttl, start: o, noDisposeOnSet: l = this.noDisposeOnSet, sizeCalculation: h = this.sizeCalculation, status: r } = i, c = this.#e(t);
+		if (t === void 0) return r && (r.set = "deleted"), this.delete(e), this;
+		let { noUpdateTTL: m = this.noUpdateTTL } = i;
+		r && !c && (r.value = t);
+		let _ = this.#N(e, t, i.size || 0, h, r);
+		if (this.maxEntrySize && _ > this.maxEntrySize) return this.#E(e, "set"), r && (r.set = "miss", r.maxEntrySizeExceeded = !0), this;
+		let u = this.#n === 0 ? void 0 : this.#s.get(e);
+		if (u === void 0) u = this.#n === 0 ? this.#h : this.#y.length !== 0 ? this.#y.pop() : this.#n === this.#o ? this.#G(!1) : this.#n, this.#i[u] = e, this.#t[u] = t, this.#s.set(e, u), this.#l[this.#h] = u, this.#u[u] = this.#h, this.#h = u, this.#n++, this.#j(u, _, r), r && (r.set = "add"), m = !1, this.#D && !c && this.#O?.(t, e, "add");
+		else {
+			this.#L(u);
+			let g = this.#t[u];
+			if (t !== g) {
+				if (!l) if (this.#e(g)) {
+					g !== s && g.__abortController.abort(/* @__PURE__ */ new Error("replaced"));
+					let { __staleWhileFetching: f } = g;
+					f !== void 0 && f !== t && (this.#T && this.#S?.(f, e, "set"), this.#f && this.#r?.push([
+						f,
+						e,
+						"set"
+					]));
+				} else this.#T && this.#S?.(g, e, "set"), this.#f && this.#r?.push([
+					g,
+					e,
+					"set"
+				]);
+				if (this.#x(u), this.#j(u, _, r), this.#t[u] = t, !c) {
+					let f = g && this.#e(g) ? g.__staleWhileFetching : g, y = f === void 0 ? "add" : t !== f ? "replace" : "update";
+					r && (r.set = y, f !== void 0 && (r.oldValue = f)), this.#D && this.onInsert?.(t, e, y);
+				}
+			} else c || (r && (r.set = "update"), this.#D && this.onInsert?.(t, e, "update"));
+		}
+		if (n !== 0 && !this.#d && this.#k(), this.#d && (m || this.#H(u, n, o), r && this.#v(r, u)), !l && this.#f && this.#r) {
+			let g = this.#r, f;
+			for (; f = g?.shift();) this.#w?.(...f);
+		}
+		return this;
+	}
+	pop() {
+		try {
+			for (; this.#n;) {
+				let e = this.#t[this.#a];
+				if (this.#G(!0), this.#e(e)) {
+					if (e.__staleWhileFetching) return e.__staleWhileFetching;
+				} else if (e !== void 0) return e;
+			}
+		} finally {
+			if (this.#f && this.#r) {
+				let e = this.#r, t;
+				for (; t = e?.shift();) this.#w?.(...t);
+			}
+		}
+	}
+	#G(e) {
+		let t = this.#a, i = this.#i[t], s = this.#t[t], n = this.#e(s);
+		n && s.__abortController.abort(/* @__PURE__ */ new Error("evicted"));
+		let o = n ? s.__staleWhileFetching : s;
+		return (this.#T || this.#f) && o !== void 0 && (this.#T && this.#S?.(o, i, "evict"), this.#f && this.#r?.push([
+			o,
+			i,
+			"evict"
+		])), this.#x(t), this.#g?.[t] && (clearTimeout(this.#g[t]), this.#g[t] = void 0), e && (this.#i[t] = void 0, this.#t[t] = void 0, this.#y.push(t)), this.#n === 1 ? (this.#a = this.#h = 0, this.#y.length = 0) : this.#a = this.#l[t], this.#s.delete(i), this.#n--, t;
+	}
+	has(e, t = {}) {
+		let { status: i = S.hasSubscribers ? {} : void 0 } = t;
+		t.status = i, i && (i.op = "has", i.key = e, i.cache = this);
+		let s = this.#Y(e, t);
+		return S.hasSubscribers && S.publish(i), s;
+	}
+	#Y(e, t = {}) {
+		let { updateAgeOnHas: i = this.updateAgeOnHas, status: s } = t, n = this.#s.get(e);
+		if (n !== void 0) {
+			let o = this.#t[n];
+			if (this.#e(o) && o.__staleWhileFetching === void 0) return !1;
+			if (this.#p(n)) s && (s.has = "stale", this.#v(s, n));
+			else return i && this.#R(n), s && (s.has = "hit", this.#v(s, n)), !0;
+		} else s && (s.has = "miss");
+		return !1;
+	}
+	peek(e, t = {}) {
+		let { status: i = R() ? {} : void 0 } = t;
+		i && (i.op = "peek", i.key = e, i.cache = this), t.status = i;
+		let s = this.#J(e, t);
+		return S.hasSubscribers && S.publish(i), s;
+	}
+	#J(e, t) {
+		let { status: i, allowStale: s = this.allowStale } = t, n = this.#s.get(e);
+		if (n === void 0 || !s && this.#p(n)) {
+			i && (i.peek = n === void 0 ? "miss" : "stale");
+			return;
+		}
+		let o = this.#t[n], l = this.#e(o) ? o.__staleWhileFetching : o;
+		return i && (l !== void 0 ? (i.peek = "hit", i.value = l) : i.peek = "miss"), l;
+	}
+	#P(e, t, i, s) {
+		let n = t === void 0 ? void 0 : this.#t[t];
+		if (this.#e(n)) return n;
+		let o = new AbortController(), { signal: l } = i;
+		l?.addEventListener("abort", () => o.abort(l.reason), { signal: o.signal });
+		let h = {
+			signal: o.signal,
+			options: i,
+			context: s
+		}, r = (f, y = !1) => {
+			let { aborted: a } = o.signal, w = i.ignoreFetchAbort && f !== void 0, F = i.ignoreFetchAbort || !!(i.allowStaleOnFetchAbort && f !== void 0);
+			if (i.status && (a && !y ? (i.status.fetchAborted = !0, i.status.fetchError = o.signal.reason, w && (i.status.fetchAbortIgnored = !0)) : i.status.fetchResolved = !0), a && !w && !y) return m(o.signal.reason, F);
+			let b = u, p = this.#t[t];
+			return (p === u || p === void 0 && w && y) && (f === void 0 ? b.__staleWhileFetching !== void 0 ? this.#t[t] = b.__staleWhileFetching : this.#E(e, "fetch") : (i.status && (i.status.fetchUpdated = !0), this.#W(e, f, h.options, b))), f;
+		}, c = (f) => (i.status && (i.status.fetchRejected = !0, i.status.fetchError = f), m(f, !1)), m = (f, y) => {
+			let { aborted: a } = o.signal, w = a && i.allowStaleOnFetchAbort, F = w || i.allowStaleOnFetchRejection, b = F || i.noDeleteOnFetchRejection, p = u;
+			if (this.#t[t] === u && (!b || !y && p.__staleWhileFetching === void 0 ? this.#E(e, "fetch") : w || (this.#t[t] = p.__staleWhileFetching)), F) return i.status && p.__staleWhileFetching !== void 0 && (i.status.returnedStale = !0), p.__staleWhileFetching;
+			if (p.__returned === p) throw f;
+		}, _ = (f, y) => {
+			let a = this.#M?.(e, n, h);
+			o.signal.addEventListener("abort", () => {
+				(!i.ignoreFetchAbort || i.allowStaleOnFetchAbort) && (f(void 0), i.allowStaleOnFetchAbort && (f = (w) => r(w, !0)));
+			}), a && a instanceof Promise ? a.then((w) => f(w === void 0 ? void 0 : w), y) : a !== void 0 && f(a);
+		};
+		i.status && (i.status.fetchDispatched = !0);
+		let u = new Promise(_).then(r, c), g = Object.assign(u, {
+			__abortController: o,
+			__staleWhileFetching: n,
+			__returned: void 0
+		});
+		return t === void 0 ? (this.#W(e, g, {
+			...h.options,
+			status: void 0
+		}), t = this.#s.get(e)) : this.#t[t] = g, g;
+	}
+	#e(e) {
+		if (!this.#U) return !1;
+		let t = e;
+		return !!t && t instanceof Promise && t.hasOwnProperty("__staleWhileFetching") && t.__abortController instanceof AbortController;
+	}
+	fetch(e, t = {}) {
+		let i = W.hasSubscribers, { status: s = R() ? {} : void 0 } = t;
+		t.status = s, s && t.context && (s.context = t.context);
+		let n = this.#B(e, t);
+		return s && i && (s.trace = !0, W.tracePromise(() => n, s).catch(() => {})), n;
+	}
+	async #B(e, t = {}) {
+		let { allowStale: i = this.allowStale, updateAgeOnGet: s = this.updateAgeOnGet, noDeleteOnStaleGet: n = this.noDeleteOnStaleGet, ttl: o = this.ttl, noDisposeOnSet: l = this.noDisposeOnSet, size: h = 0, sizeCalculation: r = this.sizeCalculation, noUpdateTTL: c = this.noUpdateTTL, noDeleteOnFetchRejection: m = this.noDeleteOnFetchRejection, allowStaleOnFetchRejection: _ = this.allowStaleOnFetchRejection, ignoreFetchAbort: u = this.ignoreFetchAbort, allowStaleOnFetchAbort: g = this.allowStaleOnFetchAbort, context: f, forceRefresh: y = !1, status: a, signal: w } = t;
+		if (a && (a.op = "fetch", a.key = e, y && (a.forceRefresh = !0), a.cache = this), !this.#U) return a && (a.fetch = "get"), this.#C(e, {
+			allowStale: i,
+			updateAgeOnGet: s,
+			noDeleteOnStaleGet: n,
+			status: a
+		});
+		let F = {
+			allowStale: i,
+			updateAgeOnGet: s,
+			noDeleteOnStaleGet: n,
+			ttl: o,
+			noDisposeOnSet: l,
+			size: h,
+			sizeCalculation: r,
+			noUpdateTTL: c,
+			noDeleteOnFetchRejection: m,
+			allowStaleOnFetchRejection: _,
+			allowStaleOnFetchAbort: g,
+			ignoreFetchAbort: u,
+			status: a,
+			signal: w
+		}, b = this.#s.get(e);
+		if (b === void 0) {
+			a && (a.fetch = "miss");
+			let p = this.#P(e, b, F, f);
+			return p.__returned = p;
+		} else {
+			let p = this.#t[b];
+			if (this.#e(p)) {
+				let v = i && p.__staleWhileFetching !== void 0;
+				return a && (a.fetch = "inflight", v && (a.returnedStale = !0)), v ? p.__staleWhileFetching : p.__returned = p;
+			}
+			let A = this.#p(b);
+			if (!y && !A) return a && (a.fetch = "hit"), this.#L(b), s && this.#R(b), a && this.#v(a, b), p;
+			let z = this.#P(e, b, F, f), E = z.__staleWhileFetching !== void 0 && i;
+			return a && (a.fetch = A ? "stale" : "refresh", E && A && (a.returnedStale = !0)), E ? z.__staleWhileFetching : z.__returned = z;
+		}
+	}
+	forceFetch(e, t = {}) {
+		let i = W.hasSubscribers, { status: s = R() ? {} : void 0 } = t;
+		t.status = s, s && t.context && (s.context = t.context);
+		let n = this.#K(e, t);
+		return s && i && (s.trace = !0, W.tracePromise(() => n, s).catch(() => {})), n;
+	}
+	async #K(e, t = {}) {
+		let i = await this.#B(e, t);
+		if (i === void 0) throw new Error("fetch() returned undefined");
+		return i;
+	}
+	memo(e, t = {}) {
+		let { status: i = S.hasSubscribers ? {} : void 0 } = t;
+		t.status = i, i && (i.op = "memo", i.key = e, t.context && (i.context = t.context), i.cache = this);
+		let s = this.#Q(e, t);
+		return i && (i.value = s), S.hasSubscribers && S.publish(i), s;
+	}
+	#Q(e, t = {}) {
+		let i = this.#I;
+		if (!i) throw new Error("no memoMethod provided to constructor");
+		let { context: s, status: n, forceRefresh: o, ...l } = t;
+		n && o && (n.forceRefresh = !0);
+		let h = this.#C(e, l), r = o || h === void 0;
+		if (n && (n.memo = r ? "miss" : "hit", r || (n.value = h)), !r) return h;
+		let c = i(e, h, {
+			options: l,
+			context: s
+		});
+		return n && (n.value = c), this.#W(e, c, l), c;
+	}
+	get(e, t = {}) {
+		let { status: i = S.hasSubscribers ? {} : void 0 } = t;
+		t.status = i, i && (i.op = "get", i.key = e, i.cache = this);
+		let s = this.#C(e, t);
+		return i && (s !== void 0 && (i.value = s), S.hasSubscribers && S.publish(i)), s;
+	}
+	#C(e, t = {}) {
+		let { allowStale: i = this.allowStale, updateAgeOnGet: s = this.updateAgeOnGet, noDeleteOnStaleGet: n = this.noDeleteOnStaleGet, status: o } = t, l = this.#s.get(e);
+		if (l === void 0) {
+			o && (o.get = "miss");
+			return;
+		}
+		let h = this.#t[l], r = this.#e(h);
+		return o && this.#v(o, l), this.#p(l) ? r ? (o && (o.get = "stale-fetching"), i && h.__staleWhileFetching !== void 0 ? (o && (o.returnedStale = !0), h.__staleWhileFetching) : void 0) : (n || this.#E(e, "expire"), o && (o.get = "stale"), i ? (o && (o.returnedStale = !0), h) : void 0) : (o && (o.get = r ? "fetching" : "hit"), this.#L(l), s && this.#R(l), r ? h.__staleWhileFetching : h);
+	}
+	#$(e, t) {
+		this.#u[t] = e, this.#l[e] = t;
+	}
+	#L(e) {
+		e !== this.#h && (e === this.#a ? this.#a = this.#l[e] : this.#$(this.#u[e], this.#l[e]), this.#$(this.#h, e), this.#h = e);
+	}
+	delete(e) {
+		return this.#E(e, "delete");
+	}
+	#E(e, t) {
+		S.hasSubscribers && S.publish({
+			op: "delete",
+			delete: t,
+			key: e,
+			cache: this
+		});
+		let i = !1;
+		if (this.#n !== 0) {
+			let s = this.#s.get(e);
+			if (s !== void 0) if (this.#g?.[s] && (clearTimeout(this.#g[s]), this.#g[s] = void 0), i = !0, this.#n === 1) this.#q(t);
+			else {
+				this.#x(s);
+				let n = this.#t[s];
+				if (this.#e(n) ? n.__abortController.abort(/* @__PURE__ */ new Error("deleted")) : (this.#T || this.#f) && (this.#T && this.#S?.(n, e, t), this.#f && this.#r?.push([
+					n,
+					e,
+					t
+				])), this.#s.delete(e), this.#i[s] = void 0, this.#t[s] = void 0, s === this.#h) this.#h = this.#u[s];
+				else if (s === this.#a) this.#a = this.#l[s];
+				else {
+					let o = this.#u[s];
+					this.#l[o] = this.#l[s];
+					let l = this.#l[s];
+					this.#u[l] = this.#u[s];
+				}
+				this.#n--, this.#y.push(s);
+			}
+		}
+		if (this.#f && this.#r?.length) {
+			let s = this.#r, n;
+			for (; n = s?.shift();) this.#w?.(...n);
+		}
+		return i;
+	}
+	clear() {
+		return this.#q("delete");
+	}
+	#q(e) {
+		for (let t of this.#z({ allowStale: !0 })) {
+			let i = this.#t[t];
+			if (this.#e(i)) i.__abortController.abort(/* @__PURE__ */ new Error("deleted"));
+			else {
+				let s = this.#i[t];
+				this.#T && this.#S?.(i, s, e), this.#f && this.#r?.push([
+					i,
+					s,
+					e
+				]);
+			}
+		}
+		if (this.#s.clear(), this.#t.fill(void 0), this.#i.fill(void 0), this.#d && this.#F) {
+			this.#d.fill(0), this.#F.fill(0);
+			for (let t of this.#g ?? []) t !== void 0 && clearTimeout(t);
+			this.#g?.fill(void 0);
+		}
+		if (this.#_ && this.#_.fill(0), this.#a = 0, this.#h = 0, this.#y.length = 0, this.#b = 0, this.#n = 0, this.#f && this.#r) {
+			let t = this.#r, i;
+			for (; i = t?.shift();) this.#w?.(...i);
+		}
+	}
+};
+// node_modules/minipass/dist/esm/index.js
+const proc = typeof process === "object" && process ? process : {
+	stdout: null,
+	stderr: null
+};
+/**
+* Return true if the argument is a Minipass stream, Node stream, or something
+* else that Minipass can interact with.
+*/
+const isStream = (s) => !!s && typeof s === "object" && (s instanceof Minipass || s instanceof Stream || isReadable(s) || isWritable(s));
+/**
+* Return true if the argument is a valid {@link Minipass.Readable}
+*/
+const isReadable = (s) => !!s && typeof s === "object" && s instanceof EventEmitter && typeof s.pipe === "function" && s.pipe !== Stream.Writable.prototype.pipe;
+/**
+* Return true if the argument is a valid {@link Minipass.Writable}
+*/
+const isWritable = (s) => !!s && typeof s === "object" && s instanceof EventEmitter && typeof s.write === "function" && typeof s.end === "function";
+const EOF = Symbol("EOF");
+const MAYBE_EMIT_END = Symbol("maybeEmitEnd");
+const EMITTED_END = Symbol("emittedEnd");
+const EMITTING_END = Symbol("emittingEnd");
+const EMITTED_ERROR = Symbol("emittedError");
+const CLOSED = Symbol("closed");
+const READ = Symbol("read");
+const FLUSH = Symbol("flush");
+const FLUSHCHUNK = Symbol("flushChunk");
+const ENCODING = Symbol("encoding");
+const DECODER = Symbol("decoder");
+const FLOWING = Symbol("flowing");
+const PAUSED = Symbol("paused");
+const RESUME = Symbol("resume");
+const BUFFER = Symbol("buffer");
+const PIPES = Symbol("pipes");
+const BUFFERLENGTH = Symbol("bufferLength");
+const BUFFERPUSH = Symbol("bufferPush");
+const BUFFERSHIFT = Symbol("bufferShift");
+const OBJECTMODE = Symbol("objectMode");
+const DESTROYED = Symbol("destroyed");
+const ERROR = Symbol("error");
+const EMITDATA = Symbol("emitData");
+const EMITEND = Symbol("emitEnd");
+const EMITEND2 = Symbol("emitEnd2");
+const ASYNC = Symbol("async");
+const ABORT = Symbol("abort");
+const ABORTED = Symbol("aborted");
+const SIGNAL = Symbol("signal");
+const DATALISTENERS = Symbol("dataListeners");
+const DISCARDED = Symbol("discarded");
+const defer = (fn) => Promise.resolve().then(fn);
+const nodefer = (fn) => fn();
+const isEndish = (ev) => ev === "end" || ev === "finish" || ev === "prefinish";
+const isArrayBufferLike = (b) => b instanceof ArrayBuffer || !!b && typeof b === "object" && b.constructor && b.constructor.name === "ArrayBuffer" && b.byteLength >= 0;
+const isArrayBufferView = (b) => !Buffer.isBuffer(b) && ArrayBuffer.isView(b);
+/**
+* Internal class representing a pipe to a destination stream.
+*
+* @internal
+*/
+var Pipe = class {
+	src;
+	dest;
+	opts;
+	ondrain;
+	constructor(src, dest, opts) {
+		this.src = src;
+		this.dest = dest;
+		this.opts = opts;
+		this.ondrain = () => src[RESUME]();
+		this.dest.on("drain", this.ondrain);
+	}
+	unpipe() {
+		this.dest.removeListener("drain", this.ondrain);
+	}
+	/* c8 ignore start */
+	proxyErrors(_er) {}
+	/* c8 ignore stop */
+	end() {
+		this.unpipe();
+		if (this.opts.end) this.dest.end();
+	}
+};
+/**
+* Internal class representing a pipe to a destination stream where
+* errors are proxied.
+*
+* @internal
+*/
+var PipeProxyErrors = class extends Pipe {
+	unpipe() {
+		this.src.removeListener("error", this.proxyErrors);
+		super.unpipe();
+	}
+	constructor(src, dest, opts) {
+		super(src, dest, opts);
+		this.proxyErrors = (er) => this.dest.emit("error", er);
+		src.on("error", this.proxyErrors);
+	}
+};
+const isObjectModeOptions = (o) => !!o.objectMode;
+const isEncodingOptions = (o) => !o.objectMode && !!o.encoding && o.encoding !== "buffer";
+/**
+* Main export, the Minipass class
+*
+* `RType` is the type of data emitted, defaults to Buffer
+*
+* `WType` is the type of data to be written, if RType is buffer or string,
+* then any {@link Minipass.ContiguousData} is allowed.
+*
+* `Events` is the set of event handler signatures that this object
+* will emit, see {@link Minipass.Events}
+*/
+var Minipass = class extends EventEmitter {
+	[FLOWING] = false;
+	[PAUSED] = false;
+	[PIPES] = [];
+	[BUFFER] = [];
+	[OBJECTMODE];
+	[ENCODING];
+	[ASYNC];
+	[DECODER];
+	[EOF] = false;
+	[EMITTED_END] = false;
+	[EMITTING_END] = false;
+	[CLOSED] = false;
+	[EMITTED_ERROR] = null;
+	[BUFFERLENGTH] = 0;
+	[DESTROYED] = false;
+	[SIGNAL];
+	[ABORTED] = false;
+	[DATALISTENERS] = 0;
+	[DISCARDED] = false;
+	/**
+	* true if the stream can be written
+	*/
+	writable = true;
+	/**
+	* true if the stream can be read
+	*/
+	readable = true;
+	/**
+	* If `RType` is Buffer, then options do not need to be provided.
+	* Otherwise, an options object must be provided to specify either
+	* {@link Minipass.SharedOptions.objectMode} or
+	* {@link Minipass.SharedOptions.encoding}, as appropriate.
+	*/
+	constructor(...args) {
+		const options = args[0] || {};
+		super();
+		if (options.objectMode && typeof options.encoding === "string") throw new TypeError("Encoding and objectMode may not be used together");
+		if (isObjectModeOptions(options)) {
+			this[OBJECTMODE] = true;
+			this[ENCODING] = null;
+		} else if (isEncodingOptions(options)) {
+			this[ENCODING] = options.encoding;
+			this[OBJECTMODE] = false;
+		} else {
+			this[OBJECTMODE] = false;
+			this[ENCODING] = null;
+		}
+		this[ASYNC] = !!options.async;
+		this[DECODER] = this[ENCODING] ? new StringDecoder$1(this[ENCODING]) : null;
+		if (options && options.debugExposeBuffer === true) Object.defineProperty(this, "buffer", { get: () => this[BUFFER] });
+		if (options && options.debugExposePipes === true) Object.defineProperty(this, "pipes", { get: () => this[PIPES] });
+		const { signal } = options;
+		if (signal) {
+			this[SIGNAL] = signal;
+			if (signal.aborted) this[ABORT]();
+			else signal.addEventListener("abort", () => this[ABORT]());
+		}
+	}
+	/**
+	* The amount of data stored in the buffer waiting to be read.
+	*
+	* For Buffer strings, this will be the total byte length.
+	* For string encoding streams, this will be the string character length,
+	* according to JavaScript's `string.length` logic.
+	* For objectMode streams, this is a count of the items waiting to be
+	* emitted.
+	*/
+	get bufferLength() {
+		return this[BUFFERLENGTH];
+	}
+	/**
+	* The `BufferEncoding` currently in use, or `null`
+	*/
+	get encoding() {
+		return this[ENCODING];
+	}
+	/**
+	* @deprecated - This is a read only property
+	*/
+	set encoding(_enc) {
+		throw new Error("Encoding must be set at instantiation time");
+	}
+	/**
+	* @deprecated - Encoding may only be set at instantiation time
+	*/
+	setEncoding(_enc) {
+		throw new Error("Encoding must be set at instantiation time");
+	}
+	/**
+	* True if this is an objectMode stream
+	*/
+	get objectMode() {
+		return this[OBJECTMODE];
+	}
+	/**
+	* @deprecated - This is a read-only property
+	*/
+	set objectMode(_om) {
+		throw new Error("objectMode must be set at instantiation time");
+	}
+	/**
+	* true if this is an async stream
+	*/
+	get ["async"]() {
+		return this[ASYNC];
+	}
+	/**
+	* Set to true to make this stream async.
+	*
+	* Once set, it cannot be unset, as this would potentially cause incorrect
+	* behavior.  Ie, a sync stream can be made async, but an async stream
+	* cannot be safely made sync.
+	*/
+	set ["async"](a) {
+		this[ASYNC] = this[ASYNC] || !!a;
+	}
+	[ABORT]() {
+		this[ABORTED] = true;
+		this.emit("abort", this[SIGNAL]?.reason);
+		this.destroy(this[SIGNAL]?.reason);
+	}
+	/**
+	* True if the stream has been aborted.
+	*/
+	get aborted() {
+		return this[ABORTED];
+	}
+	/**
+	* No-op setter. Stream aborted status is set via the AbortSignal provided
+	* in the constructor options.
+	*/
+	set aborted(_) {}
+	write(chunk, encoding, cb) {
+		if (this[ABORTED]) return false;
+		if (this[EOF]) throw new Error("write after end");
+		if (this[DESTROYED]) {
+			this.emit("error", Object.assign(/* @__PURE__ */ new Error("Cannot call write after a stream was destroyed"), { code: "ERR_STREAM_DESTROYED" }));
+			return true;
+		}
+		if (typeof encoding === "function") {
+			cb = encoding;
+			encoding = "utf8";
+		}
+		if (!encoding) encoding = "utf8";
+		const fn = this[ASYNC] ? defer : nodefer;
+		if (!this[OBJECTMODE] && !Buffer.isBuffer(chunk)) {
+			if (isArrayBufferView(chunk)) chunk = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+			else if (isArrayBufferLike(chunk)) chunk = Buffer.from(chunk);
+			else if (typeof chunk !== "string") throw new Error("Non-contiguous data written to non-objectMode stream");
+		}
+		if (this[OBJECTMODE]) {
+			/* c8 ignore start */
+			if (this[FLOWING] && this[BUFFERLENGTH] !== 0) this[FLUSH](true);
+			/* c8 ignore stop */
+			if (this[FLOWING]) this.emit("data", chunk);
+			else this[BUFFERPUSH](chunk);
+			if (this[BUFFERLENGTH] !== 0) this.emit("readable");
+			if (cb) fn(cb);
+			return this[FLOWING];
+		}
+		if (!chunk.length) {
+			if (this[BUFFERLENGTH] !== 0) this.emit("readable");
+			if (cb) fn(cb);
+			return this[FLOWING];
+		}
+		if (typeof chunk === "string" && !(encoding === this[ENCODING] && !this[DECODER]?.lastNeed)) chunk = Buffer.from(chunk, encoding);
+		if (Buffer.isBuffer(chunk) && this[ENCODING]) chunk = this[DECODER].write(chunk);
+		if (this[FLOWING] && this[BUFFERLENGTH] !== 0) this[FLUSH](true);
+		if (this[FLOWING]) this.emit("data", chunk);
+		else this[BUFFERPUSH](chunk);
+		if (this[BUFFERLENGTH] !== 0) this.emit("readable");
+		if (cb) fn(cb);
+		return this[FLOWING];
+	}
+	/**
+	* Low-level explicit read method.
+	*
+	* In objectMode, the argument is ignored, and one item is returned if
+	* available.
+	*
+	* `n` is the number of bytes (or in the case of encoding streams,
+	* characters) to consume. If `n` is not provided, then the entire buffer
+	* is returned, or `null` is returned if no data is available.
+	*
+	* If `n` is greater that the amount of data in the internal buffer,
+	* then `null` is returned.
+	*/
+	read(n) {
+		if (this[DESTROYED]) return null;
+		this[DISCARDED] = false;
+		if (this[BUFFERLENGTH] === 0 || n === 0 || n && n > this[BUFFERLENGTH]) {
+			this[MAYBE_EMIT_END]();
+			return null;
+		}
+		if (this[OBJECTMODE]) n = null;
+		if (this[BUFFER].length > 1 && !this[OBJECTMODE]) this[BUFFER] = [this[ENCODING] ? this[BUFFER].join("") : Buffer.concat(this[BUFFER], this[BUFFERLENGTH])];
+		const ret = this[READ](n || null, this[BUFFER][0]);
+		this[MAYBE_EMIT_END]();
+		return ret;
+	}
+	[READ](n, chunk) {
+		if (this[OBJECTMODE]) this[BUFFERSHIFT]();
+		else {
+			const c = chunk;
+			if (n === c.length || n === null) this[BUFFERSHIFT]();
+			else if (typeof c === "string") {
+				this[BUFFER][0] = c.slice(n);
+				chunk = c.slice(0, n);
+				this[BUFFERLENGTH] -= n;
+			} else {
+				this[BUFFER][0] = c.subarray(n);
+				chunk = c.subarray(0, n);
+				this[BUFFERLENGTH] -= n;
+			}
+		}
+		this.emit("data", chunk);
+		if (!this[BUFFER].length && !this[EOF]) this.emit("drain");
+		return chunk;
+	}
+	end(chunk, encoding, cb) {
+		if (typeof chunk === "function") {
+			cb = chunk;
+			chunk = void 0;
+		}
+		if (typeof encoding === "function") {
+			cb = encoding;
+			encoding = "utf8";
+		}
+		if (chunk !== void 0) this.write(chunk, encoding);
+		if (cb) this.once("end", cb);
+		this[EOF] = true;
+		this.writable = false;
+		if (this[FLOWING] || !this[PAUSED]) this[MAYBE_EMIT_END]();
+		return this;
+	}
+	[RESUME]() {
+		if (this[DESTROYED]) return;
+		if (!this[DATALISTENERS] && !this[PIPES].length) this[DISCARDED] = true;
+		this[PAUSED] = false;
+		this[FLOWING] = true;
+		this.emit("resume");
+		if (this[BUFFER].length) this[FLUSH]();
+		else if (this[EOF]) this[MAYBE_EMIT_END]();
+		else this.emit("drain");
+	}
+	/**
+	* Resume the stream if it is currently in a paused state
+	*
+	* If called when there are no pipe destinations or `data` event listeners,
+	* this will place the stream in a "discarded" state, where all data will
+	* be thrown away. The discarded state is removed if a pipe destination or
+	* data handler is added, if pause() is called, or if any synchronous or
+	* asynchronous iteration is started.
+	*/
+	resume() {
+		return this[RESUME]();
+	}
+	/**
+	* Pause the stream
+	*/
+	pause() {
+		this[FLOWING] = false;
+		this[PAUSED] = true;
+		this[DISCARDED] = false;
+	}
+	/**
+	* true if the stream has been forcibly destroyed
+	*/
+	get destroyed() {
+		return this[DESTROYED];
+	}
+	/**
+	* true if the stream is currently in a flowing state, meaning that
+	* any writes will be immediately emitted.
+	*/
+	get flowing() {
+		return this[FLOWING];
+	}
+	/**
+	* true if the stream is currently in a paused state
+	*/
+	get paused() {
+		return this[PAUSED];
+	}
+	[BUFFERPUSH](chunk) {
+		if (this[OBJECTMODE]) this[BUFFERLENGTH] += 1;
+		else this[BUFFERLENGTH] += chunk.length;
+		this[BUFFER].push(chunk);
+	}
+	[BUFFERSHIFT]() {
+		if (this[OBJECTMODE]) this[BUFFERLENGTH] -= 1;
+		else this[BUFFERLENGTH] -= this[BUFFER][0].length;
+		return this[BUFFER].shift();
+	}
+	[FLUSH](noDrain = false) {
+		do;
+		while (this[FLUSHCHUNK](this[BUFFERSHIFT]()) && this[BUFFER].length);
+		if (!noDrain && !this[BUFFER].length && !this[EOF]) this.emit("drain");
+	}
+	[FLUSHCHUNK](chunk) {
+		this.emit("data", chunk);
+		return this[FLOWING];
+	}
+	/**
+	* Pipe all data emitted by this stream into the destination provided.
+	*
+	* Triggers the flow of data.
+	*/
+	pipe(dest, opts) {
+		if (this[DESTROYED]) return dest;
+		this[DISCARDED] = false;
+		const ended = this[EMITTED_END];
+		opts = opts || {};
+		if (dest === proc.stdout || dest === proc.stderr) opts.end = false;
+		else opts.end = opts.end !== false;
+		opts.proxyErrors = !!opts.proxyErrors;
+		if (ended) {
+			if (opts.end) dest.end();
+		} else {
+			this[PIPES].push(!opts.proxyErrors ? new Pipe(this, dest, opts) : new PipeProxyErrors(this, dest, opts));
+			if (this[ASYNC]) defer(() => this[RESUME]());
+			else this[RESUME]();
+		}
+		return dest;
+	}
+	/**
+	* Fully unhook a piped destination stream.
+	*
+	* If the destination stream was the only consumer of this stream (ie,
+	* there are no other piped destinations or `'data'` event listeners)
+	* then the flow of data will stop until there is another consumer or
+	* {@link Minipass#resume} is explicitly called.
+	*/
+	unpipe(dest) {
+		const p = this[PIPES].find((p) => p.dest === dest);
+		if (p) {
+			if (this[PIPES].length === 1) {
+				if (this[FLOWING] && this[DATALISTENERS] === 0) this[FLOWING] = false;
+				this[PIPES] = [];
+			} else this[PIPES].splice(this[PIPES].indexOf(p), 1);
+			p.unpipe();
+		}
+	}
+	/**
+	* Alias for {@link Minipass#on}
+	*/
+	addListener(ev, handler) {
+		return this.on(ev, handler);
+	}
+	/**
+	* Mostly identical to `EventEmitter.on`, with the following
+	* behavior differences to prevent data loss and unnecessary hangs:
+	*
+	* - Adding a 'data' event handler will trigger the flow of data
+	*
+	* - Adding a 'readable' event handler when there is data waiting to be read
+	*   will cause 'readable' to be emitted immediately.
+	*
+	* - Adding an 'endish' event handler ('end', 'finish', etc.) which has
+	*   already passed will cause the event to be emitted immediately and all
+	*   handlers removed.
+	*
+	* - Adding an 'error' event handler after an error has been emitted will
+	*   cause the event to be re-emitted immediately with the error previously
+	*   raised.
+	*/
+	on(ev, handler) {
+		const ret = super.on(ev, handler);
+		if (ev === "data") {
+			this[DISCARDED] = false;
+			this[DATALISTENERS]++;
+			if (!this[PIPES].length && !this[FLOWING]) this[RESUME]();
+		} else if (ev === "readable" && this[BUFFERLENGTH] !== 0) super.emit("readable");
+		else if (isEndish(ev) && this[EMITTED_END]) {
+			super.emit(ev);
+			this.removeAllListeners(ev);
+		} else if (ev === "error" && this[EMITTED_ERROR]) {
+			const h = handler;
+			if (this[ASYNC]) defer(() => h.call(this, this[EMITTED_ERROR]));
+			else h.call(this, this[EMITTED_ERROR]);
+		}
+		return ret;
+	}
+	/**
+	* Alias for {@link Minipass#off}
+	*/
+	removeListener(ev, handler) {
+		return this.off(ev, handler);
+	}
+	/**
+	* Mostly identical to `EventEmitter.off`
+	*
+	* If a 'data' event handler is removed, and it was the last consumer
+	* (ie, there are no pipe destinations or other 'data' event listeners),
+	* then the flow of data will stop until there is another consumer or
+	* {@link Minipass#resume} is explicitly called.
+	*/
+	off(ev, handler) {
+		const ret = super.off(ev, handler);
+		if (ev === "data") {
+			this[DATALISTENERS] = this.listeners("data").length;
+			if (this[DATALISTENERS] === 0 && !this[DISCARDED] && !this[PIPES].length) this[FLOWING] = false;
+		}
+		return ret;
+	}
+	/**
+	* Mostly identical to `EventEmitter.removeAllListeners`
+	*
+	* If all 'data' event handlers are removed, and they were the last consumer
+	* (ie, there are no pipe destinations), then the flow of data will stop
+	* until there is another consumer or {@link Minipass#resume} is explicitly
+	* called.
+	*/
+	removeAllListeners(ev) {
+		const ret = super.removeAllListeners(ev);
+		if (ev === "data" || ev === void 0) {
+			this[DATALISTENERS] = 0;
+			if (!this[DISCARDED] && !this[PIPES].length) this[FLOWING] = false;
+		}
+		return ret;
+	}
+	/**
+	* true if the 'end' event has been emitted
+	*/
+	get emittedEnd() {
+		return this[EMITTED_END];
+	}
+	[MAYBE_EMIT_END]() {
+		if (!this[EMITTING_END] && !this[EMITTED_END] && !this[DESTROYED] && this[BUFFER].length === 0 && this[EOF]) {
+			this[EMITTING_END] = true;
+			this.emit("end");
+			this.emit("prefinish");
+			this.emit("finish");
+			if (this[CLOSED]) this.emit("close");
+			this[EMITTING_END] = false;
+		}
+	}
+	/**
+	* Mostly identical to `EventEmitter.emit`, with the following
+	* behavior differences to prevent data loss and unnecessary hangs:
+	*
+	* If the stream has been destroyed, and the event is something other
+	* than 'close' or 'error', then `false` is returned and no handlers
+	* are called.
+	*
+	* If the event is 'end', and has already been emitted, then the event
+	* is ignored. If the stream is in a paused or non-flowing state, then
+	* the event will be deferred until data flow resumes. If the stream is
+	* async, then handlers will be called on the next tick rather than
+	* immediately.
+	*
+	* If the event is 'close', and 'end' has not yet been emitted, then
+	* the event will be deferred until after 'end' is emitted.
+	*
+	* If the event is 'error', and an AbortSignal was provided for the stream,
+	* and there are no listeners, then the event is ignored, matching the
+	* behavior of node core streams in the presense of an AbortSignal.
+	*
+	* If the event is 'finish' or 'prefinish', then all listeners will be
+	* removed after emitting the event, to prevent double-firing.
+	*/
+	emit(ev, ...args) {
+		const data = args[0];
+		if (ev !== "error" && ev !== "close" && ev !== DESTROYED && this[DESTROYED]) return false;
+		else if (ev === "data") return !this[OBJECTMODE] && !data ? false : this[ASYNC] ? (defer(() => this[EMITDATA](data)), true) : this[EMITDATA](data);
+		else if (ev === "end") return this[EMITEND]();
+		else if (ev === "close") {
+			this[CLOSED] = true;
+			if (!this[EMITTED_END] && !this[DESTROYED]) return false;
+			const ret = super.emit("close");
+			this.removeAllListeners("close");
+			return ret;
+		} else if (ev === "error") {
+			this[EMITTED_ERROR] = data;
+			super.emit(ERROR, data);
+			const ret = !this[SIGNAL] || this.listeners("error").length ? super.emit("error", data) : false;
+			this[MAYBE_EMIT_END]();
+			return ret;
+		} else if (ev === "resume") {
+			const ret = super.emit("resume");
+			this[MAYBE_EMIT_END]();
+			return ret;
+		} else if (ev === "finish" || ev === "prefinish") {
+			const ret = super.emit(ev);
+			this.removeAllListeners(ev);
+			return ret;
+		}
+		const ret = super.emit(ev, ...args);
+		this[MAYBE_EMIT_END]();
+		return ret;
+	}
+	[EMITDATA](data) {
+		for (const p of this[PIPES]) if (p.dest.write(data) === false) this.pause();
+		const ret = this[DISCARDED] ? false : super.emit("data", data);
+		this[MAYBE_EMIT_END]();
+		return ret;
+	}
+	[EMITEND]() {
+		if (this[EMITTED_END]) return false;
+		this[EMITTED_END] = true;
+		this.readable = false;
+		return this[ASYNC] ? (defer(() => this[EMITEND2]()), true) : this[EMITEND2]();
+	}
+	[EMITEND2]() {
+		if (this[DECODER]) {
+			const data = this[DECODER].end();
+			if (data) {
+				for (const p of this[PIPES]) p.dest.write(data);
+				if (!this[DISCARDED]) super.emit("data", data);
+			}
+		}
+		for (const p of this[PIPES]) p.end();
+		const ret = super.emit("end");
+		this.removeAllListeners("end");
+		return ret;
+	}
+	/**
+	* Return a Promise that resolves to an array of all emitted data once
+	* the stream ends.
+	*/
+	async collect() {
+		const buf = Object.assign([], { dataLength: 0 });
+		if (!this[OBJECTMODE]) buf.dataLength = 0;
+		const p = this.promise();
+		this.on("data", (c) => {
+			buf.push(c);
+			if (!this[OBJECTMODE]) buf.dataLength += c.length;
+		});
+		await p;
+		return buf;
+	}
+	/**
+	* Return a Promise that resolves to the concatenation of all emitted data
+	* once the stream ends.
+	*
+	* Not allowed on objectMode streams.
+	*/
+	async concat() {
+		if (this[OBJECTMODE]) throw new Error("cannot concat in objectMode");
+		const buf = await this.collect();
+		return this[ENCODING] ? buf.join("") : Buffer.concat(buf, buf.dataLength);
+	}
+	/**
+	* Return a void Promise that resolves once the stream ends.
+	*/
+	async promise() {
+		return new Promise((resolve, reject) => {
+			this.on(DESTROYED, () => reject(/* @__PURE__ */ new Error("stream destroyed")));
+			this.on("error", (er) => reject(er));
+			this.on("end", () => resolve());
+		});
+	}
+	/**
+	* Asynchronous `for await of` iteration.
+	*
+	* This will continue emitting all chunks until the stream terminates.
+	*/
+	[Symbol.asyncIterator]() {
+		this[DISCARDED] = false;
+		let stopped = false;
+		const stop = async () => {
+			this.pause();
+			stopped = true;
+			return {
+				value: void 0,
+				done: true
+			};
+		};
+		const next = () => {
+			if (stopped) return stop();
+			const res = this.read();
+			if (res !== null) return Promise.resolve({
+				done: false,
+				value: res
+			});
+			if (this[EOF]) return stop();
+			let resolve;
+			let reject;
+			const onerr = (er) => {
+				this.off("data", ondata);
+				this.off("end", onend);
+				this.off(DESTROYED, ondestroy);
+				stop();
+				reject(er);
+			};
+			const ondata = (value) => {
+				this.off("error", onerr);
+				this.off("end", onend);
+				this.off(DESTROYED, ondestroy);
+				this.pause();
+				resolve({
+					value,
+					done: !!this[EOF]
+				});
+			};
+			const onend = () => {
+				this.off("error", onerr);
+				this.off("data", ondata);
+				this.off(DESTROYED, ondestroy);
+				stop();
+				resolve({
+					done: true,
+					value: void 0
+				});
+			};
+			const ondestroy = () => onerr(/* @__PURE__ */ new Error("stream destroyed"));
+			return new Promise((res, rej) => {
+				reject = rej;
+				resolve = res;
+				this.once(DESTROYED, ondestroy);
+				this.once("error", onerr);
+				this.once("end", onend);
+				this.once("data", ondata);
+			});
+		};
+		return {
+			next,
+			throw: stop,
+			return: stop,
+			[Symbol.asyncIterator]() {
+				return this;
+			},
+			[Symbol.asyncDispose]: async () => {}
+		};
+	}
+	/**
+	* Synchronous `for of` iteration.
+	*
+	* The iteration will terminate when the internal buffer runs out, even
+	* if the stream has not yet terminated.
+	*/
+	[Symbol.iterator]() {
+		this[DISCARDED] = false;
+		let stopped = false;
+		const stop = () => {
+			this.pause();
+			this.off(ERROR, stop);
+			this.off(DESTROYED, stop);
+			this.off("end", stop);
+			stopped = true;
+			return {
+				done: true,
+				value: void 0
+			};
+		};
+		const next = () => {
+			if (stopped) return stop();
+			const value = this.read();
+			return value === null ? stop() : {
+				done: false,
+				value
+			};
+		};
+		this.once("end", stop);
+		this.once(ERROR, stop);
+		this.once(DESTROYED, stop);
+		return {
+			next,
+			throw: stop,
+			return: stop,
+			[Symbol.iterator]() {
+				return this;
+			},
+			[Symbol.dispose]: () => {}
+		};
+	}
+	/**
+	* Destroy a stream, preventing it from being used for any further purpose.
+	*
+	* If the stream has a `close()` method, then it will be called on
+	* destruction.
+	*
+	* After destruction, any attempt to write data, read data, or emit most
+	* events will be ignored.
+	*
+	* If an error argument is provided, then it will be emitted in an
+	* 'error' event.
+	*/
+	destroy(er) {
+		if (this[DESTROYED]) {
+			if (er) this.emit("error", er);
+			else this.emit(DESTROYED);
+			return this;
+		}
+		this[DESTROYED] = true;
+		this[DISCARDED] = true;
+		this[BUFFER].length = 0;
+		this[BUFFERLENGTH] = 0;
+		const wc = this;
+		if (typeof wc.close === "function" && !this[CLOSED]) wc.close();
+		if (er) this.emit("error", er);
+		else this.emit(DESTROYED);
+		return this;
+	}
+	/**
+	* Alias for {@link isStream}
+	*
+	* Former export location, maintained for backwards compatibility.
+	*
+	* @deprecated
+	*/
+	static get isStream() {
+		return isStream;
+	}
+};
+// node_modules/path-scurry/dist/esm/index.js
+const realpathSync = realpathSync$1.native;
+const defaultFS = {
+	lstatSync,
+	readdir: readdir$1,
+	readdirSync,
+	readlinkSync,
+	realpathSync,
+	promises: {
+		lstat: lstat$1,
+		readdir: readdir$2,
+		readlink,
+		realpath
+	}
+};
+const fsFromOption = (fsOption) => !fsOption || fsOption === defaultFS || fsOption === actualFS ? defaultFS : {
+	...defaultFS,
+	...fsOption,
+	promises: {
+		...defaultFS.promises,
+		...fsOption.promises
+	}
+};
+const uncDriveRegexp = /^\\\\\?\\([a-z]:)\\?$/i;
+const uncLongRegexp = /^\\\\\?\\UNC\\([^\\]+\\[^\\]+)\\?$/i;
+const uncShareRegexp = /^\\\\[^\\?]+\\[^\\]+$/;
+const uncToDrive = (rootPath) => rootPath.replace(/\//g, "\\").replace(uncDriveRegexp, "$1\\").replace(uncLongRegexp, "\\\\$1\\").replace(uncShareRegexp, "$&\\");
+const longUncRoot = /^[\\/]{2}\?[\\/]unc[\\/][^\\/]+[\\/][^\\/]+(?:[\\/]|$)/i;
+const longDrivePrefix = /^[\\/]{2}\?[\\/](?=[a-z]:)/i;
+const longUncPrefix = /^[\\/]{2}\?[\\/]unc(?=[\\/][^\\/]+[\\/][^\\/])/i;
+const eitherSep = /[\\/]/;
+const UNKNOWN = 0;
+const IFIFO = 1;
+const IFCHR = 2;
+const IFDIR = 4;
+const IFBLK = 6;
+const IFREG = 8;
+const IFLNK = 10;
+const IFSOCK = 12;
+const IFMT = 15;
+const IFMT_UNKNOWN = -16;
+const READDIR_CALLED = 16;
+const LSTAT_CALLED = 32;
+const ENOTDIR = 64;
+const ENOENT = 128;
+const ENOREADLINK = 256;
+const ENOREALPATH = 512;
+const ENOCHILD = 704;
+const TYPEMASK = 1023;
+const entToType = (s) => s.isFile() ? IFREG : s.isDirectory() ? IFDIR : s.isSymbolicLink() ? IFLNK : s.isCharacterDevice() ? IFCHR : s.isBlockDevice() ? IFBLK : s.isSocket() ? IFSOCK : s.isFIFO() ? IFIFO : UNKNOWN;
+const normalizeCache = new I({ max: 4096 });
+const normalize = (s) => {
+	const c = normalizeCache.get(s);
+	if (c) return c;
+	const n = s.normalize("NFKD");
+	normalizeCache.set(s, n);
+	return n;
+};
+const normalizeNocaseCache = new I({ max: 4096 });
+const normalizeNocase = (s) => {
+	const c = normalizeNocaseCache.get(s);
+	if (c) return c;
+	const n = normalize(s.toLowerCase());
+	normalizeNocaseCache.set(s, n);
+	return n;
+};
+/**
+* An LRUCache for storing resolved path strings or Path objects.
+* @internal
+*/
+var ResolveCache = class extends I {
+	constructor() {
+		super({ max: 256 });
+	}
+};
+/**
+* an LRUCache for storing child entries.
+* @internal
+*/
+var ChildrenCache = class extends I {
+	constructor(maxSize = 16384) {
+		super({
+			maxSize,
+			sizeCalculation: (a) => a.length + 1
+		});
+	}
+};
+const setAsCwd = Symbol("PathScurry setAsCwd");
+/**
+* Path objects are sort of like a super-powered
+* {@link https://nodejs.org/docs/latest/api/fs.html#class-fsdirent fs.Dirent}
+*
+* Each one represents a single filesystem entry on disk, which may or may not
+* exist. It includes methods for reading various types of information via
+* lstat, readlink, and readdir, and caches all information to the greatest
+* degree possible.
+*
+* Note that fs operations that would normally throw will instead return an
+* "empty" value. This is in order to prevent excessive overhead from error
+* stack traces.
+*/
+var PathBase = class {
+	/**
+	* the basename of this path
+	*
+	* **Important**: *always* test the path name against any test string
+	* usingthe {@link isNamed} method, and not by directly comparing this
+	* string. Otherwise, unicode path strings that the system sees as identical
+	* will not be properly treated as the same path, leading to incorrect
+	* behavior and possible security issues.
+	*/
+	name;
+	/**
+	* the Path entry corresponding to the path root.
+	*
+	* @internal
+	*/
+	root;
+	/**
+	* All roots found within the current PathScurry family
+	*
+	* @internal
+	*/
+	roots;
+	/**
+	* a reference to the parent path, or undefined in the case of root entries
+	*
+	* @internal
+	*/
+	parent;
+	/**
+	* boolean indicating whether paths are compared case-insensitively
+	* @internal
+	*/
+	nocase;
+	/**
+	* boolean indicating that this path is the current working directory
+	* of the PathScurry collection that contains it.
+	*/
+	isCWD = false;
+	#fs;
+	#dev;
+	get dev() {
+		return this.#dev;
+	}
+	#mode;
+	get mode() {
+		return this.#mode;
+	}
+	#nlink;
+	get nlink() {
+		return this.#nlink;
+	}
+	#uid;
+	get uid() {
+		return this.#uid;
+	}
+	#gid;
+	get gid() {
+		return this.#gid;
+	}
+	#rdev;
+	get rdev() {
+		return this.#rdev;
+	}
+	#blksize;
+	get blksize() {
+		return this.#blksize;
+	}
+	#ino;
+	get ino() {
+		return this.#ino;
+	}
+	#size;
+	get size() {
+		return this.#size;
+	}
+	#blocks;
+	get blocks() {
+		return this.#blocks;
+	}
+	#atimeMs;
+	get atimeMs() {
+		return this.#atimeMs;
+	}
+	#mtimeMs;
+	get mtimeMs() {
+		return this.#mtimeMs;
+	}
+	#ctimeMs;
+	get ctimeMs() {
+		return this.#ctimeMs;
+	}
+	#birthtimeMs;
+	get birthtimeMs() {
+		return this.#birthtimeMs;
+	}
+	#atime;
+	get atime() {
+		return this.#atime;
+	}
+	#mtime;
+	get mtime() {
+		return this.#mtime;
+	}
+	#ctime;
+	get ctime() {
+		return this.#ctime;
+	}
+	#birthtime;
+	get birthtime() {
+		return this.#birthtime;
+	}
+	#matchName;
+	#depth;
+	#fullpath;
+	#fullpathPosix;
+	#relative;
+	#relativePosix;
+	#type;
+	#children;
+	#linkTarget;
+	#realpath;
+	/**
+	* This property is for compatibility with the Dirent class as of
+	* Node v20, where Dirent['parentPath'] refers to the path of the
+	* directory that was passed to readdir. For root entries, it's the path
+	* to the entry itself.
+	*/
+	get parentPath() {
+		return (this.parent || this).fullpath();
+	}
+	/* c8 ignore start */
+	/**
+	* Deprecated alias for Dirent['parentPath'] Somewhat counterintuitively,
+	* this property refers to the *parent* path, not the path object itself.
+	*
+	* @deprecated
+	*/
+	get path() {
+		return this.parentPath;
+	}
+	/* c8 ignore stop */
+	/**
+	* Do not create new Path objects directly.  They should always be accessed
+	* via the PathScurry class or other methods on the Path class.
+	*
+	* @internal
+	*/
+	constructor(name, type = UNKNOWN, root, roots, nocase, children, opts) {
+		this.name = name;
+		this.#matchName = nocase ? normalizeNocase(name) : normalize(name);
+		this.#type = type & TYPEMASK;
+		this.nocase = nocase;
+		this.roots = roots;
+		this.root = root || this;
+		this.#children = children;
+		this.#fullpath = opts.fullpath;
+		this.#relative = opts.relative;
+		this.#relativePosix = opts.relativePosix;
+		this.parent = opts.parent;
+		if (this.parent) this.#fs = this.parent.#fs;
+		else this.#fs = fsFromOption(opts.fs);
+	}
+	/**
+	* The file system methods that this Path uses, for a new root on
+	* another drive or UNC share.
+	*
+	* @internal
+	*/
+	get fs() {
+		return this.#fs;
+	}
+	/**
+	* Returns the depth of the Path object from its root.
+	*
+	* For example, a path at `/foo/bar` would have a depth of 2.
+	*/
+	depth() {
+		if (this.#depth !== void 0) return this.#depth;
+		if (!this.parent) return this.#depth = 0;
+		return this.#depth = this.parent.depth() + 1;
+	}
+	/**
+	* @internal
+	*/
+	childrenCache() {
+		return this.#children;
+	}
+	/**
+	* Get the Path object referenced by the string path, resolved from this Path
+	*/
+	resolve(path) {
+		if (!path) return this;
+		const rootPath = this.getRootString(path);
+		const dirParts = path.substring(rootPath.length).split(this.splitSep);
+		return rootPath ? this.getRoot(rootPath).#resolveParts(dirParts) : this.#resolveParts(dirParts);
+	}
+	#resolveParts(dirParts) {
+		let p = this;
+		for (const part of dirParts) p = p.child(part);
+		return p;
+	}
+	/**
+	* Returns the cached children Path objects, if still available.  If they
+	* have fallen out of the cache, then returns an empty array, and resets the
+	* READDIR_CALLED bit, so that future calls to readdir() will require an fs
+	* lookup.
+	*
+	* @internal
+	*/
+	children() {
+		const cached = this.#children.get(this);
+		if (cached) return cached;
+		const children = Object.assign([], { provisional: 0 });
+		this.#children.set(this, children);
+		this.#type &= -17;
+		return children;
+	}
+	/**
+	* Resolves a path portion and returns or creates the child Path.
+	*
+	* Returns `this` if pathPart is `''` or `'.'`, or `parent` if pathPart is
+	* `'..'`.
+	*
+	* This should not be called directly.  If `pathPart` contains any path
+	* separators, it will lead to unsafe undefined behavior.
+	*
+	* Use `Path.resolve()` instead.
+	*
+	* @internal
+	*/
+	child(pathPart, opts) {
+		if (pathPart === "" || pathPart === ".") return this;
+		if (pathPart === "..") return this.parent || this;
+		const children = this.children();
+		const name = this.nocase ? normalizeNocase(pathPart) : normalize(pathPart);
+		for (const p of children) if (p.#matchName === name) return p;
+		const s = this.parent ? this.sep : "";
+		const fullpath = this.#fullpath ? this.#fullpath + s + pathPart : void 0;
+		const pchild = this.newChild(pathPart, UNKNOWN, {
+			...opts,
+			parent: this,
+			fullpath
+		});
+		if (!this.canReaddir()) pchild.#type |= ENOENT;
+		children.push(pchild);
+		return pchild;
+	}
+	/**
+	* The relative path from the cwd. If it does not share an ancestor with
+	* the cwd, then this ends up being equivalent to the fullpath()
+	*/
+	relative() {
+		if (this.isCWD) return "";
+		if (this.#relative !== void 0) return this.#relative;
+		const name = this.name;
+		const p = this.parent;
+		if (!p) return this.#relative = this.name;
+		const pv = p.relative();
+		return pv + (!pv || !p.parent ? "" : this.sep) + name;
+	}
+	/**
+	* The relative path from the cwd, using / as the path separator.
+	* If it does not share an ancestor with
+	* the cwd, then this ends up being equivalent to the fullpathPosix()
+	* On posix systems, this is identical to relative().
+	*/
+	relativePosix() {
+		if (this.sep === "/") return this.relative();
+		if (this.isCWD) return "";
+		if (this.#relativePosix !== void 0) return this.#relativePosix;
+		const name = this.name;
+		const p = this.parent;
+		if (!p) return this.#relativePosix = this.fullpathPosix();
+		const pv = p.relativePosix();
+		return pv + (!pv || !p.parent ? "" : "/") + name;
+	}
+	/**
+	* The fully resolved path string for this Path entry
+	*/
+	fullpath() {
+		if (this.#fullpath !== void 0) return this.#fullpath;
+		const name = this.name;
+		const p = this.parent;
+		if (!p) return this.#fullpath = this.name;
+		const fp = p.fullpath() + (!p.parent ? "" : this.sep) + name;
+		return this.#fullpath = fp;
+	}
+	/**
+	* On platforms other than windows, this is identical to fullpath.
+	*
+	* On windows, this is overridden to return the forward-slash form of the
+	* full UNC path.
+	*/
+	fullpathPosix() {
+		if (this.#fullpathPosix !== void 0) return this.#fullpathPosix;
+		if (this.sep === "/") return this.#fullpathPosix = this.fullpath();
+		if (!this.parent) {
+			const p = this.fullpath().replace(/\\/g, "/");
+			if (/^[a-z]:\//i.test(p)) return this.#fullpathPosix = `//?/${p}`;
+			else return this.#fullpathPosix = p;
+		}
+		const p = this.parent;
+		const pfpp = p.fullpathPosix();
+		const fpp = pfpp + (!pfpp || !p.parent ? "" : "/") + this.name;
+		return this.#fullpathPosix = fpp;
+	}
+	/**
+	* Is the Path of an unknown type?
+	*
+	* Note that we might know *something* about it if there has been a previous
+	* filesystem operation, for example that it does not exist, or is not a
+	* link, or whether it has child entries.
+	*/
+	isUnknown() {
+		return (this.#type & IFMT) === UNKNOWN;
+	}
+	isType(type) {
+		return this[`is${type}`]();
+	}
+	getType() {
+		return this.isUnknown() ? "Unknown" : this.isDirectory() ? "Directory" : this.isFile() ? "File" : this.isSymbolicLink() ? "SymbolicLink" : this.isFIFO() ? "FIFO" : this.isCharacterDevice() ? "CharacterDevice" : this.isBlockDevice() ? "BlockDevice" : /* c8 ignore start */ this.isSocket() ? "Socket" : "Unknown";
+		/* c8 ignore stop */
+	}
+	/**
+	* Is the Path a regular file?
+	*/
+	isFile() {
+		return (this.#type & IFMT) === IFREG;
+	}
+	/**
+	* Is the Path a directory?
+	*/
+	isDirectory() {
+		return (this.#type & IFMT) === IFDIR;
+	}
+	/**
+	* Is the path a character device?
+	*/
+	isCharacterDevice() {
+		return (this.#type & IFMT) === IFCHR;
+	}
+	/**
+	* Is the path a block device?
+	*/
+	isBlockDevice() {
+		return (this.#type & IFMT) === IFBLK;
+	}
+	/**
+	* Is the path a FIFO pipe?
+	*/
+	isFIFO() {
+		return (this.#type & IFMT) === IFIFO;
+	}
+	/**
+	* Is the path a socket?
+	*/
+	isSocket() {
+		return (this.#type & IFMT) === IFSOCK;
+	}
+	/**
+	* Is the path a symbolic link?
+	*/
+	isSymbolicLink() {
+		return (this.#type & IFLNK) === IFLNK;
+	}
+	/**
+	* Return the entry if it has been subject of a successful lstat, or
+	* undefined otherwise.
+	*
+	* Does not read the filesystem, so an undefined result *could* simply
+	* mean that we haven't called lstat on it.
+	*/
+	lstatCached() {
+		return this.#type & LSTAT_CALLED ? this : void 0;
+	}
+	/**
+	* Return the cached link target if the entry has been the subject of a
+	* successful readlink, or undefined otherwise.
+	*
+	* Does not read the filesystem, so an undefined result *could* just mean we
+	* don't have any cached data. Only use it if you are very sure that a
+	* readlink() has been called at some point.
+	*/
+	readlinkCached() {
+		return this.#linkTarget;
+	}
+	/**
+	* Returns the cached realpath target if the entry has been the subject
+	* of a successful realpath, or undefined otherwise.
+	*
+	* Does not read the filesystem, so an undefined result *could* just mean we
+	* don't have any cached data. Only use it if you are very sure that a
+	* realpath() has been called at some point.
+	*/
+	realpathCached() {
+		return this.#realpath;
+	}
+	/**
+	* Returns the cached child Path entries array if the entry has been the
+	* subject of a successful readdir(), or [] otherwise.
+	*
+	* Does not read the filesystem, so an empty array *could* just mean we
+	* don't have any cached data. Only use it if you are very sure that a
+	* readdir() has been called recently enough to still be valid.
+	*/
+	readdirCached() {
+		const children = this.children();
+		return children.slice(0, children.provisional);
+	}
+	/**
+	* Return true if it's worth trying to readlink.  Ie, we don't (yet) have
+	* any indication that readlink will definitely fail.
+	*
+	* Returns false if the path is known to not be a symlink, if a previous
+	* readlink failed, or if the entry does not exist.
+	*/
+	canReadlink() {
+		if (this.#linkTarget) return true;
+		if (!this.parent) return false;
+		const ifmt = this.#type & IFMT;
+		return !(ifmt !== UNKNOWN && ifmt !== IFLNK || this.#type & ENOREADLINK || this.#type & ENOENT);
+	}
+	/**
+	* Return true if readdir has previously been successfully called on this
+	* path, indicating that cachedReaddir() is likely valid.
+	*/
+	calledReaddir() {
+		return !!(this.#type & READDIR_CALLED);
+	}
+	/**
+	* Returns true if the path is known to not exist. That is, a previous lstat
+	* or readdir failed to verify its existence when that would have been
+	* expected, or a parent entry was marked either enoent or enotdir.
+	*/
+	isENOENT() {
+		return !!(this.#type & ENOENT);
+	}
+	/**
+	* Return true if the path is a match for the given path name.  This handles
+	* case sensitivity and unicode normalization.
+	*
+	* Note: even on case-sensitive systems, it is **not** safe to test the
+	* equality of the `.name` property to determine whether a given pathname
+	* matches, due to unicode normalization mismatches.
+	*
+	* Always use this method instead of testing the `path.name` property
+	* directly.
+	*/
+	isNamed(n) {
+		return !this.nocase ? this.#matchName === normalize(n) : this.#matchName === normalizeNocase(n);
+	}
+	/**
+	* Return the Path object corresponding to the target of a symbolic link.
+	*
+	* If the Path is not a symbolic link, or if the readlink call fails for any
+	* reason, `undefined` is returned.
+	*
+	* Result is cached, and thus may be outdated if the filesystem is mutated.
+	*/
+	async readlink() {
+		const target = this.#linkTarget;
+		if (target) return target;
+		if (!this.canReadlink()) return;
+		/* c8 ignore start */
+		if (!this.parent) return;
+		/* c8 ignore stop */
+		try {
+			const read = await this.#fs.promises.readlink(this.fullpath());
+			const linkTarget = (await this.parent.realpath())?.resolve(read);
+			if (linkTarget) return this.#linkTarget = linkTarget;
+		} catch (er) {
+			this.#readlinkFail(er.code);
+			return;
+		}
+	}
+	/**
+	* Synchronous {@link PathBase.readlink}
+	*/
+	readlinkSync() {
+		const target = this.#linkTarget;
+		if (target) return target;
+		if (!this.canReadlink()) return;
+		/* c8 ignore start */
+		if (!this.parent) return;
+		/* c8 ignore stop */
+		try {
+			const read = this.#fs.readlinkSync(this.fullpath());
+			const linkTarget = this.parent.realpathSync()?.resolve(read);
+			if (linkTarget) return this.#linkTarget = linkTarget;
+		} catch (er) {
+			this.#readlinkFail(er.code);
+			return;
+		}
+	}
+	#readdirSuccess(children) {
+		this.#type |= READDIR_CALLED;
+		for (let p = children.provisional; p < children.length; p++) {
+			const c = children[p];
+			if (c) c.#markENOENT();
+		}
+	}
+	#markENOENT() {
+		if (this.#type & ENOENT) return;
+		this.#type = (this.#type | ENOENT) & IFMT_UNKNOWN;
+		this.#markChildrenENOENT();
+	}
+	#markChildrenENOENT() {
+		const children = this.children();
+		children.provisional = 0;
+		for (const p of children) p.#markENOENT();
+	}
+	#markENOREALPATH() {
+		this.#type |= ENOREALPATH;
+		this.#markENOTDIR();
+	}
+	#markENOTDIR() {
+		/* c8 ignore start */
+		if (this.#type & ENOTDIR) return;
+		/* c8 ignore stop */
+		let t = this.#type;
+		if ((t & IFMT) === IFDIR) t &= IFMT_UNKNOWN;
+		this.#type = t | ENOTDIR;
+		this.#markChildrenENOENT();
+	}
+	#readdirFail(code = "") {
+		if (code === "ENOTDIR" || code === "EPERM") this.#markENOTDIR();
+		else if (code === "ENOENT") this.#markENOENT();
+		else this.children().provisional = 0;
+	}
+	#lstatFail(code = "") {
+		/* c8 ignore start */
+		if (code === "ENOTDIR") this.parent.#markENOTDIR();
+		else if (code === "ENOENT")
+ /* c8 ignore stop */
+		this.#markENOENT();
+	}
+	#readlinkFail(code = "") {
+		let ter = this.#type;
+		ter |= ENOREADLINK;
+		if (code === "ENOENT") ter |= ENOENT;
+		if (code === "EINVAL" || code === "UNKNOWN") ter &= IFMT_UNKNOWN;
+		this.#type = ter;
+		/* c8 ignore start */
+		if (code === "ENOTDIR" && this.parent) this.parent.#markENOTDIR();
+		/* c8 ignore stop */
+	}
+	#readdirAddChild(e, c) {
+		return this.#readdirMaybePromoteChild(e, c) || this.#readdirAddNewChild(e, c);
+	}
+	#readdirAddNewChild(e, c) {
+		const type = entToType(e);
+		const child = this.newChild(e.name, type, { parent: this });
+		const ifmt = child.#type & IFMT;
+		if (ifmt !== IFDIR && ifmt !== IFLNK && ifmt !== UNKNOWN) child.#type |= ENOTDIR;
+		c.unshift(child);
+		c.provisional++;
+		return child;
+	}
+	#readdirMaybePromoteChild(e, c) {
+		for (let p = c.provisional; p < c.length; p++) {
+			const pchild = c[p];
+			if ((this.nocase ? normalizeNocase(e.name) : normalize(e.name)) !== pchild.#matchName) continue;
+			return this.#readdirPromoteChild(e, pchild, p, c);
+		}
+	}
+	#readdirPromoteChild(e, p, index, c) {
+		const v = p.name;
+		p.#type = p.#type & IFMT_UNKNOWN | entToType(e);
+		if (v !== e.name) p.name = e.name;
+		if (index !== c.provisional) {
+			if (index === c.length - 1) c.pop();
+			else c.splice(index, 1);
+			c.unshift(p);
+		}
+		c.provisional++;
+		return p;
+	}
+	/**
+	* Call lstat() on this Path, and update all known information that can be
+	* determined.
+	*
+	* Note that unlike `fs.lstat()`, the returned value does not contain some
+	* information, such as `mode`, `dev`, `nlink`, and `ino`.  If that
+	* information is required, you will need to call `fs.lstat` yourself.
+	*
+	* If the Path refers to a nonexistent file, or if the lstat call fails for
+	* any reason, `undefined` is returned.  Otherwise the updated Path object is
+	* returned.
+	*
+	* Results are cached, and thus may be out of date if the filesystem is
+	* mutated.
+	*/
+	async lstat() {
+		if ((this.#type & ENOENT) === 0) try {
+			this.#applyStat(await this.#fs.promises.lstat(this.fullpath()));
+			return this;
+		} catch (er) {
+			this.#lstatFail(er.code);
+		}
+	}
+	/**
+	* synchronous {@link PathBase.lstat}
+	*/
+	lstatSync() {
+		if ((this.#type & ENOENT) === 0) try {
+			this.#applyStat(this.#fs.lstatSync(this.fullpath()));
+			return this;
+		} catch (er) {
+			this.#lstatFail(er.code);
+		}
+	}
+	#applyStat(st) {
+		const { atime, atimeMs, birthtime, birthtimeMs, blksize, blocks, ctime, ctimeMs, dev, gid, ino, mode, mtime, mtimeMs, nlink, rdev, size, uid } = st;
+		this.#atime = atime;
+		this.#atimeMs = atimeMs;
+		this.#birthtime = birthtime;
+		this.#birthtimeMs = birthtimeMs;
+		this.#blksize = blksize;
+		this.#blocks = blocks;
+		this.#ctime = ctime;
+		this.#ctimeMs = ctimeMs;
+		this.#dev = dev;
+		this.#gid = gid;
+		this.#ino = ino;
+		this.#mode = mode;
+		this.#mtime = mtime;
+		this.#mtimeMs = mtimeMs;
+		this.#nlink = nlink;
+		this.#rdev = rdev;
+		this.#size = size;
+		this.#uid = uid;
+		const ifmt = entToType(st);
+		this.#type = this.#type & IFMT_UNKNOWN | ifmt | LSTAT_CALLED;
+		if (ifmt !== UNKNOWN && ifmt !== IFDIR && ifmt !== IFLNK) this.#type |= ENOTDIR;
+	}
+	#onReaddirCB = [];
+	#readdirCBInFlight = false;
+	#callOnReaddirCB(children) {
+		this.#readdirCBInFlight = false;
+		const cbs = this.#onReaddirCB.slice();
+		this.#onReaddirCB.length = 0;
+		cbs.forEach((cb) => cb(null, children));
+	}
+	/**
+	* Standard node-style callback interface to get list of directory entries.
+	*
+	* If the Path cannot or does not contain any children, then an empty array
+	* is returned.
+	*
+	* Results are cached, and thus may be out of date if the filesystem is
+	* mutated.
+	*
+	* @param cb The callback called with (er, entries).  Note that the `er`
+	* param is somewhat extraneous, as all readdir() errors are handled and
+	* simply result in an empty set of entries being returned.
+	* @param allowZalgo Boolean indicating that immediately known results should
+	* *not* be deferred with `queueMicrotask`. Defaults to `false`. Release
+	* zalgo at your peril, the dark pony lord is devious and unforgiving.
+	*/
+	readdirCB(cb, allowZalgo = false) {
+		if (!this.canReaddir()) {
+			if (allowZalgo) cb(null, []);
+			else queueMicrotask(() => cb(null, []));
+			return;
+		}
+		const children = this.children();
+		if (this.calledReaddir()) {
+			const c = children.slice(0, children.provisional);
+			if (allowZalgo) cb(null, c);
+			else queueMicrotask(() => cb(null, c));
+			return;
+		}
+		this.#onReaddirCB.push(cb);
+		if (this.#readdirCBInFlight) return;
+		this.#readdirCBInFlight = true;
+		const fullpath = this.fullpath();
+		this.#fs.readdir(fullpath, { withFileTypes: true }, (er, entries) => {
+			if (er) {
+				this.#readdirFail(er.code);
+				children.provisional = 0;
+			} else {
+				for (const e of entries) this.#readdirAddChild(e, children);
+				this.#readdirSuccess(children);
+			}
+			this.#callOnReaddirCB(children.slice(0, children.provisional));
+		});
+	}
+	#asyncReaddirInFlight;
+	/**
+	* Return an array of known child entries.
+	*
+	* If the Path cannot or does not contain any children, then an empty array
+	* is returned.
+	*
+	* Results are cached, and thus may be out of date if the filesystem is
+	* mutated.
+	*/
+	async readdir() {
+		if (!this.canReaddir()) return [];
+		const children = this.children();
+		if (this.calledReaddir()) return children.slice(0, children.provisional);
+		const fullpath = this.fullpath();
+		if (this.#asyncReaddirInFlight) await this.#asyncReaddirInFlight;
+		else {
+			/* c8 ignore start */
+			let resolve = () => {};
+			/* c8 ignore stop */
+			this.#asyncReaddirInFlight = new Promise((res) => resolve = res);
+			try {
+				for (const e of await this.#fs.promises.readdir(fullpath, { withFileTypes: true })) this.#readdirAddChild(e, children);
+				this.#readdirSuccess(children);
+			} catch (er) {
+				this.#readdirFail(er.code);
+				children.provisional = 0;
+			}
+			this.#asyncReaddirInFlight = void 0;
+			resolve();
+		}
+		return children.slice(0, children.provisional);
+	}
+	/**
+	* synchronous {@link PathBase.readdir}
+	*/
+	readdirSync() {
+		if (!this.canReaddir()) return [];
+		const children = this.children();
+		if (this.calledReaddir()) return children.slice(0, children.provisional);
+		const fullpath = this.fullpath();
+		try {
+			for (const e of this.#fs.readdirSync(fullpath, { withFileTypes: true })) this.#readdirAddChild(e, children);
+			this.#readdirSuccess(children);
+		} catch (er) {
+			this.#readdirFail(er.code);
+			children.provisional = 0;
+		}
+		return children.slice(0, children.provisional);
+	}
+	canReaddir() {
+		if (this.#type & ENOCHILD) return false;
+		const ifmt = IFMT & this.#type;
+		/* c8 ignore start */
+		if (!(ifmt === UNKNOWN || ifmt === IFDIR || ifmt === IFLNK)) return false;
+		/* c8 ignore stop */
+		return true;
+	}
+	shouldWalk(dirs, walkFilter) {
+		return (this.#type & IFDIR) === IFDIR && !(this.#type & ENOCHILD) && !dirs.has(this) && (!walkFilter || walkFilter(this));
+	}
+	/**
+	* Return the Path object corresponding to path as resolved
+	* by realpath(3).
+	*
+	* If the realpath call fails for any reason, `undefined` is returned.
+	*
+	* Result is cached, and thus may be outdated if the filesystem is mutated.
+	* On success, returns a Path object.
+	*/
+	async realpath() {
+		if (this.#realpath) return this.#realpath;
+		if (896 & this.#type) return void 0;
+		try {
+			const rp = await this.#fs.promises.realpath(this.fullpath());
+			return this.#realpath = this.resolve(rp);
+		} catch {
+			this.#markENOREALPATH();
+		}
+	}
+	/**
+	* Synchronous {@link realpath}
+	*/
+	realpathSync() {
+		if (this.#realpath) return this.#realpath;
+		if (896 & this.#type) return void 0;
+		try {
+			const rp = this.#fs.realpathSync(this.fullpath());
+			return this.#realpath = this.resolve(rp);
+		} catch {
+			this.#markENOREALPATH();
+		}
+	}
+	/**
+	* Internal method to mark this Path object as the scurry cwd,
+	* called by {@link PathScurry#chdir}
+	*
+	* @internal
+	*/
+	[setAsCwd](oldCwd) {
+		if (oldCwd === this) return;
+		oldCwd.isCWD = false;
+		this.isCWD = true;
+		const changed = /* @__PURE__ */ new Set([]);
+		let rp = [];
+		let p = this;
+		while (p && p.parent) {
+			changed.add(p);
+			p.#relative = rp.join(this.sep);
+			p.#relativePosix = rp.join("/");
+			p = p.parent;
+			rp.push("..");
+		}
+		p = oldCwd;
+		while (p && p.parent && !changed.has(p)) {
+			p.#relative = void 0;
+			p.#relativePosix = void 0;
+			p = p.parent;
+		}
+	}
+};
+/**
+* Path class used on win32 systems
+*
+* Uses `'\\'` as the path separator for returned paths, either `'\\'` or `'/'`
+* as the path separator for parsing paths.
+*/
+var PathWin32 = class PathWin32 extends PathBase {
+	/**
+	* Separator for generating path strings.
+	*/
+	sep = "\\";
+	/**
+	* Separator for parsing path strings.
+	*/
+	splitSep = eitherSep;
+	/**
+	* Do not create new Path objects directly.  They should always be accessed
+	* via the PathScurry class or other methods on the Path class.
+	*
+	* @internal
+	*/
+	constructor(name, type = UNKNOWN, root, roots, nocase, children, opts) {
+		super(name, type, root, roots, nocase, children, opts);
+	}
+	/**
+	* @internal
+	*/
+	newChild(name, type = UNKNOWN, opts = {}) {
+		return new PathWin32(name, type, this.root, this.roots, this.nocase, this.childrenCache(), opts);
+	}
+	/**
+	* @internal
+	*/
+	getRootString(path) {
+		return longUncRoot.exec(path)?.[0] ?? win32.parse(path).root;
+	}
+	/**
+	* @internal
+	*/
+	getRoot(rootPath) {
+		rootPath = uncToDrive(rootPath.toUpperCase());
+		if (rootPath === this.root.name || /^[\\/]$/.test(rootPath)) return this.root;
+		for (const [compare, root] of Object.entries(this.roots)) if (this.sameRoot(rootPath, compare)) return this.roots[rootPath] = root;
+		return this.roots[rootPath] = new PathScurryWin32(rootPath, {
+			nocase: this.nocase,
+			fs: this.fs
+		}).root;
+	}
+	/**
+	* @internal
+	*/
+	sameRoot(rootPath, compare = this.root.name) {
+		return uncToDrive(rootPath.toUpperCase()) === compare;
+	}
+};
+/**
+* Path class used on all posix systems.
+*
+* Uses `'/'` as the path separator.
+*/
+var PathPosix = class PathPosix extends PathBase {
+	/**
+	* separator for parsing path strings
+	*/
+	splitSep = "/";
+	/**
+	* separator for generating path strings
+	*/
+	sep = "/";
+	/**
+	* Do not create new Path objects directly.  They should always be accessed
+	* via the PathScurry class or other methods on the Path class.
+	*
+	* @internal
+	*/
+	constructor(name, type = UNKNOWN, root, roots, nocase, children, opts) {
+		super(name, type, root, roots, nocase, children, opts);
+	}
+	/**
+	* @internal
+	*/
+	getRootString(path) {
+		return path.startsWith("/") ? "/" : "";
+	}
+	/**
+	* @internal
+	*/
+	getRoot(_rootPath) {
+		return this.root;
+	}
+	/**
+	* @internal
+	*/
+	newChild(name, type = UNKNOWN, opts = {}) {
+		return new PathPosix(name, type, this.root, this.roots, this.nocase, this.childrenCache(), opts);
+	}
+};
+/**
+* The base class for all PathScurry classes, providing the interface for path
+* resolution and filesystem operations.
+*
+* Typically, you should *not* instantiate this class directly, but rather one
+* of the platform-specific classes, or the exported {@link PathScurry} which
+* defaults to the current platform.
+*/
+var PathScurryBase = class {
+	/**
+	* The root Path entry for the current working directory of this Scurry
+	*/
+	root;
+	/**
+	* The string path for the root of this Scurry's current working directory
+	*/
+	rootPath;
+	/**
+	* A collection of all roots encountered, referenced by rootPath
+	*/
+	roots;
+	/**
+	* The Path entry corresponding to this PathScurry's current working directory.
+	*/
+	cwd;
+	#resolveCache;
+	#resolvePosixCache;
+	#children;
+	/**
+	* Perform path comparisons case-insensitively.
+	*
+	* Defaults true on Darwin and Windows systems, false elsewhere.
+	*/
+	nocase;
+	#fs;
+	/**
+	* This class should not be instantiated directly.
+	*
+	* Use PathScurryWin32, PathScurryDarwin, PathScurryPosix, or PathScurry
+	*
+	* @internal
+	*/
+	constructor(cwd = process.cwd(), pathImpl, sep, { nocase, childrenCacheSize = 16384, fs = defaultFS } = {}) {
+		this.#fs = fsFromOption(fs);
+		if (cwd instanceof URL || cwd.startsWith("file://")) cwd = fileURLToPath(cwd);
+		const cwdPath = pathImpl.resolve(cwd);
+		this.roots = Object.create(null);
+		this.rootPath = this.parseRootPath(cwdPath);
+		this.#resolveCache = new ResolveCache();
+		this.#resolvePosixCache = new ResolveCache();
+		this.#children = new ChildrenCache(childrenCacheSize);
+		const split = cwdPath.substring(this.rootPath.length).split(sep);
+		if (split.length === 1 && !split[0]) split.pop();
+		/* c8 ignore start */
+		if (nocase === void 0) throw new TypeError("must provide nocase setting to PathScurryBase ctor");
+		/* c8 ignore stop */
+		this.nocase = nocase;
+		this.root = this.newRoot(this.#fs);
+		this.roots[this.rootPath] = this.root;
+		let prev = this.root;
+		let len = split.length - 1;
+		const joinSep = pathImpl.sep;
+		let abs = this.rootPath;
+		let sawFirst = false;
+		for (const part of split) {
+			const l = len--;
+			prev = prev.child(part, {
+				relative: new Array(l).fill("..").join(joinSep),
+				relativePosix: new Array(l).fill("..").join("/"),
+				fullpath: abs += (sawFirst ? "" : joinSep) + part
+			});
+			sawFirst = true;
+		}
+		this.cwd = prev;
+	}
+	/**
+	* Get the depth of a provided path, string, or the cwd
+	*/
+	depth(path = this.cwd) {
+		if (typeof path === "string") path = this.cwd.resolve(path);
+		return path.depth();
+	}
+	/**
+	* Return the cache of child entries.  Exposed so subclasses can create
+	* child Path objects in a platform-specific way.
+	*
+	* @internal
+	*/
+	childrenCache() {
+		return this.#children;
+	}
+	/**
+	* Resolve one or more path strings to a resolved string
+	*
+	* Same interface as require('path').resolve.
+	*
+	* Much faster than path.resolve() when called multiple times for the same
+	* path, because the resolved Path objects are cached.  Much slower
+	* otherwise.
+	*/
+	resolve(...paths) {
+		let r = "";
+		for (let i = paths.length - 1; i >= 0; i--) {
+			const p = paths[i];
+			if (!p || p === ".") continue;
+			r = r ? `${p}/${r}` : p;
+			if (this.isAbsolute(p)) break;
+		}
+		const cached = this.#resolveCache.get(r);
+		if (cached !== void 0) return cached;
+		const result = this.cwd.resolve(r).fullpath();
+		this.#resolveCache.set(r, result);
+		return result;
+	}
+	/**
+	* Resolve one or more path strings to a resolved string, returning
+	* the posix path.  Identical to .resolve() on posix systems, but on
+	* windows will return a forward-slash separated UNC path.
+	*
+	* Same interface as require('path').resolve.
+	*
+	* Much faster than path.resolve() when called multiple times for the same
+	* path, because the resolved Path objects are cached.  Much slower
+	* otherwise.
+	*/
+	resolvePosix(...paths) {
+		let r = "";
+		for (let i = paths.length - 1; i >= 0; i--) {
+			const p = paths[i];
+			if (!p || p === ".") continue;
+			r = r ? `${p}/${r}` : p;
+			if (this.isAbsolute(p)) break;
+		}
+		const cached = this.#resolvePosixCache.get(r);
+		if (cached !== void 0) return cached;
+		const result = this.cwd.resolve(r).fullpathPosix();
+		this.#resolvePosixCache.set(r, result);
+		return result;
+	}
+	/**
+	* find the relative path from the cwd to the supplied path string or entry
+	*/
+	relative(entry = this.cwd) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		return entry.relative();
+	}
+	/**
+	* find the relative path from the cwd to the supplied path string or
+	* entry, using / as the path delimiter, even on Windows.
+	*/
+	relativePosix(entry = this.cwd) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		return entry.relativePosix();
+	}
+	/**
+	* Return the basename for the provided string or Path object
+	*/
+	basename(entry = this.cwd) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		return entry.name;
+	}
+	/**
+	* Return the dirname for the provided string or Path object
+	*/
+	dirname(entry = this.cwd) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		return (entry.parent || entry).fullpath();
+	}
+	async readdir(entry = this.cwd, opts = { withFileTypes: true }) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			opts = entry;
+			entry = this.cwd;
+		}
+		const { withFileTypes } = opts;
+		if (!entry.canReaddir()) return [];
+		else {
+			const p = await entry.readdir();
+			return withFileTypes ? p : p.map((e) => e.name);
+		}
+	}
+	readdirSync(entry = this.cwd, opts = { withFileTypes: true }) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			opts = entry;
+			entry = this.cwd;
+		}
+		const { withFileTypes = true } = opts;
+		if (!entry.canReaddir()) return [];
+		else if (withFileTypes) return entry.readdirSync();
+		else return entry.readdirSync().map((e) => e.name);
+	}
+	/**
+	* Call lstat() on the string or Path object, and update all known
+	* information that can be determined.
+	*
+	* Note that unlike `fs.lstat()`, the returned value does not contain some
+	* information, such as `mode`, `dev`, `nlink`, and `ino`.  If that
+	* information is required, you will need to call `fs.lstat` yourself.
+	*
+	* If the Path refers to a nonexistent file, or if the lstat call fails for
+	* any reason, `undefined` is returned.  Otherwise the updated Path object is
+	* returned.
+	*
+	* Results are cached, and thus may be out of date if the filesystem is
+	* mutated.
+	*/
+	async lstat(entry = this.cwd) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		return entry.lstat();
+	}
+	/**
+	* synchronous {@link PathScurryBase.lstat}
+	*/
+	lstatSync(entry = this.cwd) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		return entry.lstatSync();
+	}
+	async readlink(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			withFileTypes = entry.withFileTypes;
+			entry = this.cwd;
+		}
+		const e = await entry.readlink();
+		return withFileTypes ? e : e?.fullpath();
+	}
+	readlinkSync(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			withFileTypes = entry.withFileTypes;
+			entry = this.cwd;
+		}
+		const e = entry.readlinkSync();
+		return withFileTypes ? e : e?.fullpath();
+	}
+	async realpath(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			withFileTypes = entry.withFileTypes;
+			entry = this.cwd;
+		}
+		const e = await entry.realpath();
+		return withFileTypes ? e : e?.fullpath();
+	}
+	realpathSync(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			withFileTypes = entry.withFileTypes;
+			entry = this.cwd;
+		}
+		const e = entry.realpathSync();
+		return withFileTypes ? e : e?.fullpath();
+	}
+	async walk(entry = this.cwd, opts = {}) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			opts = entry;
+			entry = this.cwd;
+		}
+		const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
+		const results = [];
+		if (!filter || filter(entry)) results.push(withFileTypes ? entry : entry.fullpath());
+		const dirs = /* @__PURE__ */ new Set();
+		const walk = (dir, cb) => {
+			dirs.add(dir);
+			dir.readdirCB((er, entries) => {
+				/* c8 ignore start */
+				if (er) return cb(er);
+				/* c8 ignore stop */
+				let len = entries.length;
+				if (!len) return cb();
+				const next = () => {
+					if (--len === 0) cb();
+				};
+				for (const e of entries) {
+					if (!filter || filter(e)) results.push(withFileTypes ? e : e.fullpath());
+					if (follow && e.isSymbolicLink()) e.realpath().then((r) => r?.isUnknown() ? r.lstat() : r).then((r) => r?.shouldWalk(dirs, walkFilter) ? walk(r, next) : next());
+					else if (e.shouldWalk(dirs, walkFilter)) walk(e, next);
+					else next();
+				}
+			}, true);
+		};
+		const start = entry;
+		return new Promise((res, rej) => {
+			walk(start, (er) => {
+				/* c8 ignore start */
+				if (er) return rej(er);
+				/* c8 ignore stop */
+				res(results);
+			});
+		});
+	}
+	walkSync(entry = this.cwd, opts = {}) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			opts = entry;
+			entry = this.cwd;
+		}
+		const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
+		const results = [];
+		if (!filter || filter(entry)) results.push(withFileTypes ? entry : entry.fullpath());
+		const dirs = /* @__PURE__ */ new Set([entry]);
+		for (const dir of dirs) {
+			const entries = dir.readdirSync();
+			for (const e of entries) {
+				if (!filter || filter(e)) results.push(withFileTypes ? e : e.fullpath());
+				let r = e;
+				if (e.isSymbolicLink()) {
+					if (!(follow && (r = e.realpathSync()))) continue;
+					if (r.isUnknown()) r.lstatSync();
+				}
+				if (r.shouldWalk(dirs, walkFilter)) dirs.add(r);
+			}
+		}
+		return results;
+	}
+	/**
+	* Support for `for await`
+	*
+	* Alias for {@link PathScurryBase.iterate}
+	*
+	* Note: As of Node 19, this is very slow, compared to other methods of
+	* walking.  Consider using {@link PathScurryBase.stream} if memory overhead
+	* and backpressure are concerns, or {@link PathScurryBase.walk} if not.
+	*/
+	[Symbol.asyncIterator]() {
+		return this.iterate();
+	}
+	iterate(entry = this.cwd, options = {}) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			options = entry;
+			entry = this.cwd;
+		}
+		return this.stream(entry, options)[Symbol.asyncIterator]();
+	}
+	/**
+	* Iterating over a PathScurry performs a synchronous walk.
+	*
+	* Alias for {@link PathScurryBase.iterateSync}
+	*/
+	[Symbol.iterator]() {
+		return this.iterateSync();
+	}
+	*iterateSync(entry = this.cwd, opts = {}) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			opts = entry;
+			entry = this.cwd;
+		}
+		const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
+		if (!filter || filter(entry)) yield withFileTypes ? entry : entry.fullpath();
+		const dirs = /* @__PURE__ */ new Set([entry]);
+		for (const dir of dirs) {
+			const entries = dir.readdirSync();
+			for (const e of entries) {
+				if (!filter || filter(e)) yield withFileTypes ? e : e.fullpath();
+				let r = e;
+				if (e.isSymbolicLink()) {
+					if (!(follow && (r = e.realpathSync()))) continue;
+					if (r.isUnknown()) r.lstatSync();
+				}
+				if (r.shouldWalk(dirs, walkFilter)) dirs.add(r);
+			}
+		}
+	}
+	stream(entry = this.cwd, opts = {}) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			opts = entry;
+			entry = this.cwd;
+		}
+		const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
+		const results = new Minipass({ objectMode: true });
+		if (!filter || filter(entry)) results.write(withFileTypes ? entry : entry.fullpath());
+		const dirs = /* @__PURE__ */ new Set();
+		const queue = [entry];
+		let processing = 0;
+		const process = () => {
+			let paused = false;
+			while (!paused) {
+				const dir = queue.shift();
+				if (!dir) {
+					if (processing === 0) results.end();
+					return;
+				}
+				processing++;
+				dirs.add(dir);
+				const onReaddir = (er, entries, didRealpaths = false) => {
+					/* c8 ignore start */
+					if (er) return results.emit("error", er);
+					/* c8 ignore stop */
+					if (follow && !didRealpaths) {
+						const promises = [];
+						for (const e of entries) if (e.isSymbolicLink()) promises.push(e.realpath().then((r) => r?.isUnknown() ? r.lstat() : r));
+						if (promises.length) {
+							Promise.all(promises).then(() => onReaddir(null, entries, true));
+							return;
+						}
+					}
+					for (const e of entries) if (e && (!filter || filter(e))) {
+						if (!results.write(withFileTypes ? e : e.fullpath())) paused = true;
+					}
+					processing--;
+					for (const e of entries) {
+						const r = e.realpathCached() || e;
+						if (r.shouldWalk(dirs, walkFilter)) queue.push(r);
+					}
+					if (paused && !results.flowing) results.once("drain", process);
+					else if (!sync) process();
+				};
+				let sync = true;
+				dir.readdirCB(onReaddir, true);
+				sync = false;
+			}
+		};
+		process();
+		return results;
+	}
+	streamSync(entry = this.cwd, opts = {}) {
+		if (typeof entry === "string") entry = this.cwd.resolve(entry);
+		else if (!(entry instanceof PathBase)) {
+			opts = entry;
+			entry = this.cwd;
+		}
+		const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
+		const results = new Minipass({ objectMode: true });
+		const dirs = /* @__PURE__ */ new Set();
+		if (!filter || filter(entry)) results.write(withFileTypes ? entry : entry.fullpath());
+		const queue = [entry];
+		let processing = 0;
+		const process = () => {
+			let paused = false;
+			while (!paused) {
+				const dir = queue.shift();
+				if (!dir) {
+					if (processing === 0) results.end();
+					return;
+				}
+				processing++;
+				dirs.add(dir);
+				const entries = dir.readdirSync();
+				for (const e of entries) if (!filter || filter(e)) {
+					if (!results.write(withFileTypes ? e : e.fullpath())) paused = true;
+				}
+				processing--;
+				for (const e of entries) {
+					let r = e;
+					if (e.isSymbolicLink()) {
+						if (!(follow && (r = e.realpathSync()))) continue;
+						if (r.isUnknown()) r.lstatSync();
+					}
+					if (r.shouldWalk(dirs, walkFilter)) queue.push(r);
+				}
+			}
+			if (paused && !results.flowing) results.once("drain", process);
+		};
+		process();
+		return results;
+	}
+	chdir(path = this.cwd) {
+		const oldCwd = this.cwd;
+		this.cwd = typeof path === "string" ? this.cwd.resolve(path) : path;
+		this.cwd[setAsCwd](oldCwd);
+	}
+};
+/**
+* Windows implementation of {@link PathScurryBase}
+*
+* Defaults to case insensitve, uses `'\\'` to generate path strings.  Uses
+* {@link PathWin32} for Path objects.
+*/
+var PathScurryWin32 = class extends PathScurryBase {
+	/**
+	* separator for generating path strings
+	*/
+	sep = "\\";
+	constructor(cwd = process.cwd(), opts = {}) {
+		const { nocase = true } = opts;
+		if (typeof cwd === "string" && !cwd.startsWith("file://")) cwd = cwd.replace(longDrivePrefix, "").replace(longUncPrefix, "\\");
+		super(cwd, win32, "\\", {
+			...opts,
+			nocase
+		});
+		this.nocase = nocase;
+		for (let p = this.cwd; p; p = p.parent) p.nocase = this.nocase;
+	}
+	/**
+	* @internal
+	*/
+	parseRootPath(dir) {
+		return win32.parse(dir).root.toUpperCase();
+	}
+	/**
+	* @internal
+	*/
+	newRoot(fs) {
+		return new PathWin32(this.rootPath, IFDIR, void 0, this.roots, this.nocase, this.childrenCache(), { fs });
+	}
+	/**
+	* Return true if the provided path string is an absolute path
+	*/
+	isAbsolute(p) {
+		return p.startsWith("/") || p.startsWith("\\") || /^[a-z]:(\/|\\)/i.test(p);
+	}
+};
+/**
+* {@link PathScurryBase} implementation for all posix systems other than Darwin.
+*
+* Defaults to case-sensitive matching, uses `'/'` to generate path strings.
+*
+* Uses {@link PathPosix} for Path objects.
+*/
+var PathScurryPosix = class extends PathScurryBase {
+	/**
+	* separator for generating path strings
+	*/
+	sep = "/";
+	constructor(cwd = process.cwd(), opts = {}) {
+		const { nocase = false } = opts;
+		super(cwd, posix, "/", {
+			...opts,
+			nocase
+		});
+		this.nocase = nocase;
+	}
+	/**
+	* @internal
+	*/
+	parseRootPath(_dir) {
+		return "/";
+	}
+	/**
+	* @internal
+	*/
+	newRoot(fs) {
+		return new PathPosix(this.rootPath, IFDIR, void 0, this.roots, this.nocase, this.childrenCache(), { fs });
+	}
+	/**
+	* Return true if the provided path string is an absolute path
+	*/
+	isAbsolute(p) {
+		return p.startsWith("/");
+	}
+};
+/**
+* {@link PathScurryBase} implementation for Darwin (macOS) systems.
+*
+* Defaults to case-insensitive matching, uses `'/'` for generating path
+* strings.
+*
+* Uses {@link PathPosix} for Path objects.
+*/
+var PathScurryDarwin = class extends PathScurryPosix {
+	constructor(cwd = process.cwd(), opts = {}) {
+		const { nocase = true } = opts;
+		super(cwd, {
+			...opts,
+			nocase
+		});
+	}
+};
+process.platform;
+/**
+* Default {@link PathScurryBase} implementation for the current platform.
+*
+* {@link PathScurryWin32} on Windows systems, {@link PathScurryDarwin} on
+* Darwin (macOS) systems, {@link PathScurryPosix} on all others.
+*/
+const PathScurry = process.platform === "win32" ? PathScurryWin32 : process.platform === "darwin" ? PathScurryDarwin : PathScurryPosix;
+// node_modules/glob/dist/esm/pattern.js
+const isPatternList = (pl) => pl.length >= 1;
+const isGlobList = (gl) => gl.length >= 1;
+const customInspect = Symbol.for("nodejs.util.inspect.custom");
+/**
+* An immutable-ish view on an array of glob parts and their parsed
+* results
+*/
+var Pattern = class Pattern {
+	#patternList;
+	#globList;
+	#index;
+	length;
+	#platform;
+	#rest;
+	#globString;
+	#isDrive;
+	#isUNC;
+	#isAbsolute;
+	#followGlobstar = true;
+	constructor(patternList, globList, index, platform) {
+		if (!isPatternList(patternList)) throw new TypeError("empty pattern list");
+		if (!isGlobList(globList)) throw new TypeError("empty glob list");
+		if (globList.length !== patternList.length) throw new TypeError("mismatched pattern list and glob list lengths");
+		this.length = patternList.length;
+		if (index < 0 || index >= this.length) throw new TypeError("index out of range");
+		this.#patternList = patternList;
+		this.#globList = globList;
+		this.#index = index;
+		this.#platform = platform;
+		if (this.#index === 0) {
+			if (this.isUNC()) {
+				const n = this.#isLongUNC() ? 6 : 4;
+				const proot = this.#patternList.slice(0, n);
+				const groot = this.#globList.slice(0, n);
+				const prest = this.#patternList.slice(n);
+				const grest = this.#globList.slice(n);
+				if (prest[0] === "") {
+					prest.shift();
+					grest.shift();
+				}
+				const p = [...proot, ""].join("/");
+				const g = [...groot, ""].join("/");
+				this.#patternList = [p, ...prest];
+				this.#globList = [g, ...grest];
+				this.length = this.#patternList.length;
+			} else if (this.isDrive() || this.isAbsolute()) {
+				const [p1, ...prest] = this.#patternList;
+				const [g1, ...grest] = this.#globList;
+				if (prest[0] === "") {
+					prest.shift();
+					grest.shift();
+				}
+				const p = `${p1}/`;
+				const g = `${g1}/`;
+				this.#patternList = [p, ...prest];
+				this.#globList = [g, ...grest];
+				this.length = this.#patternList.length;
+			}
+		}
+	}
+	[customInspect]() {
+		return `Pattern <${this.#globList.slice(this.#index).join("/")}>`;
+	}
+	/**
+	* The first entry in the parsed list of patterns
+	*/
+	pattern() {
+		return this.#patternList[this.#index];
+	}
+	/**
+	* true of if pattern() returns a string
+	*/
+	isString() {
+		return typeof this.#patternList[this.#index] === "string";
+	}
+	/**
+	* true of if pattern() returns GLOBSTAR
+	*/
+	isGlobstar() {
+		return this.#patternList[this.#index] === GLOBSTAR;
+	}
+	/**
+	* true if pattern() returns a Matcher, for a portion with magic
+	*/
+	isMatcher() {
+		return typeof this.#patternList[this.#index] === "object";
+	}
+	/**
+	* The /-joined set of glob parts that make up this pattern
+	*/
+	globString() {
+		return this.#globString = this.#globString || (this.#index === 0 ? this.isAbsolute() ? this.#globList[0] + this.#globList.slice(1).join("/") : this.#globList.join("/") : this.#globList.slice(this.#index).join("/"));
+	}
+	/**
+	* true if there are more pattern parts after this one
+	*/
+	hasMore() {
+		return this.length > this.#index + 1;
+	}
+	/**
+	* The rest of the pattern after this part, or null if this is the end
+	*/
+	rest() {
+		if (this.#rest !== void 0) return this.#rest;
+		if (!this.hasMore()) return this.#rest = null;
+		this.#rest = new Pattern(this.#patternList, this.#globList, this.#index + 1, this.#platform);
+		this.#rest.#isAbsolute = this.#isAbsolute;
+		this.#rest.#isUNC = this.#isUNC;
+		this.#rest.#isDrive = this.#isDrive;
+		return this.#rest;
+	}
+	#isLongUNC() {
+		const pl = this.#patternList;
+		return pl[2] === "?" && typeof pl[3] === "string" && /^unc$/i.test(pl[3]);
+	}
+	/**
+	* true if the pattern represents a //unc/path/ on windows
+	*/
+	isUNC() {
+		const pl = this.#patternList;
+		const h = this.#isLongUNC() ? 4 : 2;
+		return this.#isUNC !== void 0 ? this.#isUNC : this.#isUNC = this.#platform === "win32" && this.#index === 0 && pl[0] === "" && pl[1] === "" && typeof pl[h] === "string" && !!pl[h] && typeof pl[h + 1] === "string" && !!pl[h + 1];
+	}
+	/**
+	* True if the pattern starts with a drive letter on Windows
+	*/
+	isDrive() {
+		const pl = this.#patternList;
+		return this.#isDrive !== void 0 ? this.#isDrive : this.#isDrive = this.#platform === "win32" && this.#index === 0 && this.length > 1 && typeof pl[0] === "string" && /^[a-z]:$/i.test(pl[0]);
+	}
+	/**
+	* True if the pattern is rooted on an absolute path
+	*/
+	isAbsolute() {
+		const pl = this.#patternList;
+		return this.#isAbsolute !== void 0 ? this.#isAbsolute : this.#isAbsolute = pl[0] === "" && pl.length > 1 || this.isDrive() || this.isUNC();
+	}
+	/**
+	* consume the root of the pattern, and return it
+	*/
+	root() {
+		const p = this.#patternList[0];
+		return typeof p === "string" && this.isAbsolute() && this.#index === 0 ? p : "";
+	}
+	/**
+	* Check to see if the current globstar pattern is allowed to follow
+	* a symbolic link.
+	*/
+	checkFollowGlobstar() {
+		return !(this.#index === 0 || !this.isGlobstar() || !this.#followGlobstar);
+	}
+	/**
+	* Mark that the current globstar pattern is following a symbolic link
+	*/
+	markFollowGlobstar() {
+		if (this.#index === 0 || !this.isGlobstar() || !this.#followGlobstar) return false;
+		this.#followGlobstar = false;
+		return true;
+	}
+};
+// node_modules/glob/dist/esm/ignore.js
+const defaultPlatform$1 = typeof process === "object" && process && typeof process.platform === "string" ? process.platform : "linux";
+/**
+* Class used to process ignored patterns
+*/
+var Ignore = class {
+	relative;
+	relativeChildren;
+	absolute;
+	absoluteChildren;
+	platform;
+	mmopts;
+	/**
+	* The escaped glob for the directory that a pattern starting with
+	* `/` is rooted at, with no trailing `/`.
+	*/
+	slashRoot;
+	/**
+	* Patterns that start with `/` (but not drive letters or UNC paths
+	* on Windows) start at the `root` option if it is set, or else at
+	* the root of `cwd`, the same as non-ignored patterns. If `cwd` is
+	* not provided, they start at `/`.
+	*/
+	constructor(ignored, { nobrace, nocase, noext, noglobstar, normalize, platform = defaultPlatform$1, root, windowsPathsNoEscape, allowWindowsEscape, braceExpandMax = 1e4 }, cwd) {
+		this.relative = [];
+		this.absolute = [];
+		this.relativeChildren = [];
+		this.absoluteChildren = [];
+		this.platform = platform;
+		windowsPathsNoEscape = !!windowsPathsNoEscape || allowWindowsEscape === false;
+		this.mmopts = {
+			braceExpandMax,
+			dot: true,
+			nobrace,
+			nocase,
+			noext,
+			noglobstar,
+			normalize,
+			optimizationLevel: 2,
+			platform,
+			nocomment: true,
+			nonegate: true,
+			windowsPathsNoEscape
+		};
+		const slashRoot = cwd?.resolve(root ?? "/").fullpath() ?? "/";
+		this.slashRoot = escape(slashRoot.replace(/\\/g, "/").replace(/\/$/, ""), {
+			magicalBraces: true,
+			windowsPathsNoEscape
+		});
+		for (const ign of ignored) this.add(ign);
+	}
+	add(ign) {
+		const mm = new Minimatch(ign, this.mmopts);
+		for (let i = 0; i < mm.set.length; i++) {
+			const parsed = mm.set[i];
+			const globParts = mm.globParts[i];
+			/* c8 ignore start */
+			if (!parsed || !globParts) throw new Error("invalid pattern object");
+			while (parsed[0] === "." && globParts[0] === ".") {
+				parsed.shift();
+				globParts.shift();
+			}
+			/* c8 ignore stop */
+			const p = new Pattern(parsed, globParts, 0, this.platform);
+			const m = new Minimatch(p.root() === "/" ? `${this.slashRoot}/${p.rest()?.globString() ?? ""}` : p.globString(), this.mmopts);
+			const children = globParts[globParts.length - 1] === "**";
+			const absolute = p.isAbsolute();
+			if (absolute) this.absolute.push(m);
+			else this.relative.push(m);
+			if (children) {
+				if (absolute) this.absoluteChildren.push(m);
+				else this.relativeChildren.push(m);
+			}
+		}
+	}
+	ignored(p) {
+		const fullpath = p.fullpath();
+		const fullpaths = `${fullpath}/`;
+		const relative = p.relative() || ".";
+		const relatives = `${relative}/`;
+		for (const m of this.relative) if (m.match(relative) || m.match(relatives)) return true;
+		for (const m of this.absolute) if (m.match(fullpath) || m.match(fullpaths)) return true;
+		return false;
+	}
+	childrenIgnored(p) {
+		const fullpath = `${p.fullpath()}/`;
+		const relative = `${p.relative() || "."}/`;
+		for (const m of this.relativeChildren) if (m.match(relative)) return true;
+		for (const m of this.absoluteChildren) if (m.match(fullpath)) return true;
+		return false;
+	}
+};
+// node_modules/glob/dist/esm/processor.js
+/**
+* A cache of which patterns have been processed for a given Path, in
+* this walk step and the steps that led to it.
+*
+* A step only adds to it before it makes the caches for the next
+* steps, so a copy can look up the chain of caches before it, in
+* place of copying their entries. A pattern for a path that a cache
+* up the chain has already seen is added to that cache's set, so that
+* the other steps that share it see it too. Paths are keyed by their
+* full path, because path-scurry can make a new Path object for the
+* same path once its cache of children is full.
+*/
+var HasWalkedCache = class HasWalkedCache {
+	parent;
+	store;
+	constructor(parent) {
+		this.parent = parent;
+	}
+	copy() {
+		return new HasWalkedCache(this);
+	}
+	#find(fullpath) {
+		const set = this.store?.get(fullpath);
+		return set || !this.parent ? set : this.parent.#find(fullpath);
+	}
+	hasWalked(target, pattern) {
+		return !!this.#find(target.fullpath())?.has(pattern.globString());
+	}
+	storeWalked(target, pattern) {
+		const fullpath = target.fullpath();
+		const cached = this.#find(fullpath);
+		if (cached) cached.add(pattern.globString());
+		else (this.store ??= /* @__PURE__ */ new Map()).set(fullpath, /* @__PURE__ */ new Set([pattern.globString()]));
+	}
+};
+/**
+* A record of which paths have been matched in a given walk step,
+* and whether they only are considered a match if they are a directory,
+* and whether their absolute or relative path should be returned.
+* The store maps each path to {@link MatchRecord.ABSOLUTE} and
+* {@link MatchRecord.IF_DIR} flags.
+*/
+var MatchRecord = class MatchRecord {
+	static ABSOLUTE = 2;
+	static IF_DIR = 1;
+	store = /* @__PURE__ */ new Map();
+	add(target, absolute, ifDir) {
+		const n = (absolute ? MatchRecord.ABSOLUTE : 0) | (ifDir ? MatchRecord.IF_DIR : 0);
+		const current = this.store.get(target);
+		this.store.set(target, current === void 0 ? n : n & current);
+	}
+};
+/**
+* A collection of patterns that must be processed in a subsequent step
+* for a given path.
+*/
+var SubWalks = class {
+	store = /* @__PURE__ */ new Map();
+	add(target, pattern) {
+		if (!target.canReaddir()) return;
+		const subs = this.store.get(target);
+		if (subs) {
+			if (!subs.find((p) => p.globString() === pattern.globString())) subs.push(pattern);
+		} else this.store.set(target, [pattern]);
+	}
+	get(target) {
+		const subs = this.store.get(target);
+		/* c8 ignore start */
+		if (!subs) throw new Error("attempting to walk unknown path");
+		/* c8 ignore stop */
+		return subs;
+	}
+	entries() {
+		return this.keys().map((k) => [k, this.store.get(k)]);
+	}
+	keys() {
+		return [...this.store.keys()].filter((t) => t.canReaddir());
+	}
+};
+/**
+* The class that processes patterns for a given path.
+*
+* Handles child entry filtering, and determining whether a path's
+* directory contents must be read.
+*/
+var Processor = class Processor {
+	hasWalkedCache;
+	matches = new MatchRecord();
+	subwalks = new SubWalks();
+	patterns;
+	follow;
+	dot;
+	opts;
+	constructor(opts, hasWalkedCache) {
+		this.opts = opts;
+		this.follow = !!opts.follow;
+		this.dot = !!opts.dot;
+		this.hasWalkedCache = hasWalkedCache ? hasWalkedCache.copy() : new HasWalkedCache();
+	}
+	processPatterns(target, patterns) {
+		this.patterns = patterns;
+		const processingSet = patterns.map((p) => [target, p]);
+		for (let [t, pattern] of processingSet) {
+			this.hasWalkedCache.storeWalked(t, pattern);
+			const root = pattern.root();
+			const absolute = pattern.isAbsolute() && this.opts.absolute !== false;
+			if (root) {
+				t = t.resolve(root === "/" && this.opts.root !== void 0 ? this.opts.root : root);
+				const rest = pattern.rest();
+				if (!rest) {
+					this.matches.add(t, true, false);
+					continue;
+				} else pattern = rest;
+			}
+			if (t.isENOENT()) continue;
+			let p;
+			let rest;
+			let changed = false;
+			while (typeof (p = pattern.pattern()) === "string" && (rest = pattern.rest())) {
+				t = t.resolve(p);
+				pattern = rest;
+				changed = true;
+			}
+			p = pattern.pattern();
+			rest = pattern.rest();
+			if (changed) {
+				if (this.hasWalkedCache.hasWalked(t, pattern)) continue;
+				this.hasWalkedCache.storeWalked(t, pattern);
+			}
+			if (typeof p === "string") {
+				const ifDir = p === ".." || p === "" || p === ".";
+				this.matches.add(t.resolve(p), absolute, ifDir);
+				continue;
+			} else if (p === GLOBSTAR) {
+				if (!t.isSymbolicLink() || this.follow || pattern.checkFollowGlobstar()) this.subwalks.add(t, pattern);
+				const rp = rest?.pattern();
+				const rrest = rest?.rest();
+				if (!rest || (rp === "" || rp === ".") && !rrest) this.matches.add(t, absolute, rp === "" || rp === ".");
+				else if (rp === "..") {
+					/* c8 ignore start */
+					const tp = t.parent || t;
+					/* c8 ignore stop */
+					if (!rrest) this.matches.add(tp, absolute, true);
+					else if (!this.hasWalkedCache.hasWalked(tp, rrest)) this.subwalks.add(tp, rrest);
+				}
+			} else if (typeof p === "object") this.subwalks.add(t, pattern);
+		}
+		return this;
+	}
+	subwalkTargets() {
+		return this.subwalks.keys();
+	}
+	child() {
+		return new Processor(this.opts, this.hasWalkedCache);
+	}
+	filterEntries(parent, entries) {
+		const patterns = this.subwalks.get(parent);
+		const results = this.child();
+		for (const e of entries) for (const pattern of patterns) {
+			const absolute = pattern.isAbsolute();
+			const p = pattern.pattern();
+			const rest = pattern.rest();
+			if (p === GLOBSTAR) results.testGlobstar(e, pattern, rest, absolute);
+			else if (typeof p === "object") results.testMatcher(e, p, rest, absolute);
+			else results.testString(e, p, rest, absolute);
+		}
+		return results;
+	}
+	testGlobstar(e, pattern, rest, absolute) {
+		if (this.dot || !e.name.startsWith(".")) {
+			if (!pattern.hasMore()) this.matches.add(e, absolute, false);
+			if (e.canReaddir()) {
+				if (this.follow || !e.isSymbolicLink()) this.subwalks.add(e, pattern);
+				else if (e.isSymbolicLink()) {
+					if (rest && pattern.checkFollowGlobstar()) this.subwalks.add(e, rest);
+					else if (pattern.markFollowGlobstar()) this.subwalks.add(e, pattern);
+				}
+			}
+		}
+		if (rest) {
+			const rp = rest.pattern();
+			if (typeof rp === "string" && rp !== ".." && rp !== "" && rp !== ".") this.testString(e, rp, rest.rest(), absolute);
+			else if (rp === "..") {
+				/* c8 ignore start */
+				const ep = e.parent || e;
+				/* c8 ignore stop */
+				this.subwalks.add(ep, rest);
+			} else if (typeof rp === "object") this.testMatcher(e, rp, rest.rest(), absolute);
+		}
+	}
+	testMatcher(e, p, rest, absolute) {
+		if (!p.testUnchecked(e.name)) return;
+		if (!rest) this.matches.add(e, absolute, false);
+		else this.subwalks.add(e, rest);
+	}
+	testString(e, p, rest, absolute) {
+		if (!e.isNamed(p)) return;
+		if (!rest) this.matches.add(e, absolute, false);
+		else this.subwalks.add(e, rest);
+	}
+};
+// node_modules/glob/dist/esm/walker.js
+/**
+* Single-use utility classes to provide functionality to the {@link Glob}
+* methods.
+*
+* @module
+*/
+const { ABSOLUTE, IF_DIR } = MatchRecord;
+const makeIgnore = (ignore, opts, cwd) => typeof ignore === "string" ? new Ignore([ignore], opts, cwd) : Array.isArray(ignore) ? new Ignore(ignore, opts, cwd) : ignore;
+/**
+* basic walking utilities that all the glob walker types use
+*/
+var GlobUtil = class {
+	path;
+	patterns;
+	opts;
+	seen = /* @__PURE__ */ new Set();
+	paused = false;
+	aborted = false;
+	#onResume = [];
+	#ignore;
+	#sep;
+	signal;
+	maxDepth;
+	includeChildMatches;
+	constructor(patterns, path, opts) {
+		this.patterns = patterns;
+		this.path = path;
+		this.opts = opts;
+		this.#sep = !opts.posix && opts.platform === "win32" ? "\\" : "/";
+		this.includeChildMatches = opts.includeChildMatches !== false;
+		if (opts.ignore || !this.includeChildMatches) {
+			this.#ignore = makeIgnore(opts.ignore ?? [], opts, path);
+			if (!this.includeChildMatches && typeof this.#ignore.add !== "function") throw new Error("cannot ignore child matches, ignore lacks add() method.");
+		}
+		/* c8 ignore start */
+		this.maxDepth = opts.maxDepth || 1e400;
+		/* c8 ignore stop */
+		if (opts.signal) {
+			this.signal = opts.signal;
+			this.signal.addEventListener("abort", () => {
+				this.#onResume.length = 0;
+			});
+		}
+	}
+	#ignored(path) {
+		return this.seen.has(path) || !!this.#ignore?.ignored?.(path);
+	}
+	#childrenIgnored(path) {
+		return !!this.#ignore?.childrenIgnored?.(path);
+	}
+	pause() {
+		this.paused = true;
+	}
+	resume() {
+		/* c8 ignore start */
+		if (this.signal?.aborted) return;
+		/* c8 ignore stop */
+		this.paused = false;
+		let fn = void 0;
+		while (!this.paused && (fn = this.#onResume.shift())) fn();
+	}
+	onResume(fn) {
+		/* c8 ignore start */
+		if (!this.paused) fn();
+		else
+ /* c8 ignore stop */
+		this.#onResume.push(fn);
+	}
+	async matchCheck(inPath, ifDir) {
+		if (ifDir && this.opts.nodir) return void 0;
+		let rpc;
+		let e;
+		if (this.opts.realpath) {
+			rpc = inPath.realpathCached() || await inPath.realpath();
+			if (!rpc) return void 0;
+			e = rpc;
+		} else e = inPath;
+		const s = e.isUnknown() || this.opts.stat ? await e.lstat() : e;
+		if (this.opts.follow && this.opts.nodir && s?.isSymbolicLink()) {
+			const target = await s.realpath();
+			/* c8 ignore start */
+			if (target && (target.isUnknown() || this.opts.stat)) await target.lstat();
+		}
+		return this.matchCheckTest(s, ifDir);
+	}
+	matchCheckTest(e, ifDir) {
+		return e && (this.maxDepth === 1e400 || e.depth() <= this.maxDepth) && (!ifDir || e.canReaddir()) && (!this.opts.nodir || !e.isDirectory()) && (!this.opts.nodir || !this.opts.follow || !e.isSymbolicLink() || !e.realpathCached()?.isDirectory()) && !this.#ignored(e) ? e : void 0;
+	}
+	matchCheckSync(inPath, ifDir) {
+		if (ifDir && this.opts.nodir) return void 0;
+		let rpc;
+		let e;
+		if (this.opts.realpath) {
+			rpc = inPath.realpathCached() || inPath.realpathSync();
+			if (!rpc) return void 0;
+			e = rpc;
+		} else e = inPath;
+		const s = e.isUnknown() || this.opts.stat ? e.lstatSync() : e;
+		if (this.opts.follow && this.opts.nodir && s?.isSymbolicLink()) {
+			const target = s.realpathSync();
+			if (target && (target?.isUnknown() || this.opts.stat)) target.lstatSync();
+		}
+		return this.matchCheckTest(s, ifDir);
+	}
+	matchFinish(e, absolute) {
+		if (this.#ignored(e)) return;
+		this.#matchEmitChecked(e, absolute);
+	}
+	#matchEmitChecked(e, absolute) {
+		if (!this.includeChildMatches && this.#ignore?.add) {
+			const ign = `${e.relativePosix()}/**`;
+			this.#ignore.add(ign);
+		}
+		const abs = this.opts.absolute === void 0 ? absolute : this.opts.absolute;
+		this.seen.add(e);
+		const mark = this.opts.mark && e.isDirectory() ? this.#sep : "";
+		if (this.opts.withFileTypes) this.matchEmit(e);
+		else if (abs) {
+			const abs = this.opts.posix ? e.fullpathPosix() : e.fullpath();
+			this.matchEmit(abs + mark);
+		} else {
+			const rel = this.opts.posix ? e.relativePosix() : e.relative();
+			const pre = this.opts.dotRelative && !rel.startsWith(`..${this.#sep}`) ? `.${this.#sep}` : "";
+			this.matchEmit(!rel ? `.${mark}` : pre + rel + mark);
+		}
+	}
+	async match(e, absolute, ifDir) {
+		const p = await this.matchCheck(e, ifDir);
+		if (p) this.matchFinish(p, absolute);
+	}
+	matchSync(e, absolute, ifDir) {
+		const p = this.matchCheckSync(e, ifDir);
+		if (p) this.#matchEmitChecked(p, absolute);
+	}
+	walkCB(target, patterns, cb) {
+		/* c8 ignore start */
+		if (this.signal?.aborted) return cb();
+		/* c8 ignore stop */
+		this.walkCB2(target, patterns, new Processor(this.opts), cb);
+	}
+	walkCB2(target, patterns, processor, cb) {
+		if (this.#childrenIgnored(target)) return cb();
+		if (this.signal?.aborted) return cb();
+		if (this.paused) {
+			this.onResume(() => this.walkCB2(target, patterns, processor, cb));
+			return;
+		}
+		processor.processPatterns(target, patterns);
+		let tasks = 1;
+		const next = () => {
+			if (--tasks === 0) cb();
+		};
+		for (const [m, n] of processor.matches.store) {
+			if (this.#ignored(m)) continue;
+			tasks++;
+			this.match(m, !!(n & ABSOLUTE), !!(n & IF_DIR)).then(() => next());
+		}
+		for (const t of processor.subwalkTargets()) {
+			if (this.maxDepth !== 1e400 && t.depth() >= this.maxDepth) continue;
+			tasks++;
+			const childrenCached = t.readdirCached();
+			if (t.calledReaddir()) this.walkCB3(t, childrenCached, processor, next);
+			else t.readdirCB((_, entries) => this.walkCB3(t, entries, processor, next), true);
+		}
+		next();
+	}
+	walkCB3(target, entries, processorx, cb) {
+		const proc = processorx.filterEntries(target, entries);
+		let tasks = 1;
+		const next = () => {
+			if (--tasks === 0) cb();
+		};
+		for (const [m, n] of proc.matches.store) {
+			if (this.#ignored(m)) continue;
+			tasks++;
+			this.match(m, !!(n & ABSOLUTE), !!(n & IF_DIR)).then(() => next());
+		}
+		for (const [target, patterns] of proc.subwalks.entries()) {
+			tasks++;
+			this.walkCB2(target, patterns, proc.child(), next);
+		}
+		next();
+	}
+	walkCBSync(target, patterns, cb) {
+		/* c8 ignore start */
+		if (this.signal?.aborted) return cb();
+		/* c8 ignore stop */
+		this.walkCB2Sync(target, patterns, new Processor(this.opts), cb);
+	}
+	walkCB2Sync(target, patterns, processor, cb) {
+		if (this.#childrenIgnored(target)) return cb();
+		if (this.signal?.aborted) return cb();
+		if (this.paused) {
+			this.onResume(() => this.walkCB2Sync(target, patterns, processor, cb));
+			return;
+		}
+		processor.processPatterns(target, patterns);
+		let tasks = 1;
+		const next = () => {
+			if (--tasks === 0) cb();
+		};
+		for (const [m, n] of processor.matches.store) {
+			if (this.#ignored(m)) continue;
+			this.matchSync(m, !!(n & ABSOLUTE), !!(n & IF_DIR));
+		}
+		for (const t of processor.subwalkTargets()) {
+			if (this.maxDepth !== 1e400 && t.depth() >= this.maxDepth) continue;
+			tasks++;
+			const children = t.readdirSync();
+			this.walkCB3Sync(t, children, processor, next);
+		}
+		next();
+	}
+	walkCB3Sync(target, entries, processor, cb) {
+		const proc = processor.filterEntries(target, entries);
+		let tasks = 1;
+		const next = () => {
+			if (--tasks === 0) cb();
+		};
+		for (const [m, n] of proc.matches.store) {
+			if (this.#ignored(m)) continue;
+			this.matchSync(m, !!(n & ABSOLUTE), !!(n & IF_DIR));
+		}
+		for (const [target, patterns] of proc.subwalks.entries()) {
+			tasks++;
+			this.walkCB2Sync(target, patterns, proc.child(), next);
+		}
+		next();
+	}
+};
+var GlobWalker = class extends GlobUtil {
+	matches = [];
+	constructor(patterns, path, opts) {
+		super(patterns, path, opts);
+	}
+	matchEmit(e) {
+		this.matches.push(e);
+	}
+	async walk() {
+		if (this.signal?.aborted) throw this.signal.reason;
+		if (this.path.isUnknown()) await this.path.lstat();
+		await new Promise((res, rej) => {
+			this.walkCB(this.path, this.patterns, () => {
+				if (this.signal?.aborted) rej(this.signal.reason);
+				else res(this.matches);
+			});
+		});
+		return this.matches;
+	}
+	walkSync() {
+		if (this.signal?.aborted) throw this.signal.reason;
+		if (this.path.isUnknown()) this.path.lstatSync();
+		this.walkCBSync(this.path, this.patterns, () => {
+			if (this.signal?.aborted) throw this.signal.reason;
+		});
+		return this.matches;
+	}
+};
+var GlobStream = class extends GlobUtil {
+	results;
+	constructor(patterns, path, opts) {
+		super(patterns, path, opts);
+		this.results = new Minipass({
+			signal: this.signal,
+			objectMode: true
+		});
+		this.results.on("drain", () => this.resume());
+		this.results.on("resume", () => this.resume());
+	}
+	matchEmit(e) {
+		this.results.write(e);
+		if (!this.results.flowing) this.pause();
+	}
+	stream() {
+		const target = this.path;
+		if (target.isUnknown()) target.lstat().then(() => {
+			this.walkCB(target, this.patterns, () => this.results.end());
+		});
+		else this.walkCB(target, this.patterns, () => this.results.end());
+		return this.results;
+	}
+	streamSync() {
+		if (this.path.isUnknown()) this.path.lstatSync();
+		this.walkCBSync(this.path, this.patterns, () => this.results.end());
+		return this.results;
+	}
+};
+// node_modules/glob/dist/esm/glob.js
+const defaultPlatform = typeof process === "object" && process && typeof process.platform === "string" ? process.platform : "linux";
+/**
+* An object that can perform glob pattern traversals.
+*/
+var Glob = class {
+	absolute;
+	cwd;
+	root;
+	dot;
+	dotRelative;
+	follow;
+	ignore;
+	magicalBraces;
+	mark;
+	matchBase;
+	maxDepth;
+	nobrace;
+	nocase;
+	nodir;
+	noext;
+	noglobstar;
+	pattern;
+	platform;
+	realpath;
+	scurry;
+	stat;
+	signal;
+	windowsPathsNoEscape;
+	withFileTypes;
+	includeChildMatches;
+	/**
+	* The options provided to the constructor.
+	*/
+	opts;
+	/**
+	* An array of parsed immutable {@link Pattern} objects.
+	*/
+	patterns;
+	/**
+	* All options are stored as properties on the `Glob` object.
+	*
+	* See {@link GlobOptions} for full options descriptions.
+	*
+	* Note that a previous `Glob` object can be passed as the
+	* `GlobOptions` to another `Glob` instantiation to re-use settings
+	* and caches with a new pattern.
+	*
+	* Traversal functions can be called multiple times to run the walk
+	* again.
+	*/
+	constructor(pattern, opts) {
+		/* c8 ignore start */
+		if (!opts) throw new TypeError("glob options required");
+		/* c8 ignore stop */
+		this.withFileTypes = !!opts.withFileTypes;
+		this.signal = opts.signal;
+		this.follow = !!opts.follow;
+		this.dot = !!opts.dot;
+		this.dotRelative = !!opts.dotRelative;
+		this.nodir = !!opts.nodir;
+		this.mark = !!opts.mark;
+		if (!opts.cwd) this.cwd = "";
+		else if (opts.cwd instanceof URL || opts.cwd.startsWith("file://")) opts.cwd = fileURLToPath(opts.cwd);
+		this.cwd = opts.cwd || "";
+		this.root = opts.root;
+		this.magicalBraces = !!opts.magicalBraces;
+		this.nobrace = !!opts.nobrace;
+		this.noext = !!opts.noext;
+		this.realpath = !!opts.realpath;
+		this.absolute = opts.absolute;
+		this.includeChildMatches = opts.includeChildMatches !== false;
+		this.noglobstar = !!opts.noglobstar;
+		this.matchBase = !!opts.matchBase;
+		this.maxDepth = typeof opts.maxDepth === "number" ? opts.maxDepth : 1e400;
+		this.stat = !!opts.stat;
+		this.ignore = opts.ignore;
+		if (this.withFileTypes && this.absolute !== void 0) throw new Error("cannot set absolute and withFileTypes:true");
+		let p = typeof pattern === "string" ? [pattern] : pattern;
+		this.windowsPathsNoEscape = !!opts.windowsPathsNoEscape || opts.allowWindowsEscape === false;
+		if (this.windowsPathsNoEscape) p = p.map((p) => p.replace(/\\/g, "/"));
+		if (this.matchBase) {
+			if (opts.noglobstar) throw new TypeError("base matching requires globstar");
+			p = p.map((p) => p.includes("/") ? p : `./**/${p}`);
+		}
+		this.pattern = p;
+		this.platform = opts.platform || defaultPlatform;
+		this.opts = {
+			...opts,
+			platform: this.platform
+		};
+		if (opts.scurry) {
+			this.scurry = opts.scurry;
+			if (opts.nocase !== void 0 && opts.nocase !== opts.scurry.nocase) throw new Error("nocase option contradicts provided scurry option");
+		} else {
+			const Scurry = opts.platform === "win32" ? PathScurryWin32 : opts.platform === "darwin" ? PathScurryDarwin : opts.platform ? PathScurryPosix : PathScurry;
+			this.scurry = new Scurry(this.cwd, {
+				nocase: opts.nocase,
+				fs: opts.fs
+			});
+		}
+		this.nocase = this.scurry.nocase;
+		const nocaseMagicOnly = this.platform === "darwin" || this.platform === "win32";
+		const mmo = {
+			braceExpandMax: 1e4,
+			...opts,
+			dot: this.dot,
+			matchBase: this.matchBase,
+			nobrace: this.nobrace,
+			nocase: this.nocase,
+			nocaseMagicOnly,
+			nocomment: true,
+			noext: this.noext,
+			nonegate: true,
+			optimizationLevel: 2,
+			platform: this.platform,
+			windowsPathsNoEscape: this.windowsPathsNoEscape
+		};
+		const [matchSet, globParts] = this.pattern.map((p) => new Minimatch(p, mmo)).reduce((set, m) => {
+			set[0].push(...m.set);
+			set[1].push(...m.globParts);
+			return set;
+		}, [[], []]);
+		this.patterns = matchSet.map((set, i) => {
+			const g = globParts[i];
+			/* c8 ignore start */
+			if (!g) throw new Error("invalid pattern object");
+			/* c8 ignore stop */
+			return new Pattern(set, g, 0, this.platform);
+		});
+	}
+	async walk() {
+		return await new GlobWalker(this.patterns, this.scurry.cwd, {
+			...this.opts,
+			maxDepth: this.maxDepth !== 1e400 ? this.maxDepth + this.scurry.cwd.depth() : 1e400,
+			platform: this.platform,
+			nocase: this.nocase,
+			includeChildMatches: this.includeChildMatches
+		}).walk();
+	}
+	walkSync() {
+		return new GlobWalker(this.patterns, this.scurry.cwd, {
+			...this.opts,
+			maxDepth: this.maxDepth !== 1e400 ? this.maxDepth + this.scurry.cwd.depth() : 1e400,
+			platform: this.platform,
+			nocase: this.nocase,
+			includeChildMatches: this.includeChildMatches
+		}).walkSync();
+	}
+	stream() {
+		return new GlobStream(this.patterns, this.scurry.cwd, {
+			...this.opts,
+			maxDepth: this.maxDepth !== 1e400 ? this.maxDepth + this.scurry.cwd.depth() : 1e400,
+			platform: this.platform,
+			nocase: this.nocase,
+			includeChildMatches: this.includeChildMatches
+		}).stream();
+	}
+	streamSync() {
+		return new GlobStream(this.patterns, this.scurry.cwd, {
+			...this.opts,
+			maxDepth: this.maxDepth !== 1e400 ? this.maxDepth + this.scurry.cwd.depth() : 1e400,
+			platform: this.platform,
+			nocase: this.nocase,
+			includeChildMatches: this.includeChildMatches
+		}).streamSync();
+	}
+	/**
+	* Default sync iteration function. Returns a Generator that
+	* iterates over the results.
+	*/
+	iterateSync() {
+		return this.streamSync()[Symbol.iterator]();
+	}
+	[Symbol.iterator]() {
+		return this.iterateSync();
+	}
+	/**
+	* Default async iteration function. Returns an AsyncGenerator that
+	* iterates over the results.
+	*/
+	iterate() {
+		return this.stream()[Symbol.asyncIterator]();
+	}
+	[Symbol.asyncIterator]() {
+		return this.iterate();
+	}
+};
+// node_modules/glob/dist/esm/has-magic.js
+/**
+* Return true if the patterns provided contain any magic glob characters,
+* given the options provided.
+*
+* Brace expansion is not considered "magic" unless the `magicalBraces` option
+* is set, as brace expansion just turns one string into an array of strings.
+* So a pattern like `'x{a,b}y'` would return `false`, because `'xay'` and
+* `'xby'` both do not contain any magic glob characters, and it's treated the
+* same as if you had called it on `['xay', 'xby']`. When `magicalBraces:true`
+* is in the options, brace expansion _is_ treated as a pattern having magic.
+*/
+const hasMagic = (pattern, options = {}) => {
+	for (const p of Array.isArray(pattern) ? pattern : [pattern]) if (new Minimatch(p, options).hasMagic()) return true;
+	return false;
+};
+// node_modules/glob/dist/esm/index.js
+function globStreamSync(pattern, options = {}) {
+	return new Glob(pattern, options).streamSync();
+}
+function globStream(pattern, options = {}) {
+	return new Glob(pattern, options).stream();
+}
+function globSync(pattern, options = {}) {
+	return new Glob(pattern, options).walkSync();
+}
+async function glob_(pattern, options = {}) {
+	return new Glob(pattern, options).walk();
+}
+function globIterateSync(pattern, options = {}) {
+	return new Glob(pattern, options).iterateSync();
+}
+function globIterate(pattern, options = {}) {
+	return new Glob(pattern, options).iterate();
+}
+const streamSync = globStreamSync;
+const stream = Object.assign(globStream, { sync: globStreamSync });
+const iterateSync = globIterateSync;
+const iterate = Object.assign(globIterate, { sync: globIterateSync });
+const sync = Object.assign(globSync, {
+	stream: globStreamSync,
+	iterate: globIterateSync
+});
+const glob = Object.assign(glob_, {
+	glob: glob_,
+	globSync,
+	sync,
+	globStream,
+	stream,
+	globStreamSync,
+	streamSync,
+	globIterate,
+	iterate,
+	globIterateSync,
+	iterateSync,
+	Glob,
+	hasMagic,
+	escape,
+	unescape
+});
+glob.glob = glob;
+// src/config/target-files.js
+const DEFAULT_INCLUDE = Object.freeze(["**/*.md"]);
+/**
+* @typedef {object} TargetEntry A target with its resolved path.
+* @property {import("./targets.js").Target} target
+* @property {string} [path] Real path, missing when it could not be resolved.
+* @property {boolean} [directory]
+* @property {Error} [error]
+*/
+async function accessTarget(target, label) {
+	try {
+		const path = await realpath(target.path);
+		return {
+			path,
+			info: await stat$1(path)
+		};
+	} catch (error) {
+		throw new Error(`${label}: Could not access target path "${target.path}" (${error.code})`);
+	}
+}
+function hasFilters(target) {
+	return target.include !== void 0 || target.exclude !== void 0;
+}
+/**
+* Resolves a target path and checks that it is a directory or regular file
+* inside the workspace.
+* @returns {Promise<TargetEntry>}
+*/
+async function resolveTarget(target, label, workspace) {
+	const { path, info } = await accessTarget(target, label);
+	const quoted = `target path "${target.path}"`;
+	if (!isWithin(workspace, path)) throw new Error(`${label}: ${quoted} resolves outside the workspace`);
+	if (!info.isDirectory() && !info.isFile()) throw new Error(`${label}: ${quoted} must be a directory or regular file`);
+	if (info.isFile() && hasFilters(target)) throw new Error(`${label}: ${quoted} is a file, so include and exclude do not apply`);
+	return {
+		target,
+		path,
+		directory: info.isDirectory()
+	};
+}
+/**
+* Resolves every target. A target that fails keeps its error instead of
+* failing the others.
+* @returns {Promise<TargetEntry[]>}
+*/
+function resolveTargets(targets, source, workspace) {
+	return Promise.all(targets.map(async (target, index) => {
+		const label = `${source}: target ${index + 1}`;
+		try {
+			return await resolveTarget(target, label, workspace);
+		} catch (error) {
+			return {
+				target,
+				error
+			};
+		}
+	}));
+}
+/**
+* Marks both targets with an error when two of them resolve to the same path,
+* for example through a symlink.
+* @param {TargetEntry[]} entries
+*/
+function markSharedPaths(entries, source) {
+	for (const [index, entry] of entries.entries()) {
+		if (entry.path === void 0) continue;
+		const first = entries.findIndex(({ path }) => path === entry.path);
+		if (first !== index) {
+			const error = /* @__PURE__ */ new Error(`${source}: target ${index + 1} (path "${entry.target.path}") resolves to the same path as target ${first + 1}`);
+			entry.error ??= error;
+			entries[first].error ??= error;
+		}
+	}
+}
+/**
+* Returns the entry that owns a file, which is the first entry containing it
+* in a list sorted from the most specific path to the least specific. A file
+* target contains only itself.
+*/
+function ownerOf(file, mostSpecificFirst) {
+	return mostSpecificFirst.find(({ path }) => isWithin(path, file));
+}
+/**
+* Lists the regular files a target matches, before ownership is applied.
+* @param {TargetEntry} entry
+* @returns {Promise<string[]>}
+*/
+async function candidateFiles({ target, path, directory }) {
+	if (!directory) return [path];
+	return (await glob(target.include ?? DEFAULT_INCLUDE, {
+		cwd: path,
+		withFileTypes: true,
+		realpath: true,
+		nodir: true,
+		dot: true,
+		ignore: target.exclude ?? []
+	})).filter((match) => match.isFile()).map((match) => match.fullpath());
+}
+async function selectFiles(entry, mostSpecificFirst) {
+	const result = {
+		...entry.target,
+		resolvedPath: entry.path
+	};
+	if (entry.error) return {
+		...result,
+		error: entry.error
+	};
+	try {
+		const files = (await candidateFiles(entry)).filter((file) => ownerOf(file, mostSpecificFirst) === entry);
+		return {
+			...result,
+			files: files.sort()
+		};
+	} catch (error) {
+		return {
+			...result,
+			error
+		};
+	}
+}
+/**
+* Selects absolute file paths for each configured target in configuration
+* order.
+*
+* The most specific path owns a file even when its filters omit that file.
+* With `continueOnError`, a broken target is returned with its `error`
+* instead of failing the whole selection.
+* @param {import("./targets.js").Configuration} configuration
+* @param {{continueOnError?: boolean}} [options]
+*/
+async function selectTargetFiles({ targets, source, cwd }, { continueOnError = false } = {}) {
+	const entries = await resolveTargets(targets, source, await realpath(cwd));
+	markSharedPaths(entries, source);
+	const mostSpecificFirst = entries.filter(({ path }) => path !== void 0).sort((left, right) => right.path.length - left.path.length);
+	const results = await Promise.all(entries.map((entry) => selectFiles(entry, mostSpecificFirst)));
+	const failed = results.find(({ error }) => error);
+	if (failed && !continueOnError) throw failed.error;
+	return results;
+}
+// src/sync/metadata.js
+const NUMBER_PREFIX = /^(?:adr[-_ ])?(\d+)[-_. ]+/i;
+const TAG_PAIR_KEYS = Object.freeze(["name", "value"]);
+const SCALAR_TYPES = Object.freeze([
+	"string",
+	"number",
+	"boolean"
+]);
+/**
+* Derives a display name and priority from a file stem or directory name.
+*
+* A leading number such as `01-` or `adr-007-` becomes the priority and is
+* dropped from the name.
+* @param {string} name
+*/
+function nameAndPriority(name) {
+	const prefix = NUMBER_PREFIX.exec(name);
+	const title = name.slice(prefix?.[0].length ?? 0).replace(/[-_]+/g, " ").trim() || name;
+	const priority = Number(prefix?.[1] ?? 0);
+	return {
+		name: title.charAt(0).toUpperCase() + title.slice(1),
+		priority: Number.isSafeInteger(priority) ? priority : 0
+	};
+}
+/**
+* Checks an optional string field and returns it trimmed.
+* @param {unknown} value
+* @param {string} field Name of the field in errors.
+*/
+function optionalText(value, field) {
+	if (value === void 0) return;
+	if (typeof value !== "string" || !value.trim()) throw new Error(`${field} must be a non-empty string`);
+	return value.trim();
+}
+/**
+* Checks an optional priority.
+* @param {unknown} value
+* @param {number} fallback Priority to use when the value is missing.
+*/
+function priorityOrDefault(value, fallback) {
+	if (value === void 0) return fallback;
+	if (!Number.isSafeInteger(value)) throw new Error("priority must be an integer");
+	return value;
+}
+function normalizeTagPair(tag) {
+	if (!tag || typeof tag !== "object" || Array.isArray(tag)) throw new Error("each tag must be a name or a name/value pair");
+	const unknown = Object.keys(tag).find((key) => !TAG_PAIR_KEYS.includes(key));
+	if (unknown !== void 0) throw new Error(`unknown tag key "${unknown}"`);
+	if (tag.name === void 0 || !SCALAR_TYPES.includes(typeof tag.value)) throw new Error("each tag pair requires a name and a scalar value");
+	return {
+		name: optionalText(tag.name, "tag name"),
+		value: String(tag.value).trim()
+	};
+}
+function normalizeTag(tag) {
+	const normalized = typeof tag === "string" ? {
+		name: optionalText(tag, "tag name"),
+		value: ""
+	} : normalizeTagPair(tag);
+	if (exceedsTagLength(normalized.name) || exceedsTagLength(normalized.value)) throw new Error(`tag names and values can have at most 191 characters`);
+	return normalized;
+}
+/**
+* Converts user tag names and name/value pairs into BookStack tags.
+* @param {unknown} [tags]
+* @returns {{name: string, value: string}[]}
+*/
+function normalizeTags(tags = []) {
+	if (!Array.isArray(tags)) throw new Error("tags must be a list");
+	return tags.map(normalizeTag);
+}
+// src/sync/chapters.js
+const CHAPTER_FILE = "chapter.yaml";
+const CHAPTER_KEYS = Object.freeze([
+	"name",
+	"description",
+	"priority",
+	"tags"
+]);
+/**
+* Lists the direct subdirectories of a target, each as an empty chapter.
+* @returns {Promise<Map<string, {directory: string, files: string[]}>>}
+*/
+async function chapterDirectories(root) {
+	const children = await readdir$2(root, { withFileTypes: true });
+	const chapters = /* @__PURE__ */ new Map();
+	for (const child of children) if (child.isDirectory()) {
+		const directory = join$1(root, child.name);
+		chapters.set(child.name, {
+			directory,
+			files: []
+		});
+	}
+	return chapters;
+}
+/**
+* Groups selected files into the direct pages and first-level chapters of a
+* target.
+*
+* A chapter target and a single-file target have no chapters. Chapters without
+* files are left out, which also leaves out nested targets, because they own
+* the files below them.
+* @param {{path: string, resolvedPath?: string, files: string[], chapterId?: number}} target
+* @returns {Promise<{files: string[], chapters: {directory: string, files: string[]}[]}>}
+*/
+async function planTargetLayout(target) {
+	const flat = {
+		files: target.files,
+		chapters: []
+	};
+	if (target.chapterId !== void 0) return flat;
+	const root = target.resolvedPath ?? await realpath(target.path);
+	if (!(await stat$1(root)).isDirectory()) return flat;
+	const chapters = await chapterDirectories(root);
+	const files = [];
+	for (const file of target.files) {
+		const chapter = chapters.get(relative(root, file).split(sep$1)[0]);
+		if (chapter) chapter.files.push(file);
+		else files.push(file);
+	}
+	return {
+		files,
+		chapters: [...chapters.values()].filter((chapter) => chapter.files.length > 0).sort((left, right) => left.directory.localeCompare(right.directory))
+	};
+}
+/**
+* Reads the chapter metadata file, or returns an empty document when the
+* chapter has none.
+*/
+async function readChapterYaml(directory, file) {
+	let path;
+	try {
+		path = await realpath(file);
+	} catch (error) {
+		if (error.code === "ENOENT") return "";
+		throw error;
+	}
+	if (!isWithin(directory, path) || !(await stat$1(path)).isFile()) throw new Error("chapter metadata must be a regular file inside the chapter directory");
+	return readFile(path, "utf8");
+}
+function optionalDescription(value) {
+	if (value !== void 0 && typeof value !== "string") throw new Error("description must be a string");
+	return value ?? "";
+}
+/**
+* Reads the optional `chapter.yaml` of a chapter directory. A missing name or
+* priority is derived from the directory name.
+* @param {string} directory
+* @returns {Promise<{name: string, description: string, priority: number, tags: {name: string, value: string}[]}>}
+*/
+async function readChapterMetadata(directory) {
+	const file = join$1(directory, CHAPTER_FILE);
+	try {
+		const metadata = parseYamlMapping(await readChapterYaml(await realpath(directory), file), {
+			keys: CHAPTER_KEYS,
+			name: "metadata"
+		});
+		const description = optionalDescription(metadata.description);
+		const defaults = nameAndPriority(basename(directory));
+		return {
+			name: optionalText(metadata.name, "name") ?? defaults.name,
+			description,
+			priority: priorityOrDefault(metadata.priority, defaults.priority),
+			tags: normalizeTags(metadata.tags)
+		};
+	} catch (error) {
+		throw new Error(`${file}: ${error.message}`);
+	}
+}
+/**
+* Creates a chapter inside an existing book.
+* @param {{request: Function}} client
+* @param {number} bookId
+* @param {object} metadata Fields of the chapter, such as `name` and `tags`.
+*/
+async function createChapter(client, bookId, metadata) {
+	return client.request("POST", ENDPOINTS.chapter, { body: {
+		...metadata,
+		book_id: bookId
+	} });
+}
+// src/sync/cleanup.js
+/**
+* @typedef {object} CleanupContext
+* @property {{request: Function}} client
+* @property {{bookId: number, pages: object[], chapters: object[]}} inventory
+*   The target book, from loadBookInventory. Deleted items are removed from it.
+* @property {number} [chapterId] Set for a chapter target.
+* @property {string|false} repoTag
+* @property {Set<string>} activeIds Stable IDs that files of this run still use.
+* @property {{workspace: string, root: string, targetPaths: string[]}} scope
+*   The workspace, the target path and the paths of all targets.
+* @property {(operation: object, write: () => Promise<unknown>) => Promise<unknown>} perform
+* @property {(message: string) => void} warn
+*/
+/**
+* Checks that a source tag holds a normalized path inside the repository.
+*
+* The tag can be edited in BookStack, so an absolute, non-normalized,
+* parent-relative or Windows path never counts as a missing file.
+* @param {string} source
+*/
+function isRepositoryPath(source) {
+	return !posix.isAbsolute(source) && posix.normalize(source) === source && !source.startsWith("../") && !source.includes("\\") && !/^[a-z]:/i.test(source);
+}
+async function pathExists(path) {
+	try {
+		await lstat$1(path);
+		return true;
+	} catch (error) {
+		if (error.code === "ENOENT") return false;
+		throw error;
+	}
+}
+/**
+* Checks whether a source path belongs to this target and no longer exists.
+* A path under a nested target belongs to that target, which cleans it up.
+* @param {string} source
+* @param {CleanupContext["scope"]} scope
+*/
+async function sourceIsMissing(source, { workspace, root, targetPaths }) {
+	if (!isRepositoryPath(source)) return false;
+	const path = resolve(workspace, source);
+	const inNestedTarget = targetPaths.some((target) => target !== root && isWithin(root, target) && isWithin(target, path));
+	return isWithin(root, path) && !inNestedTarget && !await pathExists(path);
+}
+/**
+* Checks whether this repository tracks a page or chapter whose source is
+* gone and whose stable ID no file of this run uses.
+* @param {object} entity
+* @param {CleanupContext} context
+*/
+async function isOrphan(entity, { repoTag, activeIds, scope }) {
+	const tracking = readTracking(entity);
+	return Number.isSafeInteger(entity.id) && ownsTracking(tracking, repoTag) && !activeIds.has(tracking.id) && await sourceIsMissing(tracking.source, scope);
+}
+/**
+* Reads a page or chapter again right before deleting it.
+*
+* It may have been moved or retagged since the inventory was loaded, so the
+* current version is returned only if it is still an orphan in the target
+* book.
+* @param {CleanupContext} context
+* @param {string} kind `KIND.page` or `KIND.chapter`.
+* @param {object} entity
+*/
+async function reloadOrphan(context, kind, entity) {
+	const { client, inventory } = context;
+	const current = await client.request("GET", `${ENDPOINTS[kind]}/${entity.id}`);
+	return current?.id === entity.id && current.book_id === inventory.bookId && await isOrphan(current, context) ? current : void 0;
+}
+/**
+* Deletes a page or chapter through `perform` and removes it from the
+* inventory.
+* @param {CleanupContext} context
+* @param {string} kind `KIND.page` or `KIND.chapter`.
+* @param {object} entity
+*/
+async function deleteEntity({ client, inventory, perform }, kind, entity) {
+	await perform({
+		status: STATUS.deleted,
+		kind,
+		source: readTracking(entity).source,
+		name: entity.name,
+		id: entity.id
+	}, () => client.request("DELETE", `${ENDPOINTS[kind]}/${entity.id}`));
+	const entries = kind === KIND.page ? inventory.pages : inventory.chapters;
+	entries.splice(entries.indexOf(entity), 1);
+}
+/**
+* Deletes the orphaned pages of the target, limited to the target chapter
+* for a chapter target.
+* @param {CleanupContext} context
+* @returns {Promise<Set<number>>} IDs of the deleted pages.
+*/
+async function deleteOrphanPages(context) {
+	const { inventory, chapterId } = context;
+	const inTarget = (page) => chapterId === void 0 || page.chapter_id === chapterId;
+	const deleted = /* @__PURE__ */ new Set();
+	for (const page of [...inventory.pages]) {
+		if (!inTarget(page) || !await isOrphan(page, context)) continue;
+		const current = await reloadOrphan(context, KIND.page, page);
+		if (current && inTarget(current)) {
+			await deleteEntity(context, KIND.page, page);
+			deleted.add(page.id);
+		}
+	}
+	return deleted;
+}
+function describePages(pages) {
+	return pages.map(({ name, id }) => `"${name}" (${id})`).join(", ");
+}
+/**
+* Deletes orphaned chapters that are empty once the orphaned pages are gone.
+* A chapter that still contains pages is kept, and the pages are reported.
+* @param {CleanupContext} context
+* @param {Set<number>} deletedPages
+*/
+async function deleteOrphanChapters(context, deletedPages) {
+	for (const chapter of [...context.inventory.chapters]) {
+		if (!await isOrphan(chapter, context)) continue;
+		const current = await reloadOrphan(context, KIND.chapter, chapter);
+		if (!Array.isArray(current?.pages)) continue;
+		const remaining = current.pages.filter(({ id }) => !deletedPages.has(id));
+		if (remaining.length > 0) {
+			context.warn(`Keeping chapter "${chapter.name}" (${chapter.id}) because it still contains ${describePages(remaining)}`);
+			continue;
+		}
+		await deleteEntity(context, KIND.chapter, chapter);
+	}
+}
+function skipReason({ hasFailures, repoTag }) {
+	if (hasFailures) return "an item in this target failed";
+	if (!repoTag) return "repo-tag is disabled";
+}
+/**
+* Deletes tracked pages, and for book targets empty tracked chapters, whose
+* source no longer exists.
+*
+* Nothing happens without `deleteOrphans`. Cleanup is skipped with a warning
+* when an item of the target failed or repository tracking is disabled.
+* BookStack moves deleted items to its recycle bin.
+* @param {object} options
+* @param {CleanupContext["client"]} options.client
+* @param {CleanupContext["inventory"]} options.inventory
+* @param {string} options.workspace Real path of the workspace.
+* @param {string} options.root Real path of the target.
+* @param {string[]} options.targetPaths Real paths of all targets.
+* @param {number} [options.chapterId] Set for a chapter target.
+* @param {string|false} options.repoTag
+* @param {boolean} options.deleteOrphans
+* @param {boolean} options.hasFailures
+* @param {Set<string>} [options.activeIds] Stable IDs that files of this run still use.
+* @param {CleanupContext["perform"]} options.perform
+* @param {CleanupContext["warn"]} options.warn
+*/
+async function cleanupTarget({ deleteOrphans, hasFailures, workspace, root, targetPaths, activeIds = /* @__PURE__ */ new Set(), ...options }) {
+	if (!deleteOrphans) return;
+	const reason = skipReason({
+		hasFailures,
+		repoTag: options.repoTag
+	});
+	if (reason) {
+		options.warn(`Skipping orphan cleanup because ${reason}`);
+		return;
+	}
+	const context = {
+		...options,
+		activeIds,
+		scope: {
+			workspace,
+			root,
+			targetPaths
+		}
+	};
+	const deletedPages = await deleteOrphanPages(context);
+	if (context.chapterId === void 0) await deleteOrphanChapters(context, deletedPages);
+}
+// src/sync/content-sync.js
+const EMPTY_PAGE = "<!-- Empty page -->";
+/**
+* @typedef {(operation: object, write: () => Promise<object>) => Promise<object>} Perform
+* Wraps each write, for example to skip it in a dry run.
+*/
+function tagsMatch(actual, expected) {
+	const key = ({ name, value }) => JSON.stringify([name, value ?? ""]);
+	const sorted = (tags) => JSON.stringify(tags.map(key).sort());
+	return sorted(actual ?? []) === sorted(expected);
+}
+async function writeImmediately(_operation, write) {
+	return write();
+}
+/**
+* Checks whether an entry already has the content, which the hash in its tags
+* covers, and sits in the right chapter. An adopted entry has no tracking
+* tags yet, so it never counts as unchanged.
+*/
+function isUnchanged({ existing, kind, chapterId, tags }) {
+	return existing !== void 0 && (kind === KIND.chapter || (existing.chapter_id ?? null) === chapterId) && tagsMatch(existing.tags, tags);
+}
+function statusOf$1(existing, adopted) {
+	if (adopted) return STATUS.adopted;
+	return existing ? STATUS.updated : STATUS.created;
+}
+/**
+* Sends the create or update through `perform` and returns the ID of the
+* entry.
+*/
+async function sendWrite({ client, kind, item, create, perform }, write) {
+	const { existing, status, body } = write;
+	const result = await perform({
+		status,
+		kind,
+		source: item.source,
+		name: item.name,
+		id: existing?.id
+	}, () => existing ? client.request("PUT", `${ENDPOINTS[kind]}/${existing.id}`, { body }) : create(body));
+	const id = existing?.id ?? result?.id;
+	if (id === void 0) throw new Error(`BookStack did not return an ID for ${kind} "${item.name}"`);
+	return id;
+}
+/**
+* Records a written entry in the inventory, so later items in the same run
+* see it.
+*/
+function recordWrite(entries, existing, written) {
+	if (existing) Object.assign(existing, written);
+	else entries.push(written);
+}
+/**
+* Syncs one page or chapter. Unchanged entries are skipped, every other
+* entry is created, adopted or updated.
+*/
+async function syncEntry(options) {
+	const { entries, kind, item, content, placement, repoTag } = options;
+	const perform = options.perform ?? writeImmediately;
+	const warn = options.warn ?? (() => {});
+	const tags = trackedTags(item, content, repoTag);
+	const { existing, adopted } = options.match ?? await findExisting({
+		...options,
+		warn
+	});
+	const chapterId = placement.chapter_id ?? null;
+	if (isUnchanged({
+		existing,
+		kind,
+		chapterId,
+		tags
+	})) return {
+		status: STATUS.skipped,
+		id: existing.id
+	};
+	const status = statusOf$1(existing, adopted);
+	const body = {
+		...content,
+		...placement,
+		tags
+	};
+	const id = await sendWrite({
+		...options,
+		perform
+	}, {
+		existing,
+		status,
+		body
+	});
+	recordWrite(entries, existing, {
+		id,
+		name: item.name,
+		tags,
+		chapter_id: chapterId
+	});
+	return {
+		status,
+		id
+	};
+}
+/**
+* Finds the page that a Markdown file syncs to, without writing anything.
+*
+* Its result can be passed to syncPage as `match`, so the page is looked up
+* only once when uploads have to happen in between.
+* @param {object} options
+* @param {{request: Function}} options.client
+* @param {{pages: object[]}} options.inventory From loadBookInventory.
+* @param {{source: string, name: string, id?: string, tags: object[]}} options.page
+* @param {string|false} options.repoTag
+* @param {(message: string) => void} [options.warn]
+* @returns {Promise<{existing?: object, adopted: boolean}>}
+*/
+async function findPage({ client, inventory, page, repoTag, warn }) {
+	checkTrackingInputs(page);
+	return findExisting({
+		client,
+		entries: inventory.pages,
+		kind: KIND.page,
+		item: page,
+		repoTag,
+		warn: warn ?? (() => {})
+	});
+}
+/**
+* Creates, updates, adopts or skips the page of a Markdown file. The page is
+* placed in `chapterId`, or at the book level when it is `null`.
+* @param {object} options
+* @param {{bookId: number, pages: object[]}} options.inventory From loadBookInventory.
+* @param {{source: string, id?: string, name: string, markdown: string, priority: number, tags: object[]}} options.page
+* @param {number|null} [options.chapterId]
+* @param {{request: Function}} options.client
+* @param {string|false} options.repoTag
+* @param {Perform} [options.perform]
+* @param {(message: string) => void} [options.warn]
+* @param {Awaited<ReturnType<typeof findPage>>} [options.match] The result of
+*   findPage, when the page was looked up before.
+* @param {{name: string, value: string}[]} [options.assetTags] The upload
+*   records of the page.
+* @returns {Promise<{status: string, id: number|string}>} A `STATUS` other than deleted or failed.
+*/
+async function syncPage({ inventory, page, chapterId, assetTags, ...options }) {
+	const { name, markdown, priority, tags } = page;
+	const placement = chapterId == null ? { book_id: inventory.bookId } : { chapter_id: chapterId };
+	return syncEntry({
+		...options,
+		entries: inventory.pages,
+		kind: KIND.page,
+		item: {
+			...page,
+			assetTags
+		},
+		content: {
+			name,
+			markdown: markdown || EMPTY_PAGE,
+			priority,
+			tags
+		},
+		placement,
+		create: (body) => options.client.request("POST", ENDPOINTS.page, { body })
+	});
+}
+/**
+* Creates, updates, adopts or skips the chapter of a directory in the book.
+* @param {object} options
+* @param {{bookId: number, chapters: object[]}} options.inventory From loadBookInventory.
+* @param {{source: string, name: string, description: string, priority: number, tags: object[]}} options.chapter
+* @param {{request: Function}} options.client
+* @param {string|false} options.repoTag
+* @param {Perform} [options.perform]
+* @param {(message: string) => void} [options.warn]
+* @returns {Promise<{status: string, id: number|string}>} A `STATUS` other than deleted or failed.
+*/
+async function syncChapter({ inventory, chapter, ...options }) {
+	const { name, description, priority, tags } = chapter;
+	return syncEntry({
+		...options,
+		entries: inventory.chapters,
+		kind: KIND.chapter,
+		item: chapter,
+		content: {
+			name,
+			description,
+			priority,
+			tags
+		},
+		placement: {},
+		create: (body) => createChapter(options.client, inventory.bookId, body)
+	});
+}
+// node_modules/@borewit/text-codec/lib/index.js
+const WINDOWS_1252_EXTRA = {
+	128: "€",
+	130: "‚",
+	131: "ƒ",
+	132: "„",
+	133: "…",
+	134: "†",
+	135: "‡",
+	136: "ˆ",
+	137: "‰",
+	138: "Š",
+	139: "‹",
+	140: "Œ",
+	142: "Ž",
+	145: "‘",
+	146: "’",
+	147: "“",
+	148: "”",
+	149: "•",
+	150: "–",
+	151: "—",
+	152: "˜",
+	153: "™",
+	154: "š",
+	155: "›",
+	156: "œ",
+	158: "ž",
+	159: "Ÿ"
+};
+const WINDOWS_1252_REVERSE = {};
+for (const [code, char] of Object.entries(WINDOWS_1252_EXTRA)) WINDOWS_1252_REVERSE[char] = Number.parseInt(code, 10);
+let _utf8Decoder;
+let _utf8Encoder;
+function utf8Decoder() {
+	if (_utf8Decoder === void 0) try {
+		_utf8Decoder = typeof globalThis.TextDecoder === "undefined" ? null : new globalThis.TextDecoder("utf-8");
+	} catch {
+		_utf8Decoder = null;
+	}
+	return _utf8Decoder !== null && _utf8Decoder !== void 0 ? _utf8Decoder : void 0;
+}
+function utf8Encoder() {
+	if (_utf8Encoder === void 0) try {
+		_utf8Encoder = typeof globalThis.TextEncoder === "undefined" ? null : new globalThis.TextEncoder();
+	} catch {
+		_utf8Encoder = null;
+	}
+	return _utf8Encoder !== null && _utf8Encoder !== void 0 ? _utf8Encoder : void 0;
+}
+const CHUNK = 32768;
+const REPLACEMENT = 65533;
+/**
+* Decode text from binary data
+*/
+function textDecode(bytes, encoding = "utf-8") {
+	switch (encoding.toLowerCase()) {
+		case "utf-8":
+		case "utf8": {
+			const dec = utf8Decoder();
+			return dec ? dec.decode(bytes) : decodeUTF8(bytes);
+		}
+		case "utf-16le": return decodeUTF16LE(bytes);
+		case "us-ascii":
+		case "ascii": return decodeASCII(bytes);
+		case "latin1":
+		case "iso-8859-1": return decodeLatin1(bytes);
+		case "windows-1252": return decodeWindows1252(bytes);
+		default: throw new RangeError(`Encoding '${encoding}' not supported`);
+	}
+}
+function textEncode(input = "", encoding = "utf-8") {
+	switch (encoding.toLowerCase()) {
+		case "utf-8":
+		case "utf8": {
+			const enc = utf8Encoder();
+			return enc ? enc.encode(input) : encodeUTF8(input);
+		}
+		case "utf-16le": return encodeUTF16LE(input);
+		case "us-ascii":
+		case "ascii": return encodeASCII(input);
+		case "latin1":
+		case "iso-8859-1": return encodeLatin1(input);
+		case "windows-1252": return encodeWindows1252(input);
+		default: throw new RangeError(`Encoding '${encoding}' not supported`);
+	}
+}
+function flushChunk(parts, chunk) {
+	if (chunk.length === 0) return;
+	parts.push(String.fromCharCode.apply(null, chunk));
+	chunk.length = 0;
+}
+function pushCodeUnit(parts, chunk, codeUnit) {
+	chunk.push(codeUnit);
+	if (chunk.length >= CHUNK) flushChunk(parts, chunk);
+}
+function pushCodePoint(parts, chunk, cp) {
+	if (cp <= 65535) {
+		pushCodeUnit(parts, chunk, cp);
+		return;
+	}
+	cp -= 65536;
+	pushCodeUnit(parts, chunk, 55296 + (cp >> 10));
+	pushCodeUnit(parts, chunk, 56320 + (cp & 1023));
+}
+function decodeUTF8(bytes) {
+	const parts = [];
+	const chunk = [];
+	let i = 0;
+	if (bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) i = 3;
+	while (i < bytes.length) {
+		const b1 = bytes[i];
+		if (b1 <= 127) {
+			pushCodeUnit(parts, chunk, b1);
+			i++;
+			continue;
+		}
+		if (b1 < 194 || b1 > 244) {
+			pushCodeUnit(parts, chunk, REPLACEMENT);
+			i++;
+			continue;
+		}
+		const length = b1 <= 223 ? 2 : b1 <= 239 ? 3 : 4;
+		let cp = b1 & 127 >> length;
+		let lower = b1 === 224 ? 160 : b1 === 240 ? 144 : 128;
+		let upper = b1 === 237 ? 159 : b1 === 244 ? 143 : 191;
+		let consumed = 1;
+		i++;
+		while (consumed < length && i < bytes.length) {
+			const next = bytes[i];
+			if (next < lower || next > upper) break;
+			cp = cp << 6 | next & 63;
+			consumed++;
+			i++;
+			lower = 128;
+			upper = 191;
+		}
+		pushCodePoint(parts, chunk, consumed === length ? cp : REPLACEMENT);
+	}
+	flushChunk(parts, chunk);
+	return parts.join("");
+}
+function decodeUTF16LE(bytes) {
+	const parts = [];
+	const chunk = [];
+	const len = bytes.length;
+	let i = 0;
+	if (len >= 2 && bytes[0] === 255 && bytes[1] === 254) i = 2;
+	while (i + 1 < len) {
+		const u1 = bytes[i] | bytes[i + 1] << 8;
+		i += 2;
+		if (u1 >= 55296 && u1 <= 56319) {
+			if (i + 1 < len) {
+				const u2 = bytes[i] | bytes[i + 1] << 8;
+				if (u2 >= 56320 && u2 <= 57343) {
+					pushCodeUnit(parts, chunk, u1);
+					pushCodeUnit(parts, chunk, u2);
+					i += 2;
+				} else pushCodeUnit(parts, chunk, REPLACEMENT);
+			} else pushCodeUnit(parts, chunk, REPLACEMENT);
+			continue;
+		}
+		if (u1 >= 56320 && u1 <= 57343) {
+			pushCodeUnit(parts, chunk, REPLACEMENT);
+			continue;
+		}
+		pushCodeUnit(parts, chunk, u1);
+	}
+	if (i < len) pushCodeUnit(parts, chunk, REPLACEMENT);
+	flushChunk(parts, chunk);
+	return parts.join("");
+}
+function decodeASCII(bytes) {
+	const parts = [];
+	for (let i = 0; i < bytes.length; i += CHUNK) {
+		const end = Math.min(bytes.length, i + CHUNK);
+		const codes = new Array(end - i);
+		for (let j = i, k = 0; j < end; j++, k++) codes[k] = bytes[j] & 127;
+		parts.push(String.fromCharCode.apply(null, codes));
+	}
+	return parts.join("");
+}
+function decodeLatin1(bytes) {
+	const parts = [];
+	for (let i = 0; i < bytes.length; i += CHUNK) {
+		const end = Math.min(bytes.length, i + CHUNK);
+		const codes = new Array(end - i);
+		for (let j = i, k = 0; j < end; j++, k++) codes[k] = bytes[j];
+		parts.push(String.fromCharCode.apply(null, codes));
+	}
+	return parts.join("");
+}
+function decodeWindows1252(bytes) {
+	const parts = [];
+	let out = "";
+	for (let i = 0; i < bytes.length; i++) {
+		const b = bytes[i];
+		const extra = b >= 128 && b <= 159 ? WINDOWS_1252_EXTRA[b] : void 0;
+		out += extra !== null && extra !== void 0 ? extra : String.fromCharCode(b);
+		if (out.length >= CHUNK) {
+			parts.push(out);
+			out = "";
+		}
+	}
+	if (out) parts.push(out);
+	return parts.join("");
+}
+function encodeUTF8(str) {
+	const out = [];
+	for (let i = 0; i < str.length; i++) {
+		let cp = str.charCodeAt(i);
+		if (cp >= 55296 && cp <= 56319) {
+			if (i + 1 < str.length) {
+				const lo = str.charCodeAt(i + 1);
+				if (lo >= 56320 && lo <= 57343) {
+					cp = 65536 + (cp - 55296 << 10) + (lo - 56320);
+					i++;
+				} else cp = REPLACEMENT;
+			} else cp = REPLACEMENT;
+		} else if (cp >= 56320 && cp <= 57343) cp = REPLACEMENT;
+		if (cp < 128) out.push(cp);
+		else if (cp < 2048) out.push(192 | cp >> 6, 128 | cp & 63);
+		else if (cp < 65536) out.push(224 | cp >> 12, 128 | cp >> 6 & 63, 128 | cp & 63);
+		else out.push(240 | cp >> 18, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63);
+	}
+	return new Uint8Array(out);
+}
+function encodeUTF16LE(str) {
+	const units = [];
+	for (let i = 0; i < str.length; i++) {
+		const u = str.charCodeAt(i);
+		if (u >= 55296 && u <= 56319) {
+			if (i + 1 < str.length) {
+				const lo = str.charCodeAt(i + 1);
+				if (lo >= 56320 && lo <= 57343) {
+					units.push(u, lo);
+					i++;
+				} else units.push(REPLACEMENT);
+			} else units.push(REPLACEMENT);
+			continue;
+		}
+		if (u >= 56320 && u <= 57343) {
+			units.push(REPLACEMENT);
+			continue;
+		}
+		units.push(u);
+	}
+	const out = new Uint8Array(units.length * 2);
+	for (let i = 0; i < units.length; i++) {
+		const code = units[i];
+		const o = i * 2;
+		out[o] = code & 255;
+		out[o + 1] = code >>> 8;
+	}
+	return out;
+}
+function encodeASCII(str) {
+	const out = new Uint8Array(str.length);
+	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 127;
+	return out;
+}
+function encodeLatin1(str) {
+	const out = new Uint8Array(str.length);
+	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 255;
+	return out;
+}
+function encodeWindows1252(str) {
+	const out = new Uint8Array(str.length);
+	for (let i = 0; i < str.length; i++) {
+		const ch = str[i];
+		const code = ch.charCodeAt(0);
+		if (WINDOWS_1252_REVERSE[ch] !== void 0) {
+			out[i] = WINDOWS_1252_REVERSE[ch];
+			continue;
+		}
+		if (code >= 0 && code <= 127 || code >= 160 && code <= 255) {
+			out[i] = code;
+			continue;
+		}
+		out[i] = 63;
+	}
+	return out;
+}
+// node_modules/token-types/dist/lib/index.js
+function dv(array) {
+	return new DataView(array.buffer, array.byteOffset, array.byteLength);
+}
+const UINT8 = {
+	len: 1,
+	get(array, offset) {
+		return dv(array).getUint8(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setUint8(offset, value);
+		return offset + 1;
+	}
+};
+/**
+* 16-bit unsigned integer, Little Endian byte order
+*/
+const UINT16_LE = {
+	len: 2,
+	get(array, offset) {
+		return dv(array).getUint16(offset, true);
+	},
+	put(array, offset, value) {
+		dv(array).setUint16(offset, value, true);
+		return offset + 2;
+	}
+};
+/**
+* 16-bit unsigned integer, Big Endian byte order
+*/
+const UINT16_BE = {
+	len: 2,
+	get(array, offset) {
+		return dv(array).getUint16(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setUint16(offset, value);
+		return offset + 2;
+	}
+};
+/**
+* 32-bit unsigned integer, Little Endian byte order
+*/
+const UINT32_LE = {
+	len: 4,
+	get(array, offset) {
+		return dv(array).getUint32(offset, true);
+	},
+	put(array, offset, value) {
+		dv(array).setUint32(offset, value, true);
+		return offset + 4;
+	}
+};
+/**
+* 32-bit unsigned integer, Big Endian byte order
+*/
+const UINT32_BE = {
+	len: 4,
+	get(array, offset) {
+		return dv(array).getUint32(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setUint32(offset, value);
+		return offset + 4;
+	}
+};
+/**
+* 32-bit signed integer, Big Endian byte order
+*/
+const INT32_BE = {
+	len: 4,
+	get(array, offset) {
+		return dv(array).getInt32(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setInt32(offset, value);
+		return offset + 4;
+	}
+};
+/**
+* 64-bit unsigned integer, Little Endian byte order
+*/
+const UINT64_LE = {
+	len: 8,
+	get(array, offset) {
+		return dv(array).getBigUint64(offset, true);
+	},
+	put(array, offset, value) {
+		dv(array).setBigUint64(offset, value, true);
+		return offset + 8;
+	}
+};
+/**
+* Decode or encode a fixed number of bytes as a string with a specified encoding.
+* Supports all encodings supported by TextDecoder, plus 'windows-1252'.
+*/
+var StringType = class {
+	constructor(len, encoding) {
+		this.len = len;
+		this.encoding = encoding;
+	}
+	get(data, offset = 0) {
+		return textDecode(data.subarray(offset, offset + this.len), this.encoding);
+	}
+	put(array, offset, value) {
+		const bytes = textEncode(value, this.encoding);
+		if (bytes.length !== this.len) throw new RangeError(`Expected an encoded value of ${this.len} byte(s), got ${bytes.length}`);
+		array.set(bytes, offset);
+		return offset + this.len;
+	}
+};
+// node_modules/strtok3/lib/stream/Errors.js
+const defaultMessages = "End-Of-Stream";
+/**
+* Thrown on read operation of the end of file or stream has been reached
+*/
+var EndOfStreamError = class extends Error {
+	constructor() {
+		super(defaultMessages);
+		this.name = "EndOfStreamError";
+	}
+};
+var AbortError = class extends Error {
+	constructor(message = "The operation was aborted") {
+		super(message);
+		this.name = "AbortError";
+	}
+};
+// node_modules/strtok3/lib/AbortSignal.js
+/** Reject an already-cancelled operation before acquiring tokenizer resources. */
+function throwIfAborted(signal) {
+	if (signal?.aborted) throw new AbortError();
+}
+// node_modules/strtok3/lib/BufferSizeError.js
+/** Thrown before a tokenizer or writer buffer exceeds its configured limit. */
+var BufferSizeError = class extends RangeError {
+	/**
+	* Create an error describing an allocation that exceeds the configured limit.
+	* @param requestedSize - Requested buffer size in bytes
+	* @param maxBufferSize - Configured maximum buffer size in bytes
+	*/
+	constructor(requestedSize, maxBufferSize) {
+		super(`Requested buffer size ${requestedSize} exceeds maxBufferSize ${maxBufferSize}`);
+		this.requestedSize = requestedSize;
+		this.maxBufferSize = maxBufferSize;
+		this.name = "BufferSizeError";
+	}
+};
+/**
+* Validate options before acquiring file handles or stream readers.
+* @param options - Tokenizer options containing the optional allocation limit
+* @returns Configured buffer limit in bytes, or Infinity when the limit is disabled
+* @throws RangeError if maxBufferSize is neither a positive safe integer nor Infinity
+*/
+function getMaxBufferSize(options) {
+	const limit = options?.maxBufferSize ?? Number.POSITIVE_INFINITY;
+	if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit <= 0)) throw new RangeError("maxBufferSize must be a positive safe integer or Infinity");
+	return limit;
+}
+// node_modules/strtok3/lib/stream/AbstractStreamReader.js
+var AbstractStreamReader = class {
+	constructor(options) {
+		this.endOfStream = false;
+		this.interrupted = false;
+		/**
+		* Store peeked data
+		* @type {Array}
+		*/
+		this.peekQueue = [];
+		this.onCloseCallback = options?.onClose;
+	}
+	async peek(uint8Array, mayBeLess = false) {
+		const bytesRead = await this.read(uint8Array, mayBeLess);
+		this.peekQueue.push(uint8Array.subarray(0, bytesRead));
+		return bytesRead;
+	}
+	async read(buffer, mayBeLess = false) {
+		if (buffer.length === 0) return 0;
+		let bytesRead = this.readFromPeekBuffer(buffer);
+		if (!this.endOfStream) bytesRead += await this.readRemainderFromStream(buffer.subarray(bytesRead), mayBeLess);
+		if (bytesRead === 0 && !mayBeLess) throw new EndOfStreamError();
+		return bytesRead;
+	}
+	/**
+	* Read chunk from stream
+	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
+	* @returns Number of bytes read
+	*/
+	readFromPeekBuffer(buffer) {
+		let remaining = buffer.length;
+		let bytesRead = 0;
+		while (this.peekQueue.length > 0 && remaining > 0) {
+			const peekData = this.peekQueue.pop();
+			const lenCopy = Math.min(peekData.length, remaining);
+			buffer.set(peekData.subarray(0, lenCopy), bytesRead);
+			bytesRead += lenCopy;
+			remaining -= lenCopy;
+			if (lenCopy < peekData.length) this.peekQueue.push(peekData.subarray(lenCopy));
+		}
+		return bytesRead;
+	}
+	async readRemainderFromStream(buffer, mayBeLess) {
+		let bytesRead = 0;
+		while (bytesRead < buffer.length && !this.endOfStream) {
+			if (this.interrupted) throw new AbortError();
+			const chunkLen = await this.readFromStream(buffer.subarray(bytesRead), mayBeLess);
+			if (chunkLen === 0) break;
+			bytesRead += chunkLen;
+		}
+		if (!mayBeLess && bytesRead < buffer.length) throw new EndOfStreamError();
+		return bytesRead;
+	}
+	/** Share resource cleanup, callback completion and failures across close calls. */
+	close() {
+		this.closePromise ?? (this.closePromise = Promise.resolve().then(async () => {
+			await this.closeResource();
+			await this.onCloseCallback?.();
+		}));
+		return this.closePromise;
+	}
+	/** Backend cleanup completes before the optional close callback. */
+	closeResource() {
+		return this.abort();
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamReader.js
+var WebStreamReader = class extends AbstractStreamReader {
+	constructor(reader, options) {
+		super(options);
+		this.reader = reader;
+		this.released = false;
+	}
+	async abort() {
+		if (!this.released) {
+			this.reader.releaseLock();
+			this.released = true;
+		}
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamByobReader.js
+/**
+* Read from a WebStream using a BYOB reader
+* Reference: https://nodejs.org/api/webstreams.html#class-readablestreambyobreader
+*/
+var WebStreamByobReader = class extends WebStreamReader {
+	/**
+	* Read from stream
+	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
+	* @param mayBeLess - If true, may fill the buffer partially
+	* @protected Bytes read
+	*/
+	async readFromStream(buffer, mayBeLess) {
+		const result = await this.reader.read(new Uint8Array(buffer.length), { min: mayBeLess ? void 0 : buffer.length });
+		this.endOfStream || (this.endOfStream = result.done);
+		if (result.value) {
+			buffer.set(result.value);
+			return result.value.length;
+		}
+		return 0;
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamDefaultReader.js
+var WebStreamDefaultReader = class extends AbstractStreamReader {
+	constructor(reader, options) {
+		super(options);
+		this.reader = reader;
+		this.buffer = null;
+	}
+	/**
+	* Copy chunk to target, and store the remainder in this.buffer
+	*/
+	writeChunk(target, chunk) {
+		const written = Math.min(chunk.length, target.length);
+		target.set(chunk.subarray(0, written));
+		this.buffer = written < chunk.length ? chunk.subarray(written) : null;
+		return written;
+	}
+	/**
+	* Read from stream
+	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
+	* @protected Bytes read
+	*/
+	async readFromStream(buffer) {
+		let totalBytesRead = 0;
+		if (this.buffer) totalBytesRead += this.writeChunk(buffer, this.buffer);
+		while (totalBytesRead < buffer.length && !this.endOfStream) {
+			const result = await this.reader.read();
+			if (result.done) {
+				this.endOfStream = true;
+				break;
+			}
+			if (result.value) totalBytesRead += this.writeChunk(buffer.subarray(totalBytesRead), result.value);
+		}
+		return totalBytesRead;
+	}
+	abort() {
+		this.interrupted = true;
+		return this.reader.cancel();
+	}
+	async closeResource() {
+		try {
+			await this.abort();
+		} finally {
+			this.reader.releaseLock();
+		}
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamReaderFactory.js
+function makeWebStreamReader(stream, options) {
+	try {
+		const reader = stream.getReader({ mode: "byob" });
+		if (reader instanceof ReadableStreamDefaultReader) return new WebStreamDefaultReader(reader, options);
+		return new WebStreamByobReader(reader, options);
+	} catch (error) {
+		if (error instanceof TypeError) return new WebStreamDefaultReader(stream.getReader(), options);
+		throw error;
+	}
+}
+// node_modules/strtok3/lib/validate.js
+/** Validate a byte length or position before using it in buffer calculations. */
+function validateLength(value, name) {
+	if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${name} must be a non-negative safe integer`);
+}
+/** Reject reading backwards from a source without random access. */
+function validateForward(position, currentPosition) {
+	if (position < currentPosition) throw new Error("`options.position` must be equal or greater than `tokenizer.position`");
+}
+/** Return the number of bytes read, rejecting a short read unless `mayBeLess` is set. */
+function checkBytesRead(bytesRead, options) {
+	if (!options.mayBeLess && bytesRead < options.length) throw new EndOfStreamError();
+	return bytesRead;
+}
+// node_modules/strtok3/lib/AbstractTokenizer.js
+function decodeToken(token, uint8Array, bytesRead) {
+	if (bytesRead < token.len) throw new EndOfStreamError();
+	return token.get(uint8Array, 0);
+}
+/**
+* Core tokenizer
+*/
+var AbstractTokenizer = class {
+	/**
+	* Constructor
+	* @param options Tokenizer options
+	* @protected
+	*/
+	constructor(options) {
+		this.numBuffer = /* @__PURE__ */ new Uint8Array(10);
+		/**
+		* Tokenizer-stream position
+		*/
+		this.position = 0;
+		this.maxBufferSize = getMaxBufferSize(options);
+		throwIfAborted(options?.abortSignal);
+		this.onClose = options?.onClose;
+		if (options?.abortSignal) {
+			this.abortSignal = options.abortSignal;
+			this.abortListener = () => {
+				this.abort().catch(() => {});
+			};
+			this.abortSignal.addEventListener("abort", this.abortListener, { once: true });
+		}
+	}
+	removeAbortListener() {
+		if (this.abortListener) this.abortSignal?.removeEventListener("abort", this.abortListener);
+		this.abortSignal = void 0;
+		this.abortListener = void 0;
+	}
+	/**
+	* Read a token from the tokenizer-stream
+	* @param token - The token to read
+	* @param position - If provided, the desired position in the tokenizer-stream
+	* @returns Promise with token data
+	*/
+	async readToken(token, position = this.position) {
+		this.validateTokenRead(token.len, position);
+		const uint8Array = new Uint8Array(token.len);
+		return decodeToken(token, uint8Array, await this.readBuffer(uint8Array, { position }));
+	}
+	/**
+	* Peek a token from the tokenizer-stream.
+	* @param token - Token to peek from the tokenizer-stream.
+	* @param position - Offset where to begin reading within the file. If position is null, data will be read from the current file position.
+	* @returns Promise with token data
+	*/
+	async peekToken(token, position = this.position) {
+		const peekPosition = position ?? this.position;
+		this.validateTokenRead(token.len, peekPosition, true);
+		const uint8Array = new Uint8Array(token.len);
+		return decodeToken(token, uint8Array, await this.peekBuffer(uint8Array, { position: peekPosition }));
+	}
+	/**
+	* Read a numeric token from the stream
+	* @param token - Numeric token
+	* @returns Promise with number
+	*/
+	async readNumber(token) {
+		return decodeToken(token, this.numBuffer, await this.readBuffer(this.numBuffer, { length: token.len }));
+	}
+	/**
+	* Read a numeric token from the stream
+	* @param token - Numeric token
+	* @returns Promise with number
+	*/
+	async peekNumber(token) {
+		return decodeToken(token, this.numBuffer, await this.peekBuffer(this.numBuffer, { length: token.len }));
+	}
+	/**
+	* Ignore number of bytes, advances the pointer in under tokenizer-stream.
+	* @param length - Number of bytes to ignore.  Must be ≥ 0.
+	* @return resolves the number of bytes ignored, equals length if this available, otherwise the number of bytes available
+	*/
+	async ignore(length) {
+		if (length < 0) throw new RangeError("ignore length must be ≥ 0 bytes");
+		this.validateLength(length, "ignore length");
+		this.validateLength(this.position + length, "end position");
+		if (this.fileInfo.size !== void 0) {
+			const bytesLeft = Math.max(0, this.fileInfo.size - this.position);
+			if (length > bytesLeft) {
+				this.position += bytesLeft;
+				return bytesLeft;
+			}
+		}
+		this.position += length;
+		return length;
+	}
+	close() {
+		if (!this.closePromise) {
+			this.removeAbortListener();
+			this.closePromise = Promise.resolve().then(() => this.closeOnce());
+		}
+		return this.closePromise;
+	}
+	/** Perform cleanup once, sharing completion and the first error across close calls. */
+	async closeOnce() {
+		await this.abort();
+		await this.onClose?.();
+	}
+	/**
+	* Validate a byte length or position before using it in buffer calculations.
+	* @param value - Value that must be a non-negative safe integer
+	* @param name - Label used in the validation error
+	* @throws RangeError if the value is negative or not a safe integer
+	*/
+	validateLength(value, name) {
+		validateLength(value, name);
+	}
+	/**
+	* Validate a requested buffer size against the configured allocation limit.
+	* @param length - Requested buffer size in bytes
+	* @throws RangeError if the length is negative or not a safe integer
+	* @throws BufferSizeError if the length exceeds maxBufferSize
+	*/
+	validateBufferSize(length) {
+		this.validateLength(length, "buffer length");
+		if (length > this.maxBufferSize) throw new BufferSizeError(length, this.maxBufferSize);
+	}
+	/**
+	* Validate a token request before allocating a buffer or consuming input.
+	* @param length - Token length in bytes
+	* @param position - Byte offset where the token starts
+	* @param peek - Whether to include skipped stream bytes in the lookahead limit
+	* @throws RangeError if a length or position is negative or not a safe integer
+	* @throws BufferSizeError if the token buffer or stream lookahead exceeds maxBufferSize
+	* @throws Error if a stream request starts before the current position
+	* @throws EndOfStreamError if the token extends beyond the known input size
+	*/
+	validateTokenRead(length, position, peek = false) {
+		this.validateBufferSize(length);
+		this.validateLength(position, "position");
+		this.validateLength(position + length, "end position");
+		if (!this.supportsRandomAccess()) {
+			validateForward(position, this.position);
+			if (peek) this.validateBufferSize(length + position - this.position);
+		}
+		if (this.fileInfo.size !== void 0 && length > this.fileInfo.size - position) throw new EndOfStreamError();
+	}
+	/**
+	* Apply defaults and validate buffer read or peek options.
+	* @param uint8Array - Target buffer whose length is the default read length
+	* @param options - Requested length, position and partial-read behavior
+	* @returns Validated options with an explicit length, position and mayBeLess flag
+	* @throws RangeError if a length or position is invalid, or the length exceeds the target buffer
+	* @throws Error if a stream request starts before the current position
+	*/
+	normalizeOptions(uint8Array, options) {
+		const length = options?.length ?? uint8Array.length;
+		const position = options?.position ?? this.position;
+		this.validateLength(length, "length");
+		this.validateLength(position, "position");
+		this.validateLength(position + length, "end position");
+		if (length > uint8Array.length) throw new RangeError("length must not exceed the target buffer length");
+		if (!this.supportsRandomAccess()) validateForward(position, this.position);
+		return {
+			length,
+			position,
+			mayBeLess: options?.mayBeLess ?? false
+		};
+	}
+	abort() {
+		this.removeAbortListener();
+		return Promise.resolve();
+	}
+};
+// node_modules/strtok3/lib/AbstractRandomAccessTokenizer.js
+/**
+* Base for a tokenizer which can read from any position of a source of known size.
+* An implementation provides `fileInfo` and `readAt()`; the cursor, option validation and token decoding are shared.
+*/
+var AbstractRandomAccessTokenizer = class extends AbstractTokenizer {
+	/**
+	* Read buffer from tokenizer
+	* @param uint8Array - Target Uint8Array to fill with data read from the source
+	* @param options - Read behaviour options
+	* @returns Promise with number of bytes read
+	*/
+	async readBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		const bytesRead = await this.peekBuffer(uint8Array, normOptions);
+		this.position = normOptions.position + bytesRead;
+		return bytesRead;
+	}
+	/**
+	* Peek (read ahead) buffer from tokenizer
+	* @param uint8Array - Target Uint8Array to fill with data peeked from the source
+	* @param options - Read behaviour options
+	* @returns Promise with number of bytes peeked
+	*/
+	async peekBuffer(uint8Array, options) {
+		return this.readAt(uint8Array, this.normalizeOptions(uint8Array, options));
+	}
+	supportsRandomAccess() {
+		return true;
+	}
+	setPosition(position) {
+		this.validateLength(position, "position");
+		this.position = position;
+	}
+};
+// node_modules/strtok3/lib/AbortableRandomAccessTokenizer.js
+/**
+* Base of the random-access tokenizers in this package: once aborted, reads, peeks and `ignore()` reject with AbortError.
+* Separate from AbstractRandomAccessTokenizer, whose external implementations define their own abort behavior.
+*/
+var AbortableRandomAccessTokenizer = class extends AbstractRandomAccessTokenizer {
+	constructor() {
+		super(...arguments);
+		this.aborted = false;
+		/** Set once `closeOnce()` has waited for pending reads: a later `abort()` is part of the cleanup. */
+		this.cleanedUp = false;
+	}
+	/** Call before each physical read, and before using its result. */
+	assertNotAborted() {
+		if (this.aborted) throw new AbortError();
+	}
+	async readBuffer(uint8Array, options) {
+		this.assertNotAborted();
+		return super.readBuffer(uint8Array, options);
+	}
+	async peekBuffer(uint8Array, options) {
+		this.assertNotAborted();
+		const bytesRead = await super.peekBuffer(uint8Array, options);
+		this.assertNotAborted();
+		return bytesRead;
+	}
+	async readToken(token, position) {
+		this.assertNotAborted();
+		return super.readToken(token, position);
+	}
+	async peekToken(token, position) {
+		this.assertNotAborted();
+		return super.peekToken(token, position);
+	}
+	async ignore(length) {
+		this.assertNotAborted();
+		return super.ignore(length);
+	}
+	/** Reject pending and later operations. Resources are kept until `close()`. */
+	abort() {
+		this.aborted || (this.aborted = !this.cleanedUp);
+		return super.abort();
+	}
+	async closeOnce() {
+		this.cleanedUp = true;
+		await super.closeOnce();
+	}
+};
+// node_modules/strtok3/lib/BlobTokenizer.js
+var BlobTokenizer = class extends AbortableRandomAccessTokenizer {
+	/**
+	* Construct BlobTokenizer
+	* @param blob - Blob to tokenize
+	* @param options Tokenizer options
+	*/
+	constructor(blob, options) {
+		super(options);
+		this.blob = blob;
+		this.fileInfo = {
+			...options?.fileInfo,
+			size: blob.size,
+			mimeType: blob.type
+		};
+	}
+	async readAt(target, options) {
+		const bytes2read = checkBytesRead(Math.max(0, Math.min(this.blob.size - options.position, options.length)), options);
+		for (let offset = 0; offset < bytes2read;) {
+			this.assertNotAborted();
+			const chunkLength = Math.min(this.maxBufferSize, bytes2read - offset);
+			const position = options.position + offset;
+			const arrayBuffer = await this.blob.slice(position, position + chunkLength).arrayBuffer();
+			target.set(new Uint8Array(arrayBuffer), offset);
+			offset += chunkLength;
+		}
+		return bytes2read;
+	}
+};
+// node_modules/strtok3/lib/BufferTokenizer.js
+var BufferTokenizer = class extends AbortableRandomAccessTokenizer {
+	/**
+	* Construct BufferTokenizer
+	* @param uint8Array - Uint8Array to tokenize
+	* @param options Tokenizer options
+	*/
+	constructor(uint8Array, options) {
+		super(options);
+		this.uint8Array = uint8Array;
+		this.fileInfo = {
+			...options?.fileInfo,
+			size: uint8Array.length
+		};
+	}
+	async readAt(target, options) {
+		const bytes2read = checkBytesRead(Math.max(0, Math.min(this.uint8Array.length - options.position, options.length)), options);
+		target.set(this.uint8Array.subarray(options.position, options.position + bytes2read));
+		return bytes2read;
+	}
+};
+// node_modules/strtok3/lib/ReadStreamTokenizer.js
+const ignoreChunkSize = 256e3;
+var ReadStreamTokenizer = class extends AbstractTokenizer {
+	/**
+	* Constructor
+	* @param streamReader stream-reader to read from
+	* @param options Tokenizer options
+	*/
+	constructor(streamReader, options) {
+		super(options);
+		this.streamReader = streamReader;
+		this.fileInfo = options?.fileInfo ?? {};
+	}
+	/**
+	* Read buffer from tokenizer
+	* @param uint8Array - Target Uint8Array to fill with data read from the tokenizer-stream
+	* @param options - Read behaviour options
+	* @returns Promise with number of bytes read
+	*/
+	async readBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		const skipBytes = normOptions.position - this.position;
+		if (skipBytes > 0) await this.ignore(skipBytes);
+		let bytesRead = 0;
+		while (bytesRead < normOptions.length) {
+			const chunkLength = Math.min(this.maxBufferSize, normOptions.length - bytesRead);
+			const count = await this.streamReader.read(uint8Array.subarray(bytesRead, bytesRead + chunkLength), true);
+			bytesRead += count;
+			this.position += count;
+			if (count < chunkLength) break;
+		}
+		return checkBytesRead(bytesRead, normOptions);
+	}
+	/**
+	* Peek (read ahead) buffer from tokenizer
+	* @param uint8Array - Uint8Array (or Buffer) to write data to
+	* @param options - Read behaviour options
+	* @returns Promise with number of bytes peeked
+	*/
+	async peekBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		if (normOptions.length === 0) return 0;
+		if (this.fileInfo.size !== void 0 && normOptions.position >= this.fileInfo.size) return checkBytesRead(0, normOptions);
+		const skipBytes = normOptions.position - this.position;
+		const lookaheadSize = normOptions.length + skipBytes;
+		this.validateBufferSize(lookaheadSize);
+		if (skipBytes > 0) {
+			const skipBuffer = new Uint8Array(lookaheadSize);
+			const bytesPeeked = await this.peekBuffer(skipBuffer, { mayBeLess: normOptions.mayBeLess });
+			uint8Array.set(skipBuffer.subarray(skipBytes, bytesPeeked));
+			return Math.max(0, bytesPeeked - skipBytes);
+		}
+		try {
+			const peekBuffer = new Uint8Array(normOptions.length);
+			const bytesRead = await this.streamReader.peek(peekBuffer, true);
+			uint8Array.set(peekBuffer.subarray(0, bytesRead));
+			return checkBytesRead(bytesRead, normOptions);
+		} catch (err) {
+			if (normOptions.mayBeLess && err instanceof EndOfStreamError) return 0;
+			throw err;
+		}
+	}
+	/**
+	* @param length Number of bytes to ignore. Must be ≥ 0.
+	*/
+	async ignore(length) {
+		if (length < 0) throw new RangeError("ignore length must be ≥ 0 bytes");
+		this.validateLength(length, "ignore length");
+		this.validateLength(this.position + length, "end position");
+		if (length > 0 && this.fileInfo.size !== void 0 && length > this.fileInfo.size - this.position) throw new EndOfStreamError();
+		const bufSize = Math.min(ignoreChunkSize, this.maxBufferSize, length);
+		const buf = new Uint8Array(bufSize);
+		let totBytesRead = 0;
+		while (totBytesRead < length) {
+			const remaining = length - totBytesRead;
+			totBytesRead += await this.readBuffer(buf, { length: Math.min(bufSize, remaining) });
+		}
+		return totBytesRead;
+	}
+	abort() {
+		this.removeAbortListener();
+		return this.streamReader.abort();
+	}
+	async close() {
+		this.removeAbortListener();
+		return this.streamReader.close();
+	}
+	supportsRandomAccess() {
+		return false;
+	}
+};
+// node_modules/strtok3/lib/isRandomAccessTokenizer.js
+/**
+* Check for random-access capability, position control and a known file size.
+* A known size alone does not imply random access.
+*/
+function isRandomAccessTokenizer(tokenizer) {
+	return tokenizer.supportsRandomAccess() && "setPosition" in tokenizer && typeof tokenizer.setPosition === "function" && typeof tokenizer.fileInfo.size === "number";
+}
+// node_modules/strtok3/lib/TokenizerBoundaryError.js
+/** A request exceeds a tokenizer view, rather than encountering truncated input. */
+var TokenizerBoundaryError = class extends RangeError {
+	constructor(position, length, size) {
+		super(`Range at position ${position} with length ${length} exceeds tokenizer view size ${size}`);
+		this.position = position;
+		this.length = length;
+		this.size = size;
+		this.name = "TokenizerBoundaryError";
+	}
+};
+// node_modules/strtok3/lib/TokenizerView.js
+function createTokenizerView(source, length) {
+	return isRandomAccessTokenizer(source) ? new RandomAccessTokenizerView(source, length) : new TokenizerView(source, length);
+}
+var TokenizerView = class TokenizerView {
+	constructor(source, size) {
+		this.source = source;
+		this.size = size;
+		this.closed = false;
+		this.closedPosition = 0;
+		this.busy = false;
+		validateLength(size, "length");
+		validateLength(source.position, "source position");
+		validateLength(source.position + size, "end position");
+		if (source instanceof TokenizerView) source.translateRange(size, source.position);
+		this.start = source.position;
+		this.fileInfo = { size };
+	}
+	get position() {
+		return this.closed ? this.closedPosition : this.source.position - this.start;
+	}
+	get remaining() {
+		return this.size - this.position;
+	}
+	supportsRandomAccess() {
+		return false;
+	}
+	createView(length) {
+		this.assertAvailable();
+		return createTokenizerView(this, length);
+	}
+	async readBuffer(buffer, options) {
+		return this.bufferOperation("readBuffer", buffer, options);
+	}
+	async peekBuffer(buffer, options) {
+		return this.bufferOperation("peekBuffer", buffer, options);
+	}
+	async bufferOperation(method, buffer, options) {
+		const length = options?.length ?? buffer.length;
+		const position = options?.position ?? this.position;
+		const absolutePosition = this.translateRange(length, position);
+		if (length > buffer.length) throw new RangeError("length must not exceed the target buffer length");
+		return this.run(() => this.source[method](buffer, {
+			...options,
+			length,
+			position: absolutePosition
+		}));
+	}
+	async readToken(token, position = this.position) {
+		const absolutePosition = this.translateRange(token.len, position);
+		return this.run(() => this.source.readToken(token, absolutePosition));
+	}
+	async peekToken(token, position = this.position) {
+		const absolutePosition = this.translateRange(token.len, position ?? this.position);
+		return this.run(() => this.source.peekToken(token, absolutePosition));
+	}
+	async readNumber(token) {
+		this.translateRange(token.len, this.position);
+		return this.run(() => this.source.readNumber(token));
+	}
+	async peekNumber(token) {
+		this.translateRange(token.len, this.position);
+		return this.run(() => this.source.peekNumber(token));
+	}
+	async ignore(length) {
+		this.translateRange(length, this.position);
+		return this.run(() => this.source.ignore(length));
+	}
+	async consumeRemainder() {
+		const length = this.remaining;
+		const end = this.translateRange(length, this.position) + length;
+		return this.run(async () => {
+			if (length === 0) return 0;
+			if (isRandomAccessTokenizer(this.source)) {
+				if (await this.source.peekBuffer(/* @__PURE__ */ new Uint8Array(1), { position: end - 1 }) !== 1) throw new EndOfStreamError();
+				this.source.setPosition(end);
+			} else if (await this.source.ignore(length) !== length) throw new EndOfStreamError();
+			return length;
+		});
+	}
+	/** Release this view only. Never drain, close or abort the borrowed source. */
+	async close() {
+		if (this.closed) return;
+		if (this.busy) throw new Error("Cannot close a tokenizer view during an active operation");
+		this.closedPosition = this.position;
+		this.closed = true;
+	}
+	/** Explicit cancellation propagates to the shared source and affects its other users. */
+	async abort() {
+		if (this.closed) return;
+		try {
+			await this.source.abort();
+		} finally {
+			this.closedPosition = this.position;
+			this.closed = true;
+		}
+	}
+	assertAvailable() {
+		if (this.closed) throw new Error("Tokenizer view is closed");
+		if (this.busy) throw new Error("Tokenizer views require sequential operations");
+		if (this.source instanceof TokenizerView) this.source.assertAvailable();
+	}
+	/** Check availability and validate the whole request before delegating or allowing a token allocation. */
+	translateRange(length, position) {
+		this.assertAvailable();
+		validateLength(length, "length");
+		validateLength(position, "position");
+		validateLength(position + length, "end position");
+		if (position > this.size || length > this.size - position) throw new TokenizerBoundaryError(position, length, this.size);
+		if (!this.supportsRandomAccess()) validateForward(position, this.position);
+		return this.start + position;
+	}
+	async run(operation) {
+		this.busy = true;
+		try {
+			return await operation();
+		} finally {
+			this.busy = false;
+		}
+	}
+};
+var RandomAccessTokenizerView = class extends TokenizerView {
+	supportsRandomAccess() {
+		return true;
+	}
+	setPosition(position) {
+		this.source.setPosition(this.translateRange(0, position));
+	}
+	createView(length) {
+		this.assertAvailable();
+		return createTokenizerView(this, length);
+	}
+};
+// node_modules/strtok3/lib/core.js
+/**
+* Construct ReadStreamTokenizer from given ReadableStream (WebStream API).
+* Will set fileSize, if provided given Stream has set the .path property/
+* @param webStream - Read from Node.js Stream.Readable (must be a byte stream)
+* @param options - Tokenizer options
+* @returns ReadStreamTokenizer
+*/
+function fromWebStream(webStream, options) {
+	getMaxBufferSize(options);
+	throwIfAborted(options?.abortSignal);
+	return new ReadStreamTokenizer(makeWebStreamReader(webStream), options);
+}
+/**
+* Construct ReadStreamTokenizer from given Buffer.
+* @param uint8Array - Uint8Array to tokenize
+* @param options - Tokenizer options
+* @returns BufferTokenizer
+*/
+function fromBuffer(uint8Array, options) {
+	return new BufferTokenizer(uint8Array, options);
+}
+/**
+* Construct ReadStreamTokenizer from given Blob.
+* @param blob - Uint8Array to tokenize
+* @param options - Tokenizer options
+* @returns BufferTokenizer
+*/
+function fromBlob(blob, options) {
+	return new BlobTokenizer(blob, options);
+}
+// node_modules/@tokenizer/inflate/lib/GzipHandler.js
+var GzipHandler = class {
+	constructor(tokenizer) {
+		this.tokenizer = tokenizer;
+	}
+	inflate() {
+		const tokenizer = this.tokenizer;
+		return new ReadableStream({ async pull(controller) {
+			const buffer = /* @__PURE__ */ new Uint8Array(1024);
+			const size = await tokenizer.readBuffer(buffer, { mayBeLess: true });
+			if (size === 0) {
+				controller.close();
+				return;
+			}
+			controller.enqueue(buffer.subarray(0, size));
+		} }).pipeThrough(new DecompressionStream("gzip"));
+	}
+};
+// node_modules/ms/index.js
+var require_ms = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Helpers.
+	*/
+	var s = 1e3;
+	var m = s * 60;
+	var h = m * 60;
+	var d = h * 24;
+	var w = d * 7;
+	var y = d * 365.25;
+	/**
+	* Parse or format the given `val`.
+	*
+	* Options:
+	*
+	*  - `long` verbose formatting [false]
+	*
+	* @param {String|Number} val
+	* @param {Object} [options]
+	* @throws {Error} throw an error if val is not a non-empty string or a number
+	* @return {String|Number}
+	* @api public
+	*/
+	module.exports = function(val, options) {
+		options = options || {};
+		var type = typeof val;
+		if (type === "string" && val.length > 0) return parse(val);
+		else if (type === "number" && isFinite(val)) return options.long ? fmtLong(val) : fmtShort(val);
+		throw new Error("val is not a non-empty string or a valid number. val=" + JSON.stringify(val));
+	};
+	/**
+	* Parse the given `str` and return milliseconds.
+	*
+	* @param {String} str
+	* @return {Number}
+	* @api private
+	*/
+	function parse(str) {
+		str = String(str);
+		if (str.length > 100) return;
+		var match = /^(-?(?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)?$/i.exec(str);
+		if (!match) return;
+		var n = parseFloat(match[1]);
+		switch ((match[2] || "ms").toLowerCase()) {
+			case "years":
+			case "year":
+			case "yrs":
+			case "yr":
+			case "y": return n * y;
+			case "weeks":
+			case "week":
+			case "w": return n * w;
+			case "days":
+			case "day":
+			case "d": return n * d;
+			case "hours":
+			case "hour":
+			case "hrs":
+			case "hr":
+			case "h": return n * h;
+			case "minutes":
+			case "minute":
+			case "mins":
+			case "min":
+			case "m": return n * m;
+			case "seconds":
+			case "second":
+			case "secs":
+			case "sec":
+			case "s": return n * s;
+			case "milliseconds":
+			case "millisecond":
+			case "msecs":
+			case "msec":
+			case "ms": return n;
+			default: return;
+		}
+	}
+	/**
+	* Short format for `ms`.
+	*
+	* @param {Number} ms
+	* @return {String}
+	* @api private
+	*/
+	function fmtShort(ms) {
+		var msAbs = Math.abs(ms);
+		if (msAbs >= d) return Math.round(ms / d) + "d";
+		if (msAbs >= h) return Math.round(ms / h) + "h";
+		if (msAbs >= m) return Math.round(ms / m) + "m";
+		if (msAbs >= s) return Math.round(ms / s) + "s";
+		return ms + "ms";
+	}
+	/**
+	* Long format for `ms`.
+	*
+	* @param {Number} ms
+	* @return {String}
+	* @api private
+	*/
+	function fmtLong(ms) {
+		var msAbs = Math.abs(ms);
+		if (msAbs >= d) return plural(ms, msAbs, d, "day");
+		if (msAbs >= h) return plural(ms, msAbs, h, "hour");
+		if (msAbs >= m) return plural(ms, msAbs, m, "minute");
+		if (msAbs >= s) return plural(ms, msAbs, s, "second");
+		return ms + " ms";
+	}
+	/**
+	* Pluralization helper.
+	*/
+	function plural(ms, msAbs, n, name) {
+		var isPlural = msAbs >= n * 1.5;
+		return Math.round(ms / n) + " " + name + (isPlural ? "s" : "");
+	}
+}));
+// node_modules/debug/src/common.js
+var require_common = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* This is the common logic for both the Node.js and web browser
+	* implementations of `debug()`.
+	*/
+	function setup(env) {
+		createDebug.debug = createDebug;
+		createDebug.default = createDebug;
+		createDebug.coerce = coerce;
+		createDebug.disable = disable;
+		createDebug.enable = enable;
+		createDebug.enabled = enabled;
+		createDebug.humanize = require_ms();
+		createDebug.destroy = destroy;
+		Object.keys(env).forEach((key) => {
+			createDebug[key] = env[key];
+		});
+		/**
+		* The currently active debug mode names, and names to skip.
+		*/
+		createDebug.names = [];
+		createDebug.skips = [];
+		/**
+		* Map of special "%n" handling functions, for the debug "format" argument.
+		*
+		* Valid key names are a single, lower or upper-case letter, i.e. "n" and "N".
+		*/
+		createDebug.formatters = {};
+		/**
+		* Selects a color for a debug namespace
+		* @param {String} namespace The namespace string for the debug instance to be colored
+		* @return {Number|String} An ANSI color code for the given namespace
+		* @api private
+		*/
+		function selectColor(namespace) {
+			let hash = 0;
+			for (let i = 0; i < namespace.length; i++) {
+				hash = (hash << 5) - hash + namespace.charCodeAt(i);
+				hash |= 0;
+			}
+			return createDebug.colors[Math.abs(hash) % createDebug.colors.length];
+		}
+		createDebug.selectColor = selectColor;
+		/**
+		* Create a debugger with the given `namespace`.
+		*
+		* @param {String} namespace
+		* @return {Function}
+		* @api public
+		*/
+		function createDebug(namespace) {
+			let prevTime;
+			let enableOverride = null;
+			let namespacesCache;
+			let enabledCache;
+			function debug(...args) {
+				if (!debug.enabled) return;
+				const self = debug;
+				const curr = Number(/* @__PURE__ */ new Date());
+				self.diff = curr - (prevTime || curr);
+				self.prev = prevTime;
+				self.curr = curr;
+				prevTime = curr;
+				args[0] = createDebug.coerce(args[0]);
+				if (typeof args[0] !== "string") args.unshift("%O");
+				let index = 0;
+				args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format) => {
+					if (match === "%%") return "%";
+					index++;
+					const formatter = createDebug.formatters[format];
+					if (typeof formatter === "function") {
+						const val = args[index];
+						match = formatter.call(self, val);
+						args.splice(index, 1);
+						index--;
+					}
+					return match;
+				});
+				createDebug.formatArgs.call(self, args);
+				(self.log || createDebug.log).apply(self, args);
+			}
+			debug.namespace = namespace;
+			debug.useColors = createDebug.useColors();
+			debug.color = createDebug.selectColor(namespace);
+			debug.extend = extend;
+			debug.destroy = createDebug.destroy;
+			Object.defineProperty(debug, "enabled", {
+				enumerable: true,
+				configurable: false,
+				get: () => {
+					if (enableOverride !== null) return enableOverride;
+					if (namespacesCache !== createDebug.namespaces) {
+						namespacesCache = createDebug.namespaces;
+						enabledCache = createDebug.enabled(namespace);
+					}
+					return enabledCache;
+				},
+				set: (v) => {
+					enableOverride = v;
+				}
+			});
+			if (typeof createDebug.init === "function") createDebug.init(debug);
+			return debug;
+		}
+		function extend(namespace, delimiter) {
+			const newDebug = createDebug(this.namespace + (typeof delimiter === "undefined" ? ":" : delimiter) + namespace);
+			newDebug.log = this.log;
+			return newDebug;
+		}
+		/**
+		* Enables a debug mode by namespaces. This can include modes
+		* separated by a colon and wildcards.
+		*
+		* @param {String} namespaces
+		* @api public
+		*/
+		function enable(namespaces) {
+			createDebug.save(namespaces);
+			createDebug.namespaces = namespaces;
+			createDebug.names = [];
+			createDebug.skips = [];
+			const split = (typeof namespaces === "string" ? namespaces : "").trim().replace(/\s+/g, ",").split(",").filter(Boolean);
+			for (const ns of split) if (ns[0] === "-") createDebug.skips.push(ns.slice(1));
+			else createDebug.names.push(ns);
+		}
+		/**
+		* Checks if the given string matches a namespace template, honoring
+		* asterisks as wildcards.
+		*
+		* @param {String} search
+		* @param {String} template
+		* @return {Boolean}
+		*/
+		function matchesTemplate(search, template) {
+			let searchIndex = 0;
+			let templateIndex = 0;
+			let starIndex = -1;
+			let matchIndex = 0;
+			while (searchIndex < search.length) if (templateIndex < template.length && (template[templateIndex] === search[searchIndex] || template[templateIndex] === "*")) {
+				if (template[templateIndex] === "*") {
+					starIndex = templateIndex;
+					matchIndex = searchIndex;
+					templateIndex++;
+				} else {
+					searchIndex++;
+					templateIndex++;
+				}
+			} else if (starIndex !== -1) {
+				templateIndex = starIndex + 1;
+				matchIndex++;
+				searchIndex = matchIndex;
+			} else return false;
+			while (templateIndex < template.length && template[templateIndex] === "*") templateIndex++;
+			return templateIndex === template.length;
+		}
+		/**
+		* Disable debug output.
+		*
+		* @return {String} namespaces
+		* @api public
+		*/
+		function disable() {
+			const namespaces = [...createDebug.names, ...createDebug.skips.map((namespace) => "-" + namespace)].join(",");
+			createDebug.enable("");
+			return namespaces;
+		}
+		/**
+		* Returns true if the given mode name is enabled, false otherwise.
+		*
+		* @param {String} name
+		* @return {Boolean}
+		* @api public
+		*/
+		function enabled(name) {
+			for (const skip of createDebug.skips) if (matchesTemplate(name, skip)) return false;
+			for (const ns of createDebug.names) if (matchesTemplate(name, ns)) return true;
+			return false;
+		}
+		/**
+		* Coerce `val`.
+		*
+		* @param {Mixed} val
+		* @return {Mixed}
+		* @api private
+		*/
+		function coerce(val) {
+			if (val instanceof Error) return val.stack || val.message;
+			return val;
+		}
+		/**
+		* XXX DO NOT USE. This is a temporary stub function.
+		* XXX It WILL be removed in the next major release.
+		*/
+		function destroy() {
+			console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+		}
+		createDebug.enable(createDebug.load());
+		return createDebug;
+	}
+	module.exports = setup;
+}));
+// node_modules/debug/src/browser.js
+var require_browser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* This is the web browser implementation of `debug()`.
+	*/
+	exports.formatArgs = formatArgs;
+	exports.save = save;
+	exports.load = load;
+	exports.useColors = useColors;
+	exports.storage = localstorage();
+	exports.destroy = (() => {
+		let warned = false;
+		return () => {
+			if (!warned) {
+				warned = true;
+				console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+			}
+		};
+	})();
+	/**
+	* Colors.
+	*/
+	exports.colors = [
+		"#0000CC",
+		"#0000FF",
+		"#0033CC",
+		"#0033FF",
+		"#0066CC",
+		"#0066FF",
+		"#0099CC",
+		"#0099FF",
+		"#00CC00",
+		"#00CC33",
+		"#00CC66",
+		"#00CC99",
+		"#00CCCC",
+		"#00CCFF",
+		"#3300CC",
+		"#3300FF",
+		"#3333CC",
+		"#3333FF",
+		"#3366CC",
+		"#3366FF",
+		"#3399CC",
+		"#3399FF",
+		"#33CC00",
+		"#33CC33",
+		"#33CC66",
+		"#33CC99",
+		"#33CCCC",
+		"#33CCFF",
+		"#6600CC",
+		"#6600FF",
+		"#6633CC",
+		"#6633FF",
+		"#66CC00",
+		"#66CC33",
+		"#9900CC",
+		"#9900FF",
+		"#9933CC",
+		"#9933FF",
+		"#99CC00",
+		"#99CC33",
+		"#CC0000",
+		"#CC0033",
+		"#CC0066",
+		"#CC0099",
+		"#CC00CC",
+		"#CC00FF",
+		"#CC3300",
+		"#CC3333",
+		"#CC3366",
+		"#CC3399",
+		"#CC33CC",
+		"#CC33FF",
+		"#CC6600",
+		"#CC6633",
+		"#CC9900",
+		"#CC9933",
+		"#CCCC00",
+		"#CCCC33",
+		"#FF0000",
+		"#FF0033",
+		"#FF0066",
+		"#FF0099",
+		"#FF00CC",
+		"#FF00FF",
+		"#FF3300",
+		"#FF3333",
+		"#FF3366",
+		"#FF3399",
+		"#FF33CC",
+		"#FF33FF",
+		"#FF6600",
+		"#FF6633",
+		"#FF9900",
+		"#FF9933",
+		"#FFCC00",
+		"#FFCC33"
+	];
+	/**
+	* Currently only WebKit-based Web Inspectors, Firefox >= v31,
+	* and the Firebug extension (any Firefox version) are known
+	* to support "%c" CSS customizations.
+	*
+	* TODO: add a `localStorage` variable to explicitly enable/disable colors
+	*/
+	function useColors() {
+		if (typeof window !== "undefined" && window.process && (window.process.type === "renderer" || window.process.__nwjs)) return true;
+		if (typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/(edge|trident)\/(\d+)/)) return false;
+		let m;
+		return typeof document !== "undefined" && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance || typeof window !== "undefined" && window.console && (window.console.firebug || window.console.exception && window.console.table) || typeof navigator !== "undefined" && navigator.userAgent && (m = navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/)) && parseInt(m[1], 10) >= 31 || typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/);
+	}
+	/**
+	* Colorize log arguments if enabled.
+	*
+	* @api public
+	*/
+	function formatArgs(args) {
+		args[0] = (this.useColors ? "%c" : "") + this.namespace + (this.useColors ? " %c" : " ") + args[0] + (this.useColors ? "%c " : " ") + "+" + module.exports.humanize(this.diff);
+		if (!this.useColors) return;
+		const c = "color: " + this.color;
+		args.splice(1, 0, c, "color: inherit");
+		let index = 0;
+		let lastC = 0;
+		args[0].replace(/%[a-zA-Z%]/g, (match) => {
+			if (match === "%%") return;
+			index++;
+			if (match === "%c") lastC = index;
+		});
+		args.splice(lastC, 0, c);
+	}
+	/**
+	* Invokes `console.debug()` when available.
+	* No-op when `console.debug` is not a "function".
+	* If `console.debug` is not available, falls back
+	* to `console.log`.
+	*
+	* @api public
+	*/
+	exports.log = console.debug || console.log || (() => {});
+	/**
+	* Save `namespaces`.
+	*
+	* @param {String} namespaces
+	* @api private
+	*/
+	function save(namespaces) {
+		try {
+			if (namespaces) exports.storage.setItem("debug", namespaces);
+			else exports.storage.removeItem("debug");
+		} catch (error) {}
+	}
+	/**
+	* Load `namespaces`.
+	*
+	* @return {String} returns the previously persisted debug modes
+	* @api private
+	*/
+	function load() {
+		let r;
+		try {
+			r = exports.storage.getItem("debug") || exports.storage.getItem("DEBUG");
+		} catch (error) {}
+		if (!r && typeof process !== "undefined" && "env" in process) r = process.env.DEBUG;
+		return r;
+	}
+	/**
+	* Localstorage attempts to return the localstorage.
+	*
+	* This is necessary because safari throws
+	* when a user disables cookies/localstorage
+	* and you attempt to access it.
+	*
+	* @return {LocalStorage}
+	* @api private
+	*/
+	function localstorage() {
+		try {
+			return localStorage;
+		} catch (error) {}
+	}
+	module.exports = require_common()(exports);
+	const { formatters } = module.exports;
+	/**
+	* Map %j to `JSON.stringify()`, since no Web Inspectors do that by default.
+	*/
+	formatters.j = function(v) {
+		try {
+			return JSON.stringify(v);
+		} catch (error) {
+			return "[UnexpectedJSONParseError]: " + error.message;
+		}
+	};
+}));
+// node_modules/debug/src/node.js
+var require_node = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Module dependencies.
+	*/
+	const tty = __require("tty");
+	const util = __require("util");
+	/**
+	* This is the Node.js implementation of `debug()`.
+	*/
+	exports.init = init;
+	exports.log = log;
+	exports.formatArgs = formatArgs;
+	exports.save = save;
+	exports.load = load;
+	exports.useColors = useColors;
+	exports.destroy = util.deprecate(() => {}, "Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+	/**
+	* Colors.
+	*/
+	exports.colors = [
+		6,
+		2,
+		3,
+		4,
+		5,
+		1
+	];
+	try {
+		const supportsColor = __require("supports-color");
+		if (supportsColor && (supportsColor.stderr || supportsColor).level >= 2) exports.colors = [
+			20,
+			21,
+			26,
+			27,
+			32,
+			33,
+			38,
+			39,
+			40,
+			41,
+			42,
+			43,
+			44,
+			45,
+			56,
+			57,
+			62,
+			63,
+			68,
+			69,
+			74,
+			75,
+			76,
+			77,
+			78,
+			79,
+			80,
+			81,
+			92,
+			93,
+			98,
+			99,
+			112,
+			113,
+			128,
+			129,
+			134,
+			135,
+			148,
+			149,
+			160,
+			161,
+			162,
+			163,
+			164,
+			165,
+			166,
+			167,
+			168,
+			169,
+			170,
+			171,
+			172,
+			173,
+			178,
+			179,
+			184,
+			185,
+			196,
+			197,
+			198,
+			199,
+			200,
+			201,
+			202,
+			203,
+			204,
+			205,
+			206,
+			207,
+			208,
+			209,
+			214,
+			215,
+			220,
+			221
+		];
+	} catch (error) {}
+	/**
+	* Build up the default `inspectOpts` object from the environment variables.
+	*
+	*   $ DEBUG_COLORS=no DEBUG_DEPTH=10 DEBUG_SHOW_HIDDEN=enabled node script.js
+	*/
+	exports.inspectOpts = Object.keys(process.env).filter((key) => {
+		return /^debug_/i.test(key);
+	}).reduce((obj, key) => {
+		const prop = key.substring(6).toLowerCase().replace(/_([a-z])/g, (_, k) => {
+			return k.toUpperCase();
+		});
+		let val = process.env[key];
+		if (/^(yes|on|true|enabled)$/i.test(val)) val = true;
+		else if (/^(no|off|false|disabled)$/i.test(val)) val = false;
+		else if (val === "null") val = null;
+		else val = Number(val);
+		obj[prop] = val;
+		return obj;
+	}, {});
+	/**
+	* Is stdout a TTY? Colored output is enabled when `true`.
+	*/
+	function useColors() {
+		return "colors" in exports.inspectOpts ? Boolean(exports.inspectOpts.colors) : tty.isatty(process.stderr.fd);
+	}
+	/**
+	* Adds ANSI color escape codes if enabled.
+	*
+	* @api public
+	*/
+	function formatArgs(args) {
+		const { namespace: name, useColors } = this;
+		if (useColors) {
+			const c = this.color;
+			const colorCode = "\x1B[3" + (c < 8 ? c : "8;5;" + c);
+			const prefix = `  ${colorCode};1m${name} \u001B[0m`;
+			args[0] = prefix + args[0].split("\n").join("\n" + prefix);
+			args.push(colorCode + "m+" + module.exports.humanize(this.diff) + "\x1B[0m");
+		} else args[0] = getDate() + name + " " + args[0];
+	}
+	function getDate() {
+		if (exports.inspectOpts.hideDate) return "";
+		return (/* @__PURE__ */ new Date()).toISOString() + " ";
+	}
+	/**
+	* Invokes `util.formatWithOptions()` with the specified arguments and writes to stderr.
+	*/
+	function log(...args) {
+		return process.stderr.write(util.formatWithOptions(exports.inspectOpts, ...args) + "\n");
+	}
+	/**
+	* Save `namespaces`.
+	*
+	* @param {String} namespaces
+	* @api private
+	*/
+	function save(namespaces) {
+		if (namespaces) process.env.DEBUG = namespaces;
+		else delete process.env.DEBUG;
+	}
+	/**
+	* Load `namespaces`.
+	*
+	* @return {String} returns the previously persisted debug modes
+	* @api private
+	*/
+	function load() {
+		return process.env.DEBUG;
+	}
+	/**
+	* Init logic for `debug` instances.
+	*
+	* Create a new `inspectOpts` object in case `useColors` is set
+	* differently for a particular `debug` instance.
+	*/
+	function init(debug) {
+		debug.inspectOpts = {};
+		const keys = Object.keys(exports.inspectOpts);
+		for (let i = 0; i < keys.length; i++) debug.inspectOpts[keys[i]] = exports.inspectOpts[keys[i]];
+	}
+	module.exports = require_common()(exports);
+	const { formatters } = module.exports;
+	/**
+	* Map %o to `util.inspect()`, all on a single line.
+	*/
+	formatters.o = function(v) {
+		this.inspectOpts.colors = this.useColors;
+		return util.inspect(v, this.inspectOpts).split("\n").map((str) => str.trim()).join(" ");
+	};
+	/**
+	* Map %O to `util.inspect()`, allowing multiple lines if needed.
+	*/
+	formatters.O = function(v) {
+		this.inspectOpts.colors = this.useColors;
+		return util.inspect(v, this.inspectOpts);
+	};
+}));
+// node_modules/@tokenizer/inflate/lib/ZipLimitError.js
+var import_src = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Detect Electron renderer / nwjs process, which is node, but we should
+	* treat as a browser.
+	*/
+	if (typeof process === "undefined" || process.type === "renderer" || process.browser === true || process.__nwjs) module.exports = require_browser();
+	else module.exports = require_node();
+})))(), 1);
+/** A configured ZIP processing limit was exceeded. */
+var ZipLimitError = class extends RangeError {
+	constructor(limit, requestedSize, maxSize) {
+		super(`ZIP ${limit} exceeded: ${requestedSize} exceeds limit of ${maxSize}`);
+		this.limit = limit;
+		this.requestedSize = requestedSize;
+		this.maxSize = maxSize;
+		this.name = "ZipLimitError";
+	}
+};
+// node_modules/@tokenizer/inflate/lib/ZipToken.js
+/**
+* Ref https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
+*/
+const Signature = {
+	LocalFileHeader: 67324752,
+	DataDescriptor: 0x8074b50,
+	CentralFileHeader: 33639248,
+	EndOfCentralDirectory: 0x6054b50
+};
+const DataDescriptor = {
+	get(array) {
+		return {
+			signature: UINT32_LE.get(array, 0),
+			compressedSize: UINT32_LE.get(array, 8),
+			uncompressedSize: UINT32_LE.get(array, 12)
+		};
+	},
+	len: 16
+};
+/**
+* First part of the ZIP Local File Header
+* Offset | Bytes| Description
+* -------|------+-------------------------------------------------------------------
+*      0 |    4 | Signature (0x04034b50)
+*      4 |    2 | Minimum version needed to extract
+*      6 |    2 | Bit flag
+*      8 |    2 | Compression method
+*     10 |    2 | File last modification time (MS-DOS format)
+*     12 |    2 | File last modification date (MS-DOS format)
+*     14 |    4 | CRC-32 of uncompressed data
+*     18 |    4 | Compressed size
+*     22 |    4 | Uncompressed size
+*     26 |    2 | File name length (n)
+*     28 |    2 | Extra field length (m)
+*     30 |    n | File name
+* 30 + n |    m | Extra field
+*/
+const LocalFileHeaderToken = {
+	get(array) {
+		const flags = UINT16_LE.get(array, 6);
+		return {
+			signature: UINT32_LE.get(array, 0),
+			minVersion: UINT16_LE.get(array, 4),
+			dataDescriptor: !!(flags & 8),
+			compressedMethod: UINT16_LE.get(array, 8),
+			compressedSize: UINT32_LE.get(array, 18),
+			uncompressedSize: UINT32_LE.get(array, 22),
+			filenameLength: UINT16_LE.get(array, 26),
+			extraFieldLength: UINT16_LE.get(array, 28),
+			filename: null
+		};
+	},
+	len: 30
+};
+/**
+* 4.3.16  End of central directory record:
+*  end of central dir signature (0x06064b50)                                      4 bytes
+*  number of this disk                                                            2 bytes
+*  number of the disk with the start of the central directory                     2 bytes
+*  total number of entries in the central directory on this disk                  2 bytes
+*  total number of entries in the size of the central directory                   2 bytes
+*  sizeOfTheCentralDirectory                                                      4 bytes
+*  offset of start of central directory with respect to the starting disk number  4 bytes
+*  .ZIP file comment length                                                       2 bytes
+*  .ZIP file comment       (variable size)
+*/
+const EndOfCentralDirectoryRecordToken = {
+	get(array) {
+		return {
+			signature: UINT32_LE.get(array, 0),
+			nrOfThisDisk: UINT16_LE.get(array, 4),
+			nrOfThisDiskWithTheStart: UINT16_LE.get(array, 6),
+			nrOfEntriesOnThisDisk: UINT16_LE.get(array, 8),
+			nrOfEntriesOfSize: UINT16_LE.get(array, 10),
+			sizeOfCd: UINT32_LE.get(array, 12),
+			offsetOfStartOfCd: UINT32_LE.get(array, 16),
+			zipFileCommentLength: UINT16_LE.get(array, 20)
+		};
+	},
+	len: 22
+};
+/**
+* File header:
+*    central file header signature   4 bytes   0 (0x02014b50)
+*    version made by                 2 bytes   4
+*    version needed to extract       2 bytes   6
+*    general purpose bit flag        2 bytes   8
+*    compression method              2 bytes  10
+*    last mod file time              2 bytes  12
+*    last mod file date              2 bytes  14
+*    crc-32                          4 bytes  16
+*    compressed size                 4 bytes  20
+*    uncompressed size               4 bytes  24
+*    file name length                2 bytes  28
+*    extra field length              2 bytes  30
+*    file comment length             2 bytes  32
+*    disk number start               2 bytes  34
+*    internal file attributes        2 bytes  36
+*    external file attributes        4 bytes  38
+*    relative offset of local header 4 bytes  42
+*/
+const FileHeader = {
+	get(array) {
+		const flags = UINT16_LE.get(array, 8);
+		return {
+			signature: UINT32_LE.get(array, 0),
+			minVersion: UINT16_LE.get(array, 6),
+			dataDescriptor: !!(flags & 8),
+			compressedMethod: UINT16_LE.get(array, 10),
+			compressedSize: UINT32_LE.get(array, 20),
+			uncompressedSize: UINT32_LE.get(array, 24),
+			filenameLength: UINT16_LE.get(array, 28),
+			extraFieldLength: UINT16_LE.get(array, 30),
+			fileCommentLength: UINT16_LE.get(array, 32),
+			relativeOffsetOfLocalHeader: UINT32_LE.get(array, 42),
+			filename: null
+		};
+	},
+	len: 46
+};
+// node_modules/@tokenizer/inflate/lib/ZipHandler.js
+function signatureToArray(signature) {
+	const signatureBytes = new Uint8Array(UINT32_LE.len);
+	UINT32_LE.put(signatureBytes, 0, signature);
+	return signatureBytes;
+}
+const debug = (0, import_src.default)("tokenizer:inflate");
+const syncBufferSize = 262144;
+const eocdSignatureBytes = signatureToArray(Signature.EndOfCentralDirectory);
+var ZipHandler = class {
+	constructor(tokenizer, options = {}) {
+		this.tokenizer = tokenizer;
+		this.syncBuffer = new Uint8Array(syncBufferSize);
+		this.scannedBytes = 0;
+		this.descriptorScannedBytes = 0;
+		this.limits = {
+			maxEntryCount: options.maxEntryCount ?? Number.POSITIVE_INFINITY,
+			maxTotalScanBytes: options.maxTotalScanBytes ?? Number.POSITIVE_INFINITY,
+			maxTotalDataDescriptorScanBytes: options.maxTotalDataDescriptorScanBytes ?? Number.POSITIVE_INFINITY,
+			maxSkippedEntrySize: options.maxSkippedEntrySize ?? Number.POSITIVE_INFINITY,
+			maxDataDescriptorScanBytes: options.maxDataDescriptorScanBytes ?? Number.POSITIVE_INFINITY,
+			maxCompressedSize: options.maxCompressedSize ?? Number.POSITIVE_INFINITY,
+			maxUncompressedSize: options.maxUncompressedSize ?? Number.POSITIVE_INFINITY
+		};
+		this.useCentralDirectory = options.useCentralDirectory ?? true;
+		this.allowTruncatedDataDescriptor = options.allowTruncatedDataDescriptor ?? false;
+		if (typeof this.useCentralDirectory !== "boolean") throw new TypeError("useCentralDirectory must be a boolean");
+		if (typeof this.allowTruncatedDataDescriptor !== "boolean") throw new TypeError("allowTruncatedDataDescriptor must be a boolean");
+		for (const [name, limit] of Object.entries(this.limits)) if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit <= 0)) throw new RangeError(`${name} must be a positive safe integer or Infinity`);
+	}
+	/** Reject oversized entries before retaining data or allocating a combined buffer. */
+	checkLimit(limit, size) {
+		if (size > this.limits[limit]) throw new ZipLimitError(limit, size, this.limits[limit]);
+	}
+	resetTraversal() {
+		this.scannedBytes = 0;
+		this.descriptorScannedBytes = 0;
+	}
+	consumeBytes(length) {
+		this.checkLimit("maxTotalScanBytes", this.scannedBytes + length);
+		this.scannedBytes += length;
+	}
+	readToken(token, input = this.tokenizer) {
+		this.consumeBytes(token.len);
+		return input.readToken(token);
+	}
+	ignore(length, input = this.tokenizer) {
+		this.consumeBytes(length);
+		return input.ignore(length);
+	}
+	readData(length) {
+		this.consumeBytes(length);
+		const data = new Uint8Array(length);
+		return this.tokenizer.readBuffer(data).then(() => data);
+	}
+	checkEntrySize(header) {
+		this.checkLimit("maxCompressedSize", header.compressedSize);
+		this.checkLimit("maxUncompressedSize", header.uncompressedSize);
+		if (header.compressedMethod === 0) this.checkLimit("maxUncompressedSize", header.compressedSize);
+	}
+	async isZip() {
+		const signature = await this.peekSignature();
+		return signature === Signature.LocalFileHeader || signature === Signature.EndOfCentralDirectory;
+	}
+	peekSignature() {
+		return this.tokenizer.peekToken(UINT32_LE);
+	}
+	async findEndOfCentralDirectoryLocator() {
+		const randomReadTokenizer = this.tokenizer;
+		const chunkLength = Math.min(16384, randomReadTokenizer.fileInfo.size);
+		const buffer = this.syncBuffer.subarray(0, chunkLength);
+		this.consumeBytes(chunkLength);
+		await this.tokenizer.readBuffer(buffer, { position: randomReadTokenizer.fileInfo.size - chunkLength });
+		for (let i = buffer.length - 4; i >= 0; i--) if (buffer[i] === eocdSignatureBytes[0] && buffer[i + 1] === eocdSignatureBytes[1] && buffer[i + 2] === eocdSignatureBytes[2] && buffer[i + 3] === eocdSignatureBytes[3]) return randomReadTokenizer.fileInfo.size - chunkLength + i;
+		return -1;
+	}
+	async readCentralDirectory() {
+		this.resetTraversal();
+		const entries = await this.centralDirectoryEntries();
+		if (!entries) return;
+		const files = [];
+		for await (const entry of entries) files.push(entry);
+		return files;
+	}
+	async centralDirectoryEntries() {
+		if (!this.tokenizer.supportsRandomAccess()) {
+			debug("Cannot reading central-directory without random-read support");
+			return;
+		}
+		debug("Reading central-directory...");
+		const pos = this.tokenizer.position;
+		try {
+			const offset = await this.findEndOfCentralDirectoryLocator();
+			if (offset >= 0) {
+				debug("Central-directory 32-bit signature found");
+				this.tokenizer.setPosition(offset);
+				const eocdHeader = await this.readToken(EndOfCentralDirectoryRecordToken);
+				return this.iterateDirectory(eocdHeader.offsetOfStartOfCd, eocdHeader.sizeOfCd, eocdHeader.nrOfEntriesOfSize);
+			}
+		} finally {
+			this.tokenizer.setPosition(pos);
+		}
+	}
+	async *iterateDirectory(offset, size, count) {
+		const source = this.tokenizer;
+		const pos = source.position;
+		let directory;
+		let position = 0;
+		try {
+			source.setPosition(offset);
+			directory = createTokenizerView(source, size);
+			for (let n = 0; n < count; ++n) {
+				this.checkLimit("maxEntryCount", n + 1);
+				directory.setPosition(position);
+				const entry = await this.readToken(FileHeader, directory);
+				if (entry.signature !== Signature.CentralFileHeader) throw new Error("Expected Central-File-Header signature");
+				entry.filename = await this.readToken(new StringType(entry.filenameLength, "utf-8"), directory);
+				await this.ignore(entry.extraFieldLength, directory);
+				await this.ignore(entry.fileCommentLength, directory);
+				position = directory.position;
+				yield entry;
+			}
+		} finally {
+			try {
+				await directory?.close();
+			} finally {
+				source.setPosition(pos);
+			}
+		}
+	}
+	async unzip(fileCb) {
+		this.resetTraversal();
+		const entries = this.useCentralDirectory ? await this.centralDirectoryEntries() : void 0;
+		if (entries) return this.iterateOverCentralDirectory(entries, fileCb);
+		let stop = false;
+		let entryCount = 0;
+		do {
+			const zipHeader = await this.readLocalFileHeader();
+			if (!zipHeader) break;
+			this.checkLimit("maxEntryCount", ++entryCount);
+			const next = fileCb(zipHeader);
+			stop = !!next.stop;
+			let fileData;
+			await this.ignore(zipHeader.extraFieldLength);
+			if (next.handler) this.checkEntrySize(zipHeader);
+			else this.checkLimit("maxSkippedEntrySize", zipHeader.compressedSize);
+			if (zipHeader.dataDescriptor && zipHeader.compressedSize === 0) {
+				const chunks = [];
+				let totalSize = 0;
+				const scanLimit = Math.min(this.limits.maxDataDescriptorScanBytes, this.limits.maxTotalDataDescriptorScanBytes - this.descriptorScannedBytes, this.limits.maxTotalScanBytes - this.scannedBytes, next.handler ? Number.POSITIVE_INFINITY : this.limits.maxSkippedEntrySize, next.handler ? this.limits.maxCompressedSize : Number.POSITIVE_INFINITY, next.handler && zipHeader.compressedMethod === 0 ? this.limits.maxUncompressedSize : Number.POSITIVE_INFINITY);
+				debug("Compressed-file-size unknown, scanning for next data-descriptor-signature....");
+				while (true) {
+					const peekLength = Math.min(syncBufferSize, scanLimit - totalSize + DataDescriptor.len);
+					const len = await this.tokenizer.peekBuffer(this.syncBuffer.subarray(0, peekLength), { mayBeLess: true });
+					const allowTruncated = this.allowTruncatedDataDescriptor && len < peekLength;
+					const nextHeaderIndex = findDescriptor(this.syncBuffer.subarray(0, len), totalSize, allowTruncated);
+					if (nextHeaderIndex < 0 && len < DataDescriptor.len && !allowTruncated) throw new Error("Expected data-descriptor-signature before end of input");
+					const size = nextHeaderIndex >= 0 ? nextHeaderIndex : allowTruncated ? len : len - DataDescriptor.len + 1;
+					if (size === 0) break;
+					this.checkLimit("maxDataDescriptorScanBytes", totalSize + size);
+					this.checkLimit("maxTotalDataDescriptorScanBytes", this.descriptorScannedBytes + size);
+					if (!next.handler) this.checkLimit("maxSkippedEntrySize", totalSize + size);
+					if (next.handler) {
+						this.checkLimit("maxCompressedSize", totalSize + size);
+						if (zipHeader.compressedMethod === 0) this.checkLimit("maxUncompressedSize", totalSize + size);
+						if (size > 0) {
+							const data = await this.readData(size);
+							chunks.push(data);
+						}
+					} else await this.ignore(size);
+					totalSize += size;
+					this.descriptorScannedBytes += size;
+					if (nextHeaderIndex >= 0) break;
+				}
+				debug(`Found data-descriptor-signature at pos=${this.tokenizer.position}`);
+				if (next.handler) {
+					this.checkLimit("maxCompressedSize", totalSize);
+					await this.inflate(zipHeader, mergeArrays(chunks), next.handler);
+				}
+			} else if (next.handler) {
+				debug(`Reading compressed-file-data: ${zipHeader.compressedSize} bytes`);
+				fileData = await this.readData(zipHeader.compressedSize);
+				await this.inflate(zipHeader, fileData, next.handler);
+			} else {
+				debug(`Ignoring compressed-file-data: ${zipHeader.compressedSize} bytes`);
+				await this.ignore(zipHeader.compressedSize);
+			}
+			debug(`Reading data-descriptor at pos=${this.tokenizer.position}`);
+			if (zipHeader.dataDescriptor) {
+				if ((await this.readToken(DataDescriptor)).signature !== 0x8074b50) throw new Error(`Expected data-descriptor-signature at position ${this.tokenizer.position - DataDescriptor.len}`);
+			}
+		} while (!stop);
+	}
+	async iterateOverCentralDirectory(entries, fileCb) {
+		for await (const fileHeader of entries) {
+			const next = fileCb(fileHeader);
+			if (next.handler) {
+				this.tokenizer.setPosition(fileHeader.relativeOffsetOfLocalHeader);
+				const zipHeader = await this.readLocalFileHeader();
+				if (!zipHeader) throw new Error(`Expected local-file-header at offset ${fileHeader.relativeOffsetOfLocalHeader}`);
+				await this.ignore(zipHeader.extraFieldLength);
+				this.checkEntrySize(fileHeader);
+				this.checkEntrySize(zipHeader);
+				const fileData = await this.readData(fileHeader.compressedSize);
+				await this.inflate(zipHeader, fileData, next.handler);
+			}
+			if (next.stop) break;
+		}
+	}
+	async inflate(zipHeader, fileData, cb) {
+		if (zipHeader.compressedMethod === 0) {
+			this.checkLimit("maxUncompressedSize", fileData.length);
+			return cb(fileData);
+		}
+		if (zipHeader.compressedMethod !== 8) throw new Error(`Unsupported ZIP compression method: ${zipHeader.compressedMethod}`);
+		debug(`Decompress filename=${zipHeader.filename}, compressed-size=${fileData.length}`);
+		return cb(await this.decompressDeflateRaw(fileData));
+	}
+	async decompressDeflateRaw(data) {
+		const input = new ReadableStream({ start(controller) {
+			controller.enqueue(data);
+			controller.close();
+		} });
+		const ds = new DecompressionStream("deflate-raw");
+		const reader = input.pipeThrough(ds).getReader();
+		const chunks = [];
+		let totalSize = 0;
+		try {
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				this.checkLimit("maxUncompressedSize", totalSize + value.length);
+				totalSize += value.length;
+				chunks.push(value);
+			}
+			this.checkLimit("maxUncompressedSize", totalSize);
+			return mergeArrays(chunks);
+		} catch (err) {
+			await reader.cancel(err).catch(() => {});
+			if (err instanceof ZipLimitError) throw err;
+			if (err instanceof Error && "code" in err && err.code === "ERR_TRAILING_JUNK_AFTER_STREAM_END") return mergeArrays(chunks);
+			const message = err instanceof Error ? `Failed to deflate ZIP entry: ${err.message}` : "Unknown decompression error in ZIP entry";
+			throw new TypeError(message);
+		} finally {
+			reader.releaseLock();
+		}
+	}
+	async readLocalFileHeader() {
+		const signature = await this.tokenizer.peekToken(UINT32_LE);
+		if (signature === Signature.LocalFileHeader) {
+			const header = await this.readToken(LocalFileHeaderToken);
+			header.filename = await this.readToken(new StringType(header.filenameLength, "utf-8"));
+			return header;
+		}
+		if (signature === Signature.CentralFileHeader || signature === Signature.EndOfCentralDirectory) return false;
+		if (signature === 0xe011cfd0) throw new Error("Encrypted ZIP");
+		throw new Error("Unexpected signature");
+	}
+};
+function findDescriptor(buffer, consumed, allowTruncated) {
+	for (let i = 0; i <= buffer.length - (allowTruncated ? 4 : DataDescriptor.len); i++) if (UINT32_LE.get(buffer, i) === Signature.DataDescriptor && (buffer.length - i < 12 || UINT32_LE.get(buffer, i + 8) === consumed + i)) return i;
+	return -1;
+}
+function mergeArrays(chunks) {
+	const totalLength = chunks.reduce((acc, curr) => acc + curr.length, 0);
+	const mergedArray = new Uint8Array(totalLength);
+	let offset = 0;
+	for (const chunk of chunks) {
+		mergedArray.set(chunk, offset);
+		offset += chunk.length;
+	}
+	return mergedArray;
+}
+// node_modules/uint8array-extras/index.js
+const objectToString = Object.prototype.toString;
+const uint8ArrayStringified = "[object Uint8Array]";
+const arrayBufferStringified = "[object ArrayBuffer]";
+function isType(value, typeConstructor, typeStringified) {
+	if (!value) return false;
+	if (value.constructor === typeConstructor) return true;
+	return objectToString.call(value) === typeStringified;
+}
+function isUint8Array(value) {
+	return isType(value, Uint8Array, uint8ArrayStringified);
+}
+function isArrayBuffer(value) {
+	return isType(value, ArrayBuffer, arrayBufferStringified);
+}
+function isUint8ArrayOrArrayBuffer(value) {
+	return isUint8Array(value) || isArrayBuffer(value);
+}
+function toUint8ArrayIfArrayBuffer(value) {
+	return isArrayBuffer(value) ? new Uint8Array(value) : value;
+}
+function assertUint8ArrayOrArrayBuffer(value) {
+	if (!isUint8ArrayOrArrayBuffer(value)) throw new TypeError(`Expected \`Uint8Array\` or \`ArrayBuffer\`, got \`${typeof value}\``);
+}
+function concatUint8Arrays(arrays, totalLength) {
+	if (arrays.length === 0) return /* @__PURE__ */ new Uint8Array(0);
+	totalLength ??= arrays.reduce((accumulator, currentValue) => accumulator + currentValue.byteLength, 0);
+	const returnValue = new Uint8Array(totalLength);
+	let offset = 0;
+	for (let array of arrays) {
+		assertUint8ArrayOrArrayBuffer(array);
+		array = toUint8ArrayIfArrayBuffer(array);
+		returnValue.set(array, offset);
+		offset += array.length;
+	}
+	return returnValue;
+}
+new globalThis.TextDecoder("utf8");
+new globalThis.TextEncoder();
+Array.from({ length: 256 }, (_, index) => index.toString(16).padStart(2, "0"));
+/**
+@param {DataView} view
+@returns {number}
+*/
+function getUintBE(view) {
+	const { byteLength } = view;
+	if (byteLength === 6) return view.getUint16(0) * 2 ** 32 + view.getUint32(2);
+	if (byteLength === 5) return view.getUint8(0) * 2 ** 32 + view.getUint32(1);
+	if (byteLength === 4) return view.getUint32(0);
+	if (byteLength === 3) return view.getUint8(0) * 2 ** 16 + view.getUint16(1);
+	if (byteLength === 2) return view.getUint16(0);
+	if (byteLength === 1) return view.getUint8(0);
+}
+// node_modules/file-type/source/tokens.js
+function stringToBytes(string, encoding) {
+	if (encoding === "utf-16le") {
+		const bytes = [];
+		for (let index = 0; index < string.length; index++) {
+			const code = string.charCodeAt(index);
+			bytes.push(code & 255, code >> 8 & 255);
+		}
+		return bytes;
+	}
+	if (encoding === "utf-16be") {
+		const bytes = [];
+		for (let index = 0; index < string.length; index++) {
+			const code = string.charCodeAt(index);
+			bytes.push(code >> 8 & 255, code & 255);
+		}
+		return bytes;
+	}
+	return [...string].map((character) => character.charCodeAt(0));
+}
+/**
+Checks whether the TAR checksum is valid.
+
+@param {Uint8Array} arrayBuffer - The TAR header `[offset ... offset + 512]`.
+@param {number} offset - Position of the TAR header in `arrayBuffer`.
+@returns {boolean} `true` if the TAR checksum is valid, otherwise `false`.
+*/
+function tarHeaderChecksumMatches(arrayBuffer, offset = 0) {
+	const readSum = Number.parseInt(new StringType(6).get(arrayBuffer, 148), 8);
+	if (Number.isNaN(readSum)) return false;
+	let sum = 256;
+	for (let index = offset; index < offset + 148; index++) sum += arrayBuffer[index];
+	for (let index = offset + 156; index < offset + 512; index++) sum += arrayBuffer[index];
+	return readSum === sum;
+}
+/**
+ID3 UINT32 sync-safe tokenizer token.
+28 bits (representing up to 256MB) integer, the msb is 0 to avoid "false syncsignals".
+*/
+const uint32SyncSafeToken = {
+	get: (buffer, offset) => buffer[offset + 3] & 127 | (buffer[offset + 2] & 127) << 7 | (buffer[offset + 1] & 127) << 14 | (buffer[offset] & 127) << 21,
+	len: 4
+};
+// node_modules/file-type/source/supported.js
+const extensions = [
+	"jpg",
+	"png",
+	"apng",
+	"gif",
+	"webp",
+	"flif",
+	"xcf",
+	"cr2",
+	"cr3",
+	"orf",
+	"arw",
+	"dng",
+	"nef",
+	"rw2",
+	"raf",
+	"tif",
+	"bmp",
+	"icns",
+	"jxr",
+	"psd",
+	"indd",
+	"zip",
+	"tar",
+	"rar",
+	"gz",
+	"bz2",
+	"7z",
+	"dmg",
+	"mp4",
+	"mid",
+	"mkv",
+	"webm",
+	"mov",
+	"avi",
+	"mpg",
+	"mp2",
+	"mp3",
+	"m4a",
+	"oga",
+	"ogg",
+	"ogv",
+	"opus",
+	"flac",
+	"wav",
+	"spx",
+	"amr",
+	"pdf",
+	"epub",
+	"elf",
+	"macho",
+	"exe",
+	"swf",
+	"rtf",
+	"wasm",
+	"woff",
+	"woff2",
+	"eot",
+	"ttf",
+	"otf",
+	"ttc",
+	"ico",
+	"flv",
+	"ps",
+	"xz",
+	"sqlite",
+	"nes",
+	"crx",
+	"xpi",
+	"cab",
+	"deb",
+	"ar",
+	"rpm",
+	"Z",
+	"lz",
+	"cfb",
+	"mxf",
+	"mts",
+	"blend",
+	"bpg",
+	"docx",
+	"pptx",
+	"xlsx",
+	"3gp",
+	"3g2",
+	"j2c",
+	"jp2",
+	"jpm",
+	"jpx",
+	"mj2",
+	"aif",
+	"caf",
+	"qcp",
+	"odt",
+	"ods",
+	"odp",
+	"xml",
+	"mobi",
+	"heic",
+	"cur",
+	"ktx",
+	"ape",
+	"wv",
+	"dcm",
+	"ics",
+	"glb",
+	"pcap",
+	"dsf",
+	"dff",
+	"lnk",
+	"alias",
+	"voc",
+	"ac3",
+	"m4v",
+	"m4p",
+	"m4b",
+	"f4v",
+	"f4p",
+	"f4b",
+	"f4a",
+	"mie",
+	"asf",
+	"ogm",
+	"ogx",
+	"mpc",
+	"arrow",
+	"shp",
+	"aac",
+	"mp1",
+	"it",
+	"s3m",
+	"xm",
+	"skp",
+	"avif",
+	"eps",
+	"lzh",
+	"pgp",
+	"asar",
+	"stl",
+	"chm",
+	"3mf",
+	"zst",
+	"jxl",
+	"vcf",
+	"jls",
+	"pst",
+	"dwg",
+	"parquet",
+	"class",
+	"arj",
+	"cpio",
+	"ace",
+	"avro",
+	"icc",
+	"fbx",
+	"vsdx",
+	"vtt",
+	"apk",
+	"drc",
+	"lz4",
+	"potx",
+	"xltx",
+	"dotx",
+	"xltm",
+	"ott",
+	"ots",
+	"otp",
+	"odg",
+	"otg",
+	"xlsm",
+	"docm",
+	"dotm",
+	"potm",
+	"pptm",
+	"jar",
+	"jmp",
+	"rm",
+	"sav",
+	"ppsm",
+	"ppsx",
+	"tar.gz",
+	"reg",
+	"dat",
+	"key",
+	"numbers",
+	"pages",
+	"iso"
+];
+const mimeTypes = [
+	"image/jpeg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+	"image/flif",
+	"image/x-xcf",
+	"image/x-canon-cr2",
+	"image/x-canon-cr3",
+	"image/tiff",
+	"image/bmp",
+	"image/vnd.ms-photo",
+	"image/vnd.adobe.photoshop",
+	"application/x-indesign",
+	"application/epub+zip",
+	"application/x-xpinstall",
+	"application/vnd.ms-powerpoint.slideshow.macroenabled.12",
+	"application/vnd.oasis.opendocument.text",
+	"application/vnd.oasis.opendocument.spreadsheet",
+	"application/vnd.oasis.opendocument.presentation",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	"application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+	"application/zip",
+	"application/x-tar",
+	"application/x-rar-compressed",
+	"application/gzip",
+	"application/x-bzip2",
+	"application/x-7z-compressed",
+	"application/x-apple-diskimage",
+	"application/vnd.apache.arrow.file",
+	"video/mp4",
+	"audio/midi",
+	"video/matroska",
+	"video/webm",
+	"video/quicktime",
+	"video/vnd.avi",
+	"audio/wav",
+	"audio/qcelp",
+	"audio/x-ms-asf",
+	"video/x-ms-asf",
+	"application/vnd.ms-asf",
+	"video/mpeg",
+	"video/3gpp",
+	"audio/mpeg",
+	"audio/mp4",
+	"video/ogg",
+	"audio/ogg",
+	"audio/ogg; codecs=opus",
+	"application/ogg",
+	"audio/flac",
+	"audio/ape",
+	"audio/wavpack",
+	"audio/amr",
+	"application/pdf",
+	"application/x-elf",
+	"application/x-mach-binary",
+	"application/x-msdownload",
+	"application/x-shockwave-flash",
+	"application/rtf",
+	"application/wasm",
+	"font/woff",
+	"font/woff2",
+	"application/vnd.ms-fontobject",
+	"font/ttf",
+	"font/otf",
+	"font/collection",
+	"image/x-icon",
+	"video/x-flv",
+	"application/postscript",
+	"application/eps",
+	"application/x-xz",
+	"application/x-sqlite3",
+	"application/x-nintendo-nes-rom",
+	"application/x-google-chrome-extension",
+	"application/vnd.ms-cab-compressed",
+	"application/x-deb",
+	"application/x-unix-archive",
+	"application/x-rpm",
+	"application/x-compress",
+	"application/lzip",
+	"application/x-cfb",
+	"application/x-mie",
+	"application/mxf",
+	"video/mp2t",
+	"application/x-blender",
+	"image/bpg",
+	"image/j2c",
+	"image/jp2",
+	"image/jpx",
+	"image/jpm",
+	"image/mj2",
+	"audio/aiff",
+	"audio/x-caf",
+	"application/xml",
+	"application/x-mobipocket-ebook",
+	"image/heif",
+	"image/heif-sequence",
+	"image/heic",
+	"image/heic-sequence",
+	"image/icns",
+	"image/ktx",
+	"application/dicom",
+	"audio/x-musepack",
+	"text/calendar",
+	"text/vcard",
+	"text/vtt",
+	"model/gltf-binary",
+	"application/vnd.tcpdump.pcap",
+	"audio/x-dsf",
+	"audio/x-dff",
+	"application/x-ms-shortcut",
+	"application/x-ft-apple.alias",
+	"audio/x-voc",
+	"audio/vnd.dolby.dd-raw",
+	"audio/x-m4a",
+	"image/apng",
+	"image/x-olympus-orf",
+	"image/x-sony-arw",
+	"image/x-adobe-dng",
+	"image/x-nikon-nef",
+	"image/x-panasonic-rw2",
+	"image/x-fujifilm-raf",
+	"video/x-m4v",
+	"video/3gpp2",
+	"application/x-esri-shape",
+	"audio/aac",
+	"audio/x-it",
+	"audio/x-s3m",
+	"audio/x-xm",
+	"video/MP1S",
+	"video/MP2P",
+	"application/vnd.sketchup.skp",
+	"image/avif",
+	"application/x-lzh-compressed",
+	"application/pgp-encrypted",
+	"application/x-asar",
+	"model/stl",
+	"application/vnd.ms-htmlhelp",
+	"model/3mf",
+	"image/jxl",
+	"application/zstd",
+	"image/jls",
+	"application/vnd.ms-outlook",
+	"image/vnd.dwg",
+	"application/vnd.apache.parquet",
+	"application/java-vm",
+	"application/x-arj",
+	"application/x-cpio",
+	"application/x-ace-compressed",
+	"application/avro",
+	"application/vnd.iccprofile",
+	"application/x-ft-fbx",
+	"application/vnd.visio",
+	"application/vnd.android.package-archive",
+	"application/x-ft-draco",
+	"application/x-lz4",
+	"application/vnd.openxmlformats-officedocument.presentationml.template",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.template",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+	"application/vnd.ms-excel.template.macroenabled.12",
+	"application/vnd.oasis.opendocument.text-template",
+	"application/vnd.oasis.opendocument.spreadsheet-template",
+	"application/vnd.oasis.opendocument.presentation-template",
+	"application/vnd.oasis.opendocument.graphics",
+	"application/vnd.oasis.opendocument.graphics-template",
+	"application/vnd.ms-excel.sheet.macroenabled.12",
+	"application/vnd.ms-word.document.macroenabled.12",
+	"application/vnd.ms-word.template.macroenabled.12",
+	"application/vnd.ms-powerpoint.template.macroenabled.12",
+	"application/vnd.ms-powerpoint.presentation.macroenabled.12",
+	"application/java-archive",
+	"application/vnd.rn-realmedia",
+	"application/x-spss-sav",
+	"application/x-ms-regedit",
+	"application/x-ft-windows-registry-hive",
+	"application/x-jmp-data",
+	"application/vnd.apple.keynote",
+	"application/vnd.apple.numbers",
+	"application/vnd.apple.pages",
+	"application/x-iso9660-image"
+];
+// node_modules/file-type/source/parser.js
+const maximumUntrustedSkipSizeInBytes = 16777216;
+var ParserHardLimitError = class extends Error {};
+function getSafeBound(value, maximum, reason) {
+	if (!Number.isFinite(value) || value < 0 || value > maximum) throw new ParserHardLimitError(`${reason} has invalid size ${value} (maximum ${maximum} bytes)`);
+	return value;
+}
+async function safeIgnore(tokenizer, length, { maximumLength = maximumUntrustedSkipSizeInBytes, reason = "skip" } = {}) {
+	const safeLength = getSafeBound(length, maximumLength, reason);
+	await tokenizer.ignore(safeLength);
+}
+async function safeReadBuffer(tokenizer, buffer, options, { maximumLength = buffer.length, reason = "read" } = {}) {
+	const safeLength = getSafeBound(options?.length ?? buffer.length, maximumLength, reason);
+	return tokenizer.readBuffer(buffer, {
+		...options,
+		length: safeLength
+	});
+}
+function checkBytes(buffer, headers, options) {
+	options = {
+		offset: 0,
+		...options
+	};
+	for (const [index, header] of headers.entries()) if (options.mask) {
+		if (header !== (options.mask[index] & buffer[index + options.offset])) return false;
+	} else if (header !== buffer[index + options.offset]) return false;
+	return true;
+}
+function hasUnknownFileSize(tokenizer) {
+	const fileSize = tokenizer.fileInfo.size;
+	return !Number.isFinite(fileSize) || fileSize === Number.MAX_SAFE_INTEGER;
+}
+function hasExceededUnknownSizeScanBudget(tokenizer, startOffset, maximumBytes) {
+	return hasUnknownFileSize(tokenizer) && tokenizer.position - startOffset > maximumBytes;
+}
+// node_modules/file-type/source/detectors/zip.js
+const maximumZipEntrySizeInBytes = 1048576;
+const maximumZipEntryCount = 1024;
+const maximumZipTextEntrySizeInBytes = maximumZipEntrySizeInBytes;
+const recoverableZipErrorMessages = /* @__PURE__ */ new Set([
+	"Unexpected signature",
+	"Encrypted ZIP",
+	"Expected Central-File-Header signature"
+]);
+const recoverableZipErrorMessagePrefixes = ["Unsupported ZIP compression method:", "Expected data-descriptor-signature at position "];
+const recoverableZipErrorCodes = /* @__PURE__ */ new Set([
+	"Z_BUF_ERROR",
+	"Z_DATA_ERROR",
+	"ERR_INVALID_STATE"
+]);
+function isRecoverableZipError(error) {
+	if (error instanceof EndOfStreamError) return true;
+	if (error instanceof ParserHardLimitError || error instanceof ZipLimitError) return true;
+	if (!(error instanceof Error)) return false;
+	if (error instanceof TypeError && error.message.startsWith("Failed to deflate ZIP entry:")) return true;
+	if (recoverableZipErrorMessages.has(error.message)) return true;
+	if (recoverableZipErrorCodes.has(error.code)) return true;
+	for (const prefix of recoverableZipErrorMessagePrefixes) if (error.message.startsWith(prefix)) return true;
+	return false;
+}
+function isZipScanLimitError(error) {
+	return error instanceof ZipLimitError && [
+		"maxTotalScanBytes",
+		"maxTotalDataDescriptorScanBytes",
+		"maxDataDescriptorScanBytes",
+		"maxSkippedEntrySize"
+	].includes(error.limit);
+}
+function canReadZipEntryForDetection(zipHeader, maximumSize = maximumZipEntrySizeInBytes) {
+	const sizes = [zipHeader.compressedSize, zipHeader.uncompressedSize];
+	for (const size of sizes) if (!Number.isFinite(size) || size < 0 || size > maximumSize) return false;
+	return true;
+}
+function createIWorkZipDetectionState() {
+	return {
+		hasDocumentEntry: false,
+		hasMasterSlideEntry: false,
+		hasTablesEntry: false,
+		hasCalculationEngineEntry: false
+	};
+}
+function updateIWorkZipDetectionStateFromFilename(iWorkState, filename) {
+	if (filename === "Index/Document.iwa") iWorkState.hasDocumentEntry = true;
+	if (filename.startsWith("Index/MasterSlide")) iWorkState.hasMasterSlideEntry = true;
+	if (filename.startsWith("Index/Tables/")) iWorkState.hasTablesEntry = true;
+	if (filename === "Index/CalculationEngine.iwa") iWorkState.hasCalculationEngineEntry = true;
+}
+function getIWorkFileTypeFromZipEntries(iWorkState) {
+	if (!iWorkState.hasDocumentEntry) return;
+	if (iWorkState.hasMasterSlideEntry) return {
+		ext: "key",
+		mime: "application/vnd.apple.keynote"
+	};
+	if (iWorkState.hasTablesEntry) return {
+		ext: "numbers",
+		mime: "application/vnd.apple.numbers"
+	};
+	return {
+		ext: "pages",
+		mime: "application/vnd.apple.pages"
+	};
+}
+function getFileTypeFromMimeType(mimeType) {
+	mimeType = mimeType.toLowerCase();
+	switch (mimeType) {
+		case "application/epub+zip": return {
+			ext: "epub",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.text": return {
+			ext: "odt",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.text-template": return {
+			ext: "ott",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.spreadsheet": return {
+			ext: "ods",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.spreadsheet-template": return {
+			ext: "ots",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.presentation": return {
+			ext: "odp",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.presentation-template": return {
+			ext: "otp",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.graphics": return {
+			ext: "odg",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.graphics-template": return {
+			ext: "otg",
+			mime: mimeType
+		};
+		case "application/vnd.openxmlformats-officedocument.presentationml.slideshow": return {
+			ext: "ppsx",
+			mime: mimeType
+		};
+		case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": return {
+			ext: "xlsx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-excel.sheet.macroenabled": return {
+			ext: "xlsm",
+			mime: "application/vnd.ms-excel.sheet.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.spreadsheetml.template": return {
+			ext: "xltx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-excel.template.macroenabled": return {
+			ext: "xltm",
+			mime: "application/vnd.ms-excel.template.macroenabled.12"
+		};
+		case "application/vnd.ms-powerpoint.slideshow.macroenabled": return {
+			ext: "ppsm",
+			mime: "application/vnd.ms-powerpoint.slideshow.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": return {
+			ext: "docx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-word.document.macroenabled": return {
+			ext: "docm",
+			mime: "application/vnd.ms-word.document.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.wordprocessingml.template": return {
+			ext: "dotx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-word.template.macroenabledtemplate": return {
+			ext: "dotm",
+			mime: "application/vnd.ms-word.template.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.presentationml.template": return {
+			ext: "potx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-powerpoint.template.macroenabled": return {
+			ext: "potm",
+			mime: "application/vnd.ms-powerpoint.template.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.presentationml.presentation": return {
+			ext: "pptx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-powerpoint.presentation.macroenabled": return {
+			ext: "pptm",
+			mime: "application/vnd.ms-powerpoint.presentation.macroenabled.12"
+		};
+		case "application/vnd.ms-visio.drawing": return {
+			ext: "vsdx",
+			mime: "application/vnd.visio"
+		};
+		case "application/vnd.ms-package.3dmanufacturing-3dmodel+xml": return {
+			ext: "3mf",
+			mime: "model/3mf"
+		};
+	}
+}
+function createOpenXmlZipDetectionState() {
+	return {
+		hasContentTypesEntry: false,
+		hasParsedContentTypesEntry: false,
+		isParsingContentTypes: false,
+		hasUnparseableContentTypes: false,
+		hasWordDirectory: false,
+		hasPresentationDirectory: false,
+		hasSpreadsheetDirectory: false,
+		hasThreeDimensionalModelEntry: false
+	};
+}
+function updateOpenXmlZipDetectionStateFromFilename(openXmlState, filename) {
+	if (filename.startsWith("word/")) openXmlState.hasWordDirectory = true;
+	if (filename.startsWith("ppt/")) openXmlState.hasPresentationDirectory = true;
+	if (filename.startsWith("xl/")) openXmlState.hasSpreadsheetDirectory = true;
+	if (filename.startsWith("3D/") && filename.endsWith(".model")) openXmlState.hasThreeDimensionalModelEntry = true;
+}
+function getOpenXmlFileTypeFromDirectoryNames(openXmlState) {
+	if (openXmlState.hasWordDirectory) return {
+		ext: "docx",
+		mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	};
+	if (openXmlState.hasPresentationDirectory) return {
+		ext: "pptx",
+		mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+	};
+	if (openXmlState.hasSpreadsheetDirectory) return {
+		ext: "xlsx",
+		mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	};
+	if (openXmlState.hasThreeDimensionalModelEntry) return {
+		ext: "3mf",
+		mime: "model/3mf"
+	};
+}
+function getOpenXmlFileTypeFromZipEntries(openXmlState) {
+	if (!openXmlState.hasContentTypesEntry || openXmlState.hasUnparseableContentTypes || openXmlState.isParsingContentTypes || openXmlState.hasParsedContentTypesEntry) return;
+	return getOpenXmlFileTypeFromDirectoryNames(openXmlState);
+}
+function getOpenXmlMimeTypeFromContentTypesXml(xmlContent) {
+	const endPosition = xmlContent.indexOf(".main+xml\"");
+	if (endPosition === -1) {
+		const mimeType = "application/vnd.ms-package.3dmanufacturing-3dmodel+xml";
+		if (xmlContent.includes(`ContentType="${mimeType}"`)) return mimeType;
+		return;
+	}
+	const truncatedContent = xmlContent.slice(0, endPosition);
+	const firstQuotePosition = truncatedContent.lastIndexOf("\"");
+	return truncatedContent.slice(firstQuotePosition + 1);
+}
+async function detectZip(tokenizer) {
+	let fileType;
+	const openXmlState = createOpenXmlZipDetectionState();
+	const iWorkState = createIWorkZipDetectionState();
+	try {
+		await new ZipHandler(tokenizer, {
+			useCentralDirectory: false,
+			allowTruncatedDataDescriptor: true,
+			maxEntryCount: maximumZipEntryCount,
+			maxTotalScanBytes: hasUnknownFileSize(tokenizer) ? maximumUntrustedSkipSizeInBytes : 1e400,
+			maxTotalDataDescriptorScanBytes: hasUnknownFileSize(tokenizer) ? 1e400 : maximumZipEntrySizeInBytes,
+			maxSkippedEntrySize: hasUnknownFileSize(tokenizer) ? maximumZipEntrySizeInBytes : 1e400,
+			maxDataDescriptorScanBytes: maximumZipEntrySizeInBytes,
+			maxCompressedSize: maximumZipTextEntrySizeInBytes,
+			maxUncompressedSize: maximumZipTextEntrySizeInBytes
+		}).unzip((zipHeader) => {
+			updateOpenXmlZipDetectionStateFromFilename(openXmlState, zipHeader.filename);
+			updateIWorkZipDetectionStateFromFilename(iWorkState, zipHeader.filename);
+			if (iWorkState.hasDocumentEntry && (iWorkState.hasMasterSlideEntry || iWorkState.hasTablesEntry)) {
+				fileType = getIWorkFileTypeFromZipEntries(iWorkState);
+				return { stop: true };
+			}
+			const isOpenXmlContentTypesEntry = zipHeader.filename === "[Content_Types].xml";
+			const openXmlFileTypeFromEntries = getOpenXmlFileTypeFromZipEntries(openXmlState);
+			if (!isOpenXmlContentTypesEntry && openXmlFileTypeFromEntries) {
+				fileType = openXmlFileTypeFromEntries;
+				return { stop: true };
+			}
+			switch (zipHeader.filename) {
+				case "META-INF/mozilla.rsa":
+					fileType = {
+						ext: "xpi",
+						mime: "application/x-xpinstall"
+					};
+					return { stop: true };
+				case "META-INF/MANIFEST.MF":
+					fileType = {
+						ext: "jar",
+						mime: "application/java-archive"
+					};
+					return { stop: true };
+				case "mimetype":
+					if (!canReadZipEntryForDetection(zipHeader, maximumZipTextEntrySizeInBytes)) return {};
+					return {
+						async handler(fileData) {
+							fileType = getFileTypeFromMimeType(new TextDecoder("utf-8").decode(fileData).trim());
+						},
+						stop: true
+					};
+				case "[Content_Types].xml":
+					openXmlState.hasContentTypesEntry = true;
+					if (!canReadZipEntryForDetection(zipHeader, maximumZipTextEntrySizeInBytes)) {
+						openXmlState.hasUnparseableContentTypes = true;
+						return {};
+					}
+					openXmlState.isParsingContentTypes = true;
+					return {
+						async handler(fileData) {
+							const mimeType = getOpenXmlMimeTypeFromContentTypesXml(new TextDecoder("utf-8").decode(fileData));
+							if (mimeType) fileType = getFileTypeFromMimeType(mimeType);
+							openXmlState.hasParsedContentTypesEntry = true;
+							openXmlState.isParsingContentTypes = false;
+						},
+						stop: true
+					};
+				default:
+					if (/classes\d*\.dex/v.test(zipHeader.filename)) {
+						fileType = {
+							ext: "apk",
+							mime: "application/vnd.android.package-archive"
+						};
+						return { stop: true };
+					}
+					return {};
+			}
+		});
+	} catch (error) {
+		if (!isRecoverableZipError(error)) throw error;
+		if (openXmlState.isParsingContentTypes) {
+			openXmlState.isParsingContentTypes = false;
+			openXmlState.hasUnparseableContentTypes = true;
+		}
+		if (!fileType && (error instanceof EndOfStreamError || error instanceof ParserHardLimitError || isZipScanLimitError(error)) && !openXmlState.hasContentTypesEntry) fileType = getOpenXmlFileTypeFromDirectoryNames(openXmlState);
+	}
+	const iWorkFileType = hasUnknownFileSize(tokenizer) && iWorkState.hasDocumentEntry && !iWorkState.hasMasterSlideEntry && !iWorkState.hasTablesEntry && !iWorkState.hasCalculationEngineEntry ? void 0 : getIWorkFileTypeFromZipEntries(iWorkState);
+	return fileType ?? getOpenXmlFileTypeFromZipEntries(openXmlState) ?? iWorkFileType ?? {
+		ext: "zip",
+		mime: "application/zip"
+	};
+}
+// node_modules/file-type/source/detectors/ebml.js
+const maximumEbmlDocumentTypeSizeInBytes = 64;
+const maximumEbmlElementPayloadSizeInBytes = 1048576;
+const maximumEbmlElementCount = 256;
+async function detectEbml(tokenizer) {
+	async function readField(input) {
+		const msb = await input.peekNumber(UINT8);
+		let mask = 128;
+		let ic = 0;
+		while (mask !== 0 && (msb & mask) === 0) {
+			++ic;
+			mask >>= 1;
+		}
+		const id = new Uint8Array(ic + 1);
+		await safeReadBuffer(input, id, void 0, {
+			maximumLength: id.length,
+			reason: "EBML field"
+		});
+		return id;
+	}
+	async function readElement(input) {
+		const idField = await readField(input);
+		const lengthField = await readField(input);
+		lengthField[0] ^= 128 >> lengthField.length - 1;
+		const nrLength = Math.min(6, lengthField.length);
+		const idView = new DataView(idField.buffer);
+		const lengthView = new DataView(lengthField.buffer, lengthField.length - nrLength, nrLength);
+		return {
+			id: getUintBE(idView),
+			len: getUintBE(lengthView)
+		};
+	}
+	const isUnknownFileSize = hasUnknownFileSize(tokenizer);
+	async function readChildren(header) {
+		let ebmlElementCount = 0;
+		while (header.remaining > 0) {
+			ebmlElementCount++;
+			if (ebmlElementCount > maximumEbmlElementCount) return;
+			if (hasExceededUnknownSizeScanBudget(tokenizer, ebmlScanStart, 16777216)) return;
+			const previousPosition = tokenizer.position;
+			const element = await readElement(header);
+			if (element.id === 17026) {
+				if (element.len > maximumEbmlDocumentTypeSizeInBytes) return;
+				const documentTypeLength = getSafeBound(element.len, maximumEbmlDocumentTypeSizeInBytes, "EBML DocType");
+				return (await header.readToken(new StringType(documentTypeLength))).split("\0", 1)[0];
+			}
+			if (isUnknownFileSize && (!Number.isFinite(element.len) || element.len < 0 || element.len > maximumEbmlElementPayloadSizeInBytes)) return;
+			await safeIgnore(header, element.len, {
+				maximumLength: isUnknownFileSize ? maximumEbmlElementPayloadSizeInBytes : tokenizer.fileInfo.size,
+				reason: "EBML payload"
+			});
+			if (tokenizer.position <= previousPosition) return;
+		}
+	}
+	const rootElement = await readElement(tokenizer);
+	const ebmlScanStart = tokenizer.position;
+	const header = createTokenizerView(tokenizer, rootElement.len);
+	let documentType;
+	try {
+		documentType = await readChildren(header);
+	} catch (error) {
+		if (error instanceof TokenizerBoundaryError) return;
+		throw error;
+	} finally {
+		await header.close();
+	}
+	switch (documentType) {
+		case "webm": return {
+			ext: "webm",
+			mime: "video/webm"
+		};
+		case "matroska": return {
+			ext: "mkv",
+			mime: "video/matroska"
+		};
+	}
+}
+// node_modules/file-type/source/detectors/png.js
+const maximumPngChunkCount = 512;
+const maximumPngStreamScanBudgetInBytes = 16777216;
+const maximumPngChunkSizeInBytes = 1048576;
+function isPngAncillaryChunk(type) {
+	return (type.codePointAt(0) & 32) !== 0;
+}
+async function detectPng(tokenizer) {
+	const pngFileType = {
+		ext: "png",
+		mime: "image/png"
+	};
+	const apngFileType = {
+		ext: "apng",
+		mime: "image/apng"
+	};
+	await tokenizer.ignore(8);
+	async function readChunkHeader() {
+		return {
+			length: await tokenizer.readToken(INT32_BE),
+			type: await tokenizer.readToken(new StringType(4, "latin1"))
+		};
+	}
+	const isUnknownPngStream = hasUnknownFileSize(tokenizer);
+	const pngScanStart = tokenizer.position;
+	let pngChunkCount = 0;
+	let hasSeenImageHeader = false;
+	do {
+		pngChunkCount++;
+		if (pngChunkCount > maximumPngChunkCount) break;
+		if (hasExceededUnknownSizeScanBudget(tokenizer, pngScanStart, maximumPngStreamScanBudgetInBytes)) break;
+		const previousPosition = tokenizer.position;
+		const chunk = await readChunkHeader();
+		if (chunk.length < 0) return;
+		if (chunk.type === "IHDR") {
+			if (chunk.length !== 13) return;
+			hasSeenImageHeader = true;
+		}
+		switch (chunk.type) {
+			case "IDAT": return pngFileType;
+			case "acTL": return apngFileType;
+			default:
+				if (!hasSeenImageHeader && chunk.type !== "CgBI") return;
+				if (isUnknownPngStream && chunk.length > maximumPngChunkSizeInBytes) return hasSeenImageHeader && isPngAncillaryChunk(chunk.type) ? pngFileType : void 0;
+				try {
+					await safeIgnore(tokenizer, chunk.length + 4, {
+						maximumLength: isUnknownPngStream ? 1048580 : tokenizer.fileInfo.size,
+						reason: "PNG chunk payload"
+					});
+				} catch (error) {
+					if (!isUnknownPngStream && (error instanceof ParserHardLimitError || error instanceof EndOfStreamError)) return pngFileType;
+					throw error;
+				}
+		}
+		if (tokenizer.position <= previousPosition) break;
+	} while (tokenizer.position + 8 < tokenizer.fileInfo.size);
+	return pngFileType;
+}
+// node_modules/file-type/source/detectors/asf.js
+const maximumAsfHeaderObjectCount = 512;
+const maximumAsfHeaderPayloadSizeInBytes = 1048576;
+async function detectAsf(tokenizer) {
+	let isMalformedAsf = false;
+	try {
+		async function readHeader() {
+			const guid = /* @__PURE__ */ new Uint8Array(16);
+			await safeReadBuffer(tokenizer, guid, void 0, {
+				maximumLength: guid.length,
+				reason: "ASF header GUID"
+			});
+			return {
+				id: guid,
+				size: Number(await tokenizer.readToken(UINT64_LE))
+			};
+		}
+		await safeIgnore(tokenizer, 30, {
+			maximumLength: 30,
+			reason: "ASF header prelude"
+		});
+		const isUnknownFileSize = hasUnknownFileSize(tokenizer);
+		const asfHeaderScanStart = tokenizer.position;
+		let asfHeaderObjectCount = 0;
+		while (tokenizer.position + 24 < tokenizer.fileInfo.size) {
+			asfHeaderObjectCount++;
+			if (asfHeaderObjectCount > maximumAsfHeaderObjectCount) break;
+			if (hasExceededUnknownSizeScanBudget(tokenizer, asfHeaderScanStart, 16777216)) break;
+			const previousPosition = tokenizer.position;
+			const header = await readHeader();
+			let payload = header.size - 24;
+			if (!Number.isFinite(payload) || payload < 0) {
+				isMalformedAsf = true;
+				break;
+			}
+			if (checkBytes(header.id, [
+				145,
+				7,
+				220,
+				183,
+				183,
+				169,
+				207,
+				17,
+				142,
+				230,
+				0,
+				192,
+				12,
+				32,
+				83,
+				101
+			])) {
+				const typeId = /* @__PURE__ */ new Uint8Array(16);
+				payload -= await safeReadBuffer(tokenizer, typeId, void 0, {
+					maximumLength: typeId.length,
+					reason: "ASF stream type GUID"
+				});
+				if (checkBytes(typeId, [
+					64,
+					158,
+					105,
+					248,
+					77,
+					91,
+					207,
+					17,
+					168,
+					253,
+					0,
+					128,
+					95,
+					92,
+					68,
+					43
+				])) return {
+					ext: "asf",
+					mime: "audio/x-ms-asf"
+				};
+				if (checkBytes(typeId, [
+					192,
+					239,
+					25,
+					188,
+					77,
+					91,
+					207,
+					17,
+					168,
+					253,
+					0,
+					128,
+					95,
+					92,
+					68,
+					43
+				])) return {
+					ext: "asf",
+					mime: "video/x-ms-asf"
+				};
+				break;
+			}
+			if (isUnknownFileSize && payload > maximumAsfHeaderPayloadSizeInBytes) {
+				isMalformedAsf = true;
+				break;
+			}
+			await safeIgnore(tokenizer, payload, {
+				maximumLength: isUnknownFileSize ? maximumAsfHeaderPayloadSizeInBytes : tokenizer.fileInfo.size,
+				reason: "ASF header payload"
+			});
+			if (tokenizer.position <= previousPosition) {
+				isMalformedAsf = true;
+				break;
+			}
+		}
+	} catch (error) {
+		if (error instanceof EndOfStreamError || error instanceof ParserHardLimitError) {
+			if (hasUnknownFileSize(tokenizer)) isMalformedAsf = true;
+		} else throw error;
+	}
+	if (isMalformedAsf) return;
+	return {
+		ext: "asf",
+		mime: "application/vnd.ms-asf"
+	};
+}
+// node_modules/file-type/source/index.js
+/**
+Primary entry point, Node.js specific entry point is index.js
+*/
+const reasonableDetectionSizeInBytes = 4100;
+const maximumMpegOffsetTolerance = 4096;
+const maximumNestedGzipDetectionSizeInBytes = maximumUntrustedSkipSizeInBytes;
+const maximumNestedGzipProbeDepth = 1;
+const unknownSizeGzipProbeTimeoutInMilliseconds = 100;
+const maximumId3HeaderSizeInBytes = maximumUntrustedSkipSizeInBytes;
+const maximumTiffTagCount = 512;
+const maximumDetectionReentryCount = 256;
+const maximumTiffStreamIfdOffsetInBytes = 1048576;
+const maximumTiffIfdOffsetInBytes = maximumUntrustedSkipSizeInBytes;
+function normalizeSampleSize(sampleSize) {
+	if (!Number.isFinite(sampleSize)) return reasonableDetectionSizeInBytes;
+	return Math.max(1, Math.trunc(sampleSize));
+}
+function normalizeMpegOffsetTolerance(mpegOffsetTolerance) {
+	if (!Number.isFinite(mpegOffsetTolerance)) return 0;
+	return Math.max(0, Math.min(maximumMpegOffsetTolerance, Math.trunc(mpegOffsetTolerance)));
+}
+function getKnownFileSizeOrMaximum(fileSize) {
+	if (!Number.isFinite(fileSize)) return Number.MAX_SAFE_INTEGER;
+	return Math.max(0, fileSize);
+}
+function importAtRuntime(specifier) {
+	return import(
+		/* @vite-ignore */
+		/* webpackIgnore: true */
+		specifier
+);
+}
+function toDefaultStream(stream) {
+	return stream.pipeThrough(new TransformStream());
+}
+function createByteLimitedReadableStream(stream, maximumBytes) {
+	const reader = stream.getReader();
+	let emittedBytes = 0;
+	let isSourceDone = false;
+	let isSourceCanceled = false;
+	const cancelSource = async (reason) => {
+		if (isSourceDone || isSourceCanceled) return;
+		isSourceCanceled = true;
+		await reader.cancel(reason);
+	};
+	return new ReadableStream({
+		async pull(controller) {
+			if (emittedBytes >= maximumBytes) {
+				controller.close();
+				await cancelSource();
+				return;
+			}
+			const { done, value } = await reader.read();
+			if (done || !value) {
+				isSourceDone = true;
+				controller.close();
+				return;
+			}
+			const remainingBytes = maximumBytes - emittedBytes;
+			if (value.length > remainingBytes) {
+				controller.enqueue(value.subarray(0, remainingBytes));
+				emittedBytes += remainingBytes;
+				controller.close();
+				await cancelSource();
+				return;
+			}
+			controller.enqueue(value);
+			emittedBytes += value.length;
+		},
+		async cancel(reason) {
+			await cancelSource(reason);
+		}
+	});
+}
+async function fileTypeFromBuffer(input, options) {
+	return new FileTypeParser(options).fromBuffer(input);
+}
+var FileTypeParser = class FileTypeParser {
+	buffer;
+	tokenizer;
+	detectionReentryCount;
+	constructor(options) {
+		const normalizedMpegOffsetTolerance = normalizeMpegOffsetTolerance(options?.mpegOffsetTolerance);
+		const maxBufferSize = options?.maxBufferSize ?? 1e400;
+		if (maxBufferSize !== 1e400 && (!Number.isSafeInteger(maxBufferSize) || maxBufferSize <= 0)) throw new RangeError("maxBufferSize must be a positive safe integer or Infinity");
+		this.options = {
+			...options,
+			mpegOffsetTolerance: normalizedMpegOffsetTolerance
+		};
+		this.detectors = [
+			...this.options.customDetectors ?? [],
+			{
+				id: "core",
+				detect: (tokenizer) => this.detectConfident(tokenizer)
+			},
+			{
+				id: "core.imprecise",
+				detect: (tokenizer) => this.detectImprecise(tokenizer)
+			}
+		];
+		this.tokenizerOptions = {
+			abortSignal: this.options.signal,
+			maxBufferSize
+		};
+		this.gzipProbeDepth = 0;
+	}
+	getTokenizerOptions() {
+		return { ...this.tokenizerOptions };
+	}
+	createTokenizerFromWebStream(stream) {
+		return fromWebStream(toDefaultStream(stream), this.getTokenizerOptions());
+	}
+	async parseTokenizer(tokenizer, detectionReentryCount = 0) {
+		this.detectionReentryCount = detectionReentryCount;
+		const initialPosition = tokenizer.position;
+		for (const detector of this.detectors) {
+			let fileType;
+			try {
+				fileType = await detector.detect(tokenizer);
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				if (error instanceof ParserHardLimitError) return;
+				throw error;
+			}
+			if (fileType) return fileType;
+			if (initialPosition !== tokenizer.position) return;
+		}
+	}
+	async fromTokenizer(tokenizer) {
+		try {
+			return await this.parseTokenizer(tokenizer);
+		} catch (error) {
+			this.options.signal?.throwIfAborted();
+			throw error;
+		} finally {
+			await tokenizer.close();
+		}
+	}
+	async fromBuffer(input) {
+		if (!(input instanceof Uint8Array || input instanceof ArrayBuffer)) throw new TypeError(`Expected the \`input\` argument to be of type \`Uint8Array\` or \`ArrayBuffer\`, got \`${typeof input}\``);
+		const buffer = input instanceof Uint8Array ? input : new Uint8Array(input);
+		if (!(buffer?.length > 1)) return;
+		return this.fromTokenizer(fromBuffer(buffer, this.getTokenizerOptions()));
+	}
+	async fromBlob(blob) {
+		this.options.signal?.throwIfAborted();
+		const tokenizer = fromBlob(blob, this.getTokenizerOptions());
+		return this.fromTokenizer(tokenizer);
+	}
+	async fromStream(stream) {
+		this.options.signal?.throwIfAborted();
+		const tokenizer = this.createTokenizerFromWebStream(stream);
+		return this.fromTokenizer(tokenizer);
+	}
+	async fromFile(path) {
+		this.options.signal?.throwIfAborted();
+		const { fromFile, NotRegularFileError } = await importAtRuntime("strtok3");
+		let tokenizer;
+		try {
+			tokenizer = await fromFile(path, {
+				...this.getTokenizerOptions(),
+				regularFileOnly: true
+			});
+		} catch (error) {
+			if (error instanceof NotRegularFileError) return;
+			throw error;
+		}
+		return this.fromTokenizer(tokenizer);
+	}
+	async toDetectionStream(stream, options) {
+		this.options.signal?.throwIfAborted();
+		const sampleSize = normalizeSampleSize(options?.sampleSize ?? 4100);
+		let detectedFileType;
+		let hasStreamEnded = false;
+		const reader = stream.getReader();
+		const { signal } = this.options;
+		const onAbort = () => {
+			reader.cancel(signal.reason).catch(() => {});
+		};
+		const chunks = [];
+		let totalSize = 0;
+		try {
+			signal?.addEventListener("abort", onAbort, { once: true });
+			signal?.throwIfAborted();
+			while (totalSize < sampleSize) {
+				const { value, done } = await reader.read();
+				signal?.throwIfAborted();
+				if (done || !value) {
+					hasStreamEnded = true;
+					break;
+				}
+				chunks.push(value);
+				totalSize += value.length;
+			}
+			if (!hasStreamEnded && totalSize === sampleSize) {
+				const { value, done } = await reader.read();
+				signal?.throwIfAborted();
+				if (done || !value) hasStreamEnded = true;
+				else {
+					chunks.push(value);
+					totalSize += value.length;
+				}
+			}
+		} finally {
+			signal?.removeEventListener("abort", onAbort);
+			reader.releaseLock();
+		}
+		if (totalSize > 0) {
+			const sample = chunks.length === 1 ? chunks[0] : concatUint8Arrays(chunks);
+			try {
+				detectedFileType = await this.fromBuffer(sample.subarray(0, sampleSize));
+			} catch (error) {
+				if (!(error instanceof EndOfStreamError)) throw error;
+				detectedFileType = void 0;
+			}
+			if (!hasStreamEnded && detectedFileType?.ext === "pages") detectedFileType = {
+				ext: "zip",
+				mime: "application/zip"
+			};
+		}
+		const transformStream = new TransformStream({
+			start(controller) {
+				for (const chunk of chunks) controller.enqueue(chunk);
+			},
+			transform(chunk, controller) {
+				controller.enqueue(chunk);
+			}
+		});
+		const newStream = stream.pipeThrough(transformStream);
+		newStream.fileType = detectedFileType;
+		return newStream;
+	}
+	async detectGzip(tokenizer) {
+		if (this.gzipProbeDepth >= maximumNestedGzipProbeDepth) return {
+			ext: "gz",
+			mime: "application/gzip"
+		};
+		const limitedInflatedStream = createByteLimitedReadableStream(new GzipHandler(tokenizer).inflate(), maximumNestedGzipDetectionSizeInBytes);
+		const hasUnknownSize = hasUnknownFileSize(tokenizer);
+		let timeout;
+		let probeSignal = this.options.signal;
+		let probeParser;
+		let compressedFileType;
+		if (hasUnknownSize) {
+			const timeoutController = new AbortController();
+			timeout = setTimeout(() => {
+				timeoutController.abort(new DOMException(`Operation timed out after ${unknownSizeGzipProbeTimeoutInMilliseconds} ms`, "TimeoutError"));
+			}, unknownSizeGzipProbeTimeoutInMilliseconds);
+			probeSignal = this.options.signal === void 0 ? timeoutController.signal : AbortSignal.any([this.options.signal, timeoutController.signal]);
+			probeParser = new FileTypeParser({
+				...this.options,
+				signal: probeSignal
+			});
+			probeParser.gzipProbeDepth = this.gzipProbeDepth + 1;
+		} else this.gzipProbeDepth++;
+		try {
+			compressedFileType = await (probeParser ?? this).fromStream(limitedInflatedStream);
+		} catch (error) {
+			if (error?.name === "AbortError" && !probeSignal?.aborted) throw error;
+		} finally {
+			clearTimeout(timeout);
+			if (!hasUnknownSize) this.gzipProbeDepth--;
+		}
+		this.options.signal?.throwIfAborted();
+		if (compressedFileType?.ext === "tar") return {
+			ext: "tar.gz",
+			mime: "application/gzip"
+		};
+		return {
+			ext: "gz",
+			mime: "application/gzip"
+		};
+	}
+	check(header, options) {
+		return checkBytes(this.buffer, header, options);
+	}
+	checkString(header, options) {
+		return this.check(stringToBytes(header, options?.encoding), options);
+	}
+	async detectConfident(tokenizer) {
+		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
+		if (tokenizer.fileInfo.size === void 0) tokenizer.fileInfo.size = Number.MAX_SAFE_INTEGER;
+		this.tokenizer = tokenizer;
+		if (hasUnknownFileSize(tokenizer)) {
+			await tokenizer.peekBuffer(this.buffer, {
+				length: 3,
+				mayBeLess: true
+			});
+			if (this.check([
+				31,
+				139,
+				8
+			])) return this.detectGzip(tokenizer);
+		}
+		await tokenizer.peekBuffer(this.buffer, {
+			length: 32,
+			mayBeLess: true
+		});
+		if (this.check([66, 77])) return {
+			ext: "bmp",
+			mime: "image/bmp"
+		};
+		if (this.check([11, 119])) return {
+			ext: "ac3",
+			mime: "audio/vnd.dolby.dd-raw"
+		};
+		if (this.check([120, 1])) return {
+			ext: "dmg",
+			mime: "application/x-apple-diskimage"
+		};
+		if (this.check([77, 90])) return {
+			ext: "exe",
+			mime: "application/x-msdownload"
+		};
+		if (this.check([37, 33])) {
+			await tokenizer.peekBuffer(this.buffer, {
+				length: 24,
+				mayBeLess: true
+			});
+			if (this.checkString("PS-Adobe-", { offset: 2 }) && this.checkString(" EPSF-", { offset: 14 })) return {
+				ext: "eps",
+				mime: "application/eps"
+			};
+			return {
+				ext: "ps",
+				mime: "application/postscript"
+			};
+		}
+		if (this.check([31, 160]) || this.check([31, 157])) return {
+			ext: "Z",
+			mime: "application/x-compress"
+		};
+		if (this.check([199, 113])) return {
+			ext: "cpio",
+			mime: "application/x-cpio"
+		};
+		if (this.check([96, 234])) return {
+			ext: "arj",
+			mime: "application/x-arj"
+		};
+		if (this.check([
+			239,
+			187,
+			191
+		])) {
+			if (this.detectionReentryCount >= maximumDetectionReentryCount) return;
+			this.detectionReentryCount++;
+			await this.tokenizer.ignore(3);
+			return this.detectConfident(tokenizer);
+		}
+		if (this.check([
+			71,
+			73,
+			70
+		])) return {
+			ext: "gif",
+			mime: "image/gif"
+		};
+		if (this.check([
+			73,
+			73,
+			188
+		])) return {
+			ext: "jxr",
+			mime: "image/vnd.ms-photo"
+		};
+		if (this.check([
+			31,
+			139,
+			8
+		])) return this.detectGzip(tokenizer);
+		if (this.check([
+			66,
+			90,
+			104
+		])) return {
+			ext: "bz2",
+			mime: "application/x-bzip2"
+		};
+		if (this.checkString("ID3")) {
+			await safeIgnore(tokenizer, 6, {
+				maximumLength: 6,
+				reason: "ID3 header prefix"
+			});
+			const id3HeaderLength = await tokenizer.readToken(uint32SyncSafeToken);
+			const isUnknownFileSize = hasUnknownFileSize(tokenizer);
+			if (!Number.isFinite(id3HeaderLength) || id3HeaderLength < 0 || isUnknownFileSize && (id3HeaderLength > maximumId3HeaderSizeInBytes || tokenizer.position + id3HeaderLength > maximumId3HeaderSizeInBytes)) return;
+			if (tokenizer.position + id3HeaderLength > tokenizer.fileInfo.size) {
+				if (isUnknownFileSize) return;
+				return {
+					ext: "mp3",
+					mime: "audio/mpeg"
+				};
+			}
+			try {
+				await safeIgnore(tokenizer, id3HeaderLength, {
+					maximumLength: isUnknownFileSize ? maximumId3HeaderSizeInBytes : tokenizer.fileInfo.size,
+					reason: "ID3 payload"
+				});
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				throw error;
+			}
+			if (this.detectionReentryCount >= maximumDetectionReentryCount) return;
+			this.detectionReentryCount++;
+			return this.parseTokenizer(tokenizer, this.detectionReentryCount);
+		}
+		if (this.checkString("MP+")) return {
+			ext: "mpc",
+			mime: "audio/x-musepack"
+		};
+		if ((this.buffer[0] === 67 || this.buffer[0] === 70) && this.check([87, 83], { offset: 1 })) return {
+			ext: "swf",
+			mime: "application/x-shockwave-flash"
+		};
+		if (this.check([
+			255,
+			216,
+			255
+		])) {
+			if (this.check([247], { offset: 3 })) return {
+				ext: "jls",
+				mime: "image/jls"
+			};
+			return {
+				ext: "jpg",
+				mime: "image/jpeg"
+			};
+		}
+		if (this.check([
+			79,
+			98,
+			106,
+			1
+		])) return {
+			ext: "avro",
+			mime: "application/avro"
+		};
+		if (this.checkString("FLIF")) return {
+			ext: "flif",
+			mime: "image/flif"
+		};
+		if (this.checkString("8BPS")) return {
+			ext: "psd",
+			mime: "image/vnd.adobe.photoshop"
+		};
+		if (this.checkString("MPCK")) return {
+			ext: "mpc",
+			mime: "audio/x-musepack"
+		};
+		if (this.checkString("FORM") && (this.checkString("AIFF", { offset: 8 }) || this.checkString("AIFC", { offset: 8 }))) return {
+			ext: "aif",
+			mime: "audio/aiff"
+		};
+		if (this.checkString("caff") && this.check([0, 1], { offset: 4 }) && this.checkString("desc", { offset: 8 })) return {
+			ext: "caf",
+			mime: "audio/x-caf"
+		};
+		if (this.checkString("icns", { offset: 0 })) return {
+			ext: "icns",
+			mime: "image/icns"
+		};
+		if (this.check([
+			80,
+			75,
+			3,
+			4
+		])) return detectZip(tokenizer);
+		if (this.checkString("OggS")) {
+			await tokenizer.ignore(28);
+			const type = /* @__PURE__ */ new Uint8Array(8);
+			await tokenizer.readBuffer(type);
+			if (checkBytes(type, [
+				79,
+				112,
+				117,
+				115,
+				72,
+				101,
+				97,
+				100
+			])) return {
+				ext: "opus",
+				mime: "audio/ogg; codecs=opus"
+			};
+			if (checkBytes(type, [
+				128,
+				116,
+				104,
+				101,
+				111,
+				114,
+				97
+			])) return {
+				ext: "ogv",
+				mime: "video/ogg"
+			};
+			if (checkBytes(type, [
+				1,
+				118,
+				105,
+				100,
+				101,
+				111,
+				0
+			])) return {
+				ext: "ogm",
+				mime: "video/ogg"
+			};
+			if (checkBytes(type, [
+				127,
+				70,
+				76,
+				65,
+				67
+			])) return {
+				ext: "oga",
+				mime: "audio/ogg"
+			};
+			if (checkBytes(type, [
+				83,
+				112,
+				101,
+				101,
+				120,
+				32,
+				32
+			])) return {
+				ext: "spx",
+				mime: "audio/ogg"
+			};
+			if (checkBytes(type, [
+				1,
+				118,
+				111,
+				114,
+				98,
+				105,
+				115
+			])) return {
+				ext: "ogg",
+				mime: "audio/ogg"
+			};
+			return {
+				ext: "ogx",
+				mime: "application/ogg"
+			};
+		}
+		if (this.check([80, 75]) && [
+			3,
+			5,
+			7
+		].includes(this.buffer[2]) && [
+			4,
+			6,
+			8
+		].includes(this.buffer[3])) return {
+			ext: "zip",
+			mime: "application/zip"
+		};
+		if (this.checkString("MThd")) return {
+			ext: "mid",
+			mime: "audio/midi"
+		};
+		if (this.checkString("wOFF") && (this.check([
+			0,
+			1,
+			0,
+			0
+		], { offset: 4 }) || this.checkString("OTTO", { offset: 4 }))) return {
+			ext: "woff",
+			mime: "font/woff"
+		};
+		if (this.checkString("wOF2") && (this.check([
+			0,
+			1,
+			0,
+			0
+		], { offset: 4 }) || this.checkString("OTTO", { offset: 4 }))) return {
+			ext: "woff2",
+			mime: "font/woff2"
+		};
+		if (this.check([
+			212,
+			195,
+			178,
+			161
+		]) || this.check([
+			161,
+			178,
+			195,
+			212
+		])) return {
+			ext: "pcap",
+			mime: "application/vnd.tcpdump.pcap"
+		};
+		if (this.checkString("DSD ")) return {
+			ext: "dsf",
+			mime: "audio/x-dsf"
+		};
+		if (this.checkString("LZIP")) return {
+			ext: "lz",
+			mime: "application/lzip"
+		};
+		if (this.checkString("fLaC")) return {
+			ext: "flac",
+			mime: "audio/flac"
+		};
+		if (this.check([
+			66,
+			80,
+			71,
+			251
+		])) return {
+			ext: "bpg",
+			mime: "image/bpg"
+		};
+		if (this.checkString("wvpk")) return {
+			ext: "wv",
+			mime: "audio/wavpack"
+		};
+		if (this.checkString("%PDF")) return {
+			ext: "pdf",
+			mime: "application/pdf"
+		};
+		if (this.check([
+			0,
+			97,
+			115,
+			109
+		])) return {
+			ext: "wasm",
+			mime: "application/wasm"
+		};
+		if (this.check([73, 73])) {
+			const fileType = await this.readTiffHeader(false);
+			if (fileType) return fileType;
+		}
+		if (this.check([77, 77])) {
+			const fileType = await this.readTiffHeader(true);
+			if (fileType) return fileType;
+		}
+		if (this.checkString("MAC ")) return {
+			ext: "ape",
+			mime: "audio/ape"
+		};
+		if (this.check([
+			26,
+			69,
+			223,
+			163
+		])) return detectEbml(tokenizer);
+		if (this.checkString("SQLi")) return {
+			ext: "sqlite",
+			mime: "application/x-sqlite3"
+		};
+		if (this.check([
+			78,
+			69,
+			83,
+			26
+		])) return {
+			ext: "nes",
+			mime: "application/x-nintendo-nes-rom"
+		};
+		if (this.checkString("Cr24")) return {
+			ext: "crx",
+			mime: "application/x-google-chrome-extension"
+		};
+		if (this.checkString("MSCF") || this.checkString("ISc(")) return {
+			ext: "cab",
+			mime: "application/vnd.ms-cab-compressed"
+		};
+		if (this.check([
+			237,
+			171,
+			238,
+			219
+		])) return {
+			ext: "rpm",
+			mime: "application/x-rpm"
+		};
+		if (this.check([
+			197,
+			208,
+			211,
+			198
+		])) return {
+			ext: "eps",
+			mime: "application/eps"
+		};
+		if (this.check([
+			40,
+			181,
+			47,
+			253
+		])) return {
+			ext: "zst",
+			mime: "application/zstd"
+		};
+		if (this.check([
+			127,
+			69,
+			76,
+			70
+		])) return {
+			ext: "elf",
+			mime: "application/x-elf"
+		};
+		if (this.check([
+			33,
+			66,
+			68,
+			78
+		])) return {
+			ext: "pst",
+			mime: "application/vnd.ms-outlook"
+		};
+		if (this.checkString("PAR1") || this.checkString("PARE")) return {
+			ext: "parquet",
+			mime: "application/vnd.apache.parquet"
+		};
+		if (this.checkString("ttcf")) return {
+			ext: "ttc",
+			mime: "font/collection"
+		};
+		if (this.check([
+			254,
+			237,
+			250,
+			206
+		]) || this.check([
+			254,
+			237,
+			250,
+			207
+		]) || this.check([
+			206,
+			250,
+			237,
+			254
+		]) || this.check([
+			207,
+			250,
+			237,
+			254
+		])) return {
+			ext: "macho",
+			mime: "application/x-mach-binary"
+		};
+		if (this.check([
+			4,
+			34,
+			77,
+			24
+		])) return {
+			ext: "lz4",
+			mime: "application/x-lz4"
+		};
+		if (this.checkString("regf")) return {
+			ext: "dat",
+			mime: "application/x-ft-windows-registry-hive"
+		};
+		if (this.checkString("$FL2") || this.checkString("$FL3")) return {
+			ext: "sav",
+			mime: "application/x-spss-sav"
+		};
+		if (this.check([
+			79,
+			84,
+			84,
+			79,
+			0
+		])) return {
+			ext: "otf",
+			mime: "font/otf"
+		};
+		if (this.checkString("#!AMR")) return {
+			ext: "amr",
+			mime: "audio/amr"
+		};
+		if (this.checkString(String.raw`{\rtf`)) return {
+			ext: "rtf",
+			mime: "application/rtf"
+		};
+		if (this.check([
+			70,
+			76,
+			86,
+			1
+		])) return {
+			ext: "flv",
+			mime: "video/x-flv"
+		};
+		if (this.checkString("IMPM")) return {
+			ext: "it",
+			mime: "audio/x-it"
+		};
+		if (this.checkString("-lh0-", { offset: 2 }) || this.checkString("-lh1-", { offset: 2 }) || this.checkString("-lh2-", { offset: 2 }) || this.checkString("-lh3-", { offset: 2 }) || this.checkString("-lh4-", { offset: 2 }) || this.checkString("-lh5-", { offset: 2 }) || this.checkString("-lh6-", { offset: 2 }) || this.checkString("-lh7-", { offset: 2 }) || this.checkString("-lzs-", { offset: 2 }) || this.checkString("-lz4-", { offset: 2 }) || this.checkString("-lz5-", { offset: 2 }) || this.checkString("-lhd-", { offset: 2 })) return {
+			ext: "lzh",
+			mime: "application/x-lzh-compressed"
+		};
+		if (this.check([
+			0,
+			0,
+			1,
+			186
+		])) {
+			if (this.check([33], {
+				offset: 4,
+				mask: [241]
+			})) return {
+				ext: "mpg",
+				mime: "video/MP1S"
+			};
+			if (this.check([68], {
+				offset: 4,
+				mask: [196]
+			})) return {
+				ext: "mpg",
+				mime: "video/MP2P"
+			};
+		}
+		if (this.checkString("ITSF")) return {
+			ext: "chm",
+			mime: "application/vnd.ms-htmlhelp"
+		};
+		if (this.check([
+			202,
+			254,
+			186,
+			190
+		])) {
+			const machOArchitectureCount = UINT32_BE.get(this.buffer, 4);
+			if (machOArchitectureCount > 0 && machOArchitectureCount <= 30) return {
+				ext: "macho",
+				mime: "application/x-mach-binary"
+			};
+			if (UINT16_BE.get(this.buffer, 6) > 30) return {
+				ext: "class",
+				mime: "application/java-vm"
+			};
+		}
+		if (this.checkString(".RMF")) return {
+			ext: "rm",
+			mime: "application/vnd.rn-realmedia"
+		};
+		if (this.checkString("DRACO")) return {
+			ext: "drc",
+			mime: "application/x-ft-draco"
+		};
+		if (this.check([
+			253,
+			55,
+			122,
+			88,
+			90,
+			0
+		])) return {
+			ext: "xz",
+			mime: "application/x-xz"
+		};
+		if (this.checkString("<?xml ")) return {
+			ext: "xml",
+			mime: "application/xml"
+		};
+		if (this.check([
+			55,
+			122,
+			188,
+			175,
+			39,
+			28
+		])) return {
+			ext: "7z",
+			mime: "application/x-7z-compressed"
+		};
+		if (this.check([
+			82,
+			97,
+			114,
+			33,
+			26,
+			7
+		]) && (this.buffer[6] === 0 || this.buffer[6] === 1)) return {
+			ext: "rar",
+			mime: "application/x-rar-compressed"
+		};
+		if (this.checkString("solid ")) return {
+			ext: "stl",
+			mime: "model/stl"
+		};
+		if (this.checkString("AC")) {
+			const version = new StringType(4, "latin1").get(this.buffer, 2);
+			if (/^\d+$/v.test(version) && version >= 1e3 && version <= 1050) return {
+				ext: "dwg",
+				mime: "image/vnd.dwg"
+			};
+		}
+		if (this.checkString("070701") || this.checkString("070702") || this.checkString("070707")) return {
+			ext: "cpio",
+			mime: "application/x-cpio"
+		};
+		if (this.checkString("BLENDER")) return {
+			ext: "blend",
+			mime: "application/x-blender"
+		};
+		if (this.checkString("!<arch>")) {
+			await tokenizer.ignore(8);
+			if (await tokenizer.readToken(new StringType(13, "ascii")) === "debian-binary") return {
+				ext: "deb",
+				mime: "application/x-deb"
+			};
+			return {
+				ext: "ar",
+				mime: "application/x-unix-archive"
+			};
+		}
+		if (this.checkString("WEBVTT") && [
+			"\n",
+			"\r",
+			"	",
+			" ",
+			"\0"
+		].some((char7) => this.checkString(char7, { offset: 6 }))) return {
+			ext: "vtt",
+			mime: "text/vtt"
+		};
+		if (this.check([
+			137,
+			80,
+			78,
+			71,
+			13,
+			10,
+			26,
+			10
+		])) return detectPng(tokenizer);
+		if (this.check([
+			65,
+			82,
+			82,
+			79,
+			87,
+			49,
+			0,
+			0
+		])) return {
+			ext: "arrow",
+			mime: "application/vnd.apache.arrow.file"
+		};
+		if (this.check([
+			103,
+			108,
+			84,
+			70,
+			2,
+			0,
+			0,
+			0
+		])) return {
+			ext: "glb",
+			mime: "model/gltf-binary"
+		};
+		if (this.check([
+			102,
+			114,
+			101,
+			101
+		], { offset: 4 }) || this.check([
+			109,
+			100,
+			97,
+			116
+		], { offset: 4 }) || this.check([
+			109,
+			111,
+			111,
+			118
+		], { offset: 4 }) || this.check([
+			119,
+			105,
+			100,
+			101
+		], { offset: 4 })) return {
+			ext: "mov",
+			mime: "video/quicktime"
+		};
+		if (this.check([
+			73,
+			73,
+			82,
+			79,
+			8,
+			0,
+			0,
+			0,
+			24
+		])) return {
+			ext: "orf",
+			mime: "image/x-olympus-orf"
+		};
+		if (this.checkString("gimp xcf ")) return {
+			ext: "xcf",
+			mime: "image/x-xcf"
+		};
+		if (this.checkString("ftyp", { offset: 4 }) && (this.buffer[8] & 96) !== 0) {
+			const brandMajor = new StringType(4, "latin1").get(this.buffer, 8).replace("\0", " ").trim();
+			switch (brandMajor) {
+				case "avif":
+				case "avis": return {
+					ext: "avif",
+					mime: "image/avif"
+				};
+				case "mif1": return {
+					ext: "heic",
+					mime: "image/heif"
+				};
+				case "msf1": return {
+					ext: "heic",
+					mime: "image/heif-sequence"
+				};
+				case "heic":
+				case "heix": return {
+					ext: "heic",
+					mime: "image/heic"
+				};
+				case "hevc":
+				case "hevx": return {
+					ext: "heic",
+					mime: "image/heic-sequence"
+				};
+				case "qt": return {
+					ext: "mov",
+					mime: "video/quicktime"
+				};
+				case "M4V":
+				case "M4VH":
+				case "M4VP": return {
+					ext: "m4v",
+					mime: "video/x-m4v"
+				};
+				case "M4P": return {
+					ext: "m4p",
+					mime: "video/mp4"
+				};
+				case "M4B": return {
+					ext: "m4b",
+					mime: "audio/mp4"
+				};
+				case "M4A": return {
+					ext: "m4a",
+					mime: "audio/x-m4a"
+				};
+				case "F4V": return {
+					ext: "f4v",
+					mime: "video/mp4"
+				};
+				case "F4P": return {
+					ext: "f4p",
+					mime: "video/mp4"
+				};
+				case "F4A": return {
+					ext: "f4a",
+					mime: "audio/mp4"
+				};
+				case "F4B": return {
+					ext: "f4b",
+					mime: "audio/mp4"
+				};
+				case "crx": return {
+					ext: "cr3",
+					mime: "image/x-canon-cr3"
+				};
+				default:
+					if (brandMajor.startsWith("3g")) {
+						if (brandMajor.startsWith("3g2")) return {
+							ext: "3g2",
+							mime: "video/3gpp2"
+						};
+						return {
+							ext: "3gp",
+							mime: "video/3gpp"
+						};
+					}
+					return {
+						ext: "mp4",
+						mime: "video/mp4"
+					};
+			}
+		}
+		if (this.checkString("REGEDIT4\r\n")) return {
+			ext: "reg",
+			mime: "application/x-ms-regedit"
+		};
+		if (this.check([
+			82,
+			73,
+			70,
+			70
+		])) {
+			if (this.checkString("WEBP", { offset: 8 })) return {
+				ext: "webp",
+				mime: "image/webp"
+			};
+			if (this.check([
+				65,
+				86,
+				73
+			], { offset: 8 })) return {
+				ext: "avi",
+				mime: "video/vnd.avi"
+			};
+			if (this.check([
+				87,
+				65,
+				86,
+				69
+			], { offset: 8 })) return {
+				ext: "wav",
+				mime: "audio/wav"
+			};
+			if (this.check([
+				81,
+				76,
+				67,
+				77
+			], { offset: 8 })) return {
+				ext: "qcp",
+				mime: "audio/qcelp"
+			};
+		}
+		if (this.check([
+			73,
+			73,
+			85,
+			0,
+			24,
+			0,
+			0,
+			0,
+			136,
+			231,
+			116,
+			216
+		])) return {
+			ext: "rw2",
+			mime: "image/x-panasonic-rw2"
+		};
+		if (this.check([
+			48,
+			38,
+			178,
+			117,
+			142,
+			102,
+			207,
+			17,
+			166,
+			217
+		])) return detectAsf(tokenizer);
+		if (this.check([
+			171,
+			75,
+			84,
+			88,
+			32,
+			49,
+			49,
+			187,
+			13,
+			10,
+			26,
+			10
+		])) return {
+			ext: "ktx",
+			mime: "image/ktx"
+		};
+		if ((this.check([
+			126,
+			16,
+			4
+		]) || this.check([
+			126,
+			24,
+			4
+		])) && this.check([
+			48,
+			77,
+			73,
+			69
+		], { offset: 4 })) return {
+			ext: "mie",
+			mime: "application/x-mie"
+		};
+		if (this.check([
+			39,
+			10,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		], { offset: 2 })) return {
+			ext: "shp",
+			mime: "application/x-esri-shape"
+		};
+		if (this.check([
+			255,
+			79,
+			255,
+			81
+		])) return {
+			ext: "j2c",
+			mime: "image/j2c"
+		};
+		if (this.check([
+			0,
+			0,
+			0,
+			12,
+			106,
+			80,
+			32,
+			32,
+			13,
+			10,
+			135,
+			10
+		])) {
+			await tokenizer.ignore(20);
+			switch (await tokenizer.readToken(new StringType(4, "ascii"))) {
+				case "jp2 ": return {
+					ext: "jp2",
+					mime: "image/jp2"
+				};
+				case "jpx ": return {
+					ext: "jpx",
+					mime: "image/jpx"
+				};
+				case "jpm ": return {
+					ext: "jpm",
+					mime: "image/jpm"
+				};
+				case "mjp2": return {
+					ext: "mj2",
+					mime: "image/mj2"
+				};
+				default: return;
+			}
+		}
+		if (this.check([255, 10]) || this.check([
+			0,
+			0,
+			0,
+			12,
+			74,
+			88,
+			76,
+			32,
+			13,
+			10,
+			135,
+			10
+		])) return {
+			ext: "jxl",
+			mime: "image/jxl"
+		};
+		if (this.check([254, 255])) {
+			if (this.checkString("<?xml ", {
+				offset: 2,
+				encoding: "utf-16be"
+			})) return {
+				ext: "xml",
+				mime: "application/xml"
+			};
+			return;
+		}
+		if (this.check([
+			208,
+			207,
+			17,
+			224,
+			161,
+			177,
+			26,
+			225
+		])) return {
+			ext: "cfb",
+			mime: "application/x-cfb"
+		};
+		if (this.checkString("FRM8") && this.checkString("DSD ", { offset: 12 })) return {
+			ext: "dff",
+			mime: "audio/x-dff"
+		};
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(256, tokenizer.fileInfo.size),
+			mayBeLess: true
+		});
+		if (this.check([
+			97,
+			99,
+			115,
+			112
+		], { offset: 36 })) return {
+			ext: "icc",
+			mime: "application/vnd.iccprofile"
+		};
+		if (this.checkString("**ACE", { offset: 7 }) && this.checkString("**", { offset: 12 })) return {
+			ext: "ace",
+			mime: "application/x-ace-compressed"
+		};
+		if (this.checkString("BEGIN:")) {
+			if (this.checkString("VCARD", { offset: 6 })) return {
+				ext: "vcf",
+				mime: "text/vcard"
+			};
+			if (this.checkString("VCALENDAR", { offset: 6 })) return {
+				ext: "ics",
+				mime: "text/calendar"
+			};
+		}
+		if (this.checkString("FUJIFILMCCD-RAW")) return {
+			ext: "raf",
+			mime: "image/x-fujifilm-raf"
+		};
+		if (this.checkString("Extended Module:")) return {
+			ext: "xm",
+			mime: "audio/x-xm"
+		};
+		if (this.checkString("Creative Voice File")) return {
+			ext: "voc",
+			mime: "audio/x-voc"
+		};
+		if (this.check([
+			4,
+			0,
+			0,
+			0
+		]) && this.buffer.length >= 16) {
+			const jsonSize = new DataView(this.buffer.buffer).getUint32(12, true);
+			if (jsonSize > 12 && this.buffer.length >= jsonSize + 16) try {
+				const header = new TextDecoder().decode(this.buffer.subarray(16, jsonSize + 16));
+				if (JSON.parse(header).files) return {
+					ext: "asar",
+					mime: "application/x-asar"
+				};
+			} catch {}
+		}
+		if (this.check([
+			6,
+			14,
+			43,
+			52,
+			2,
+			5,
+			1,
+			1,
+			13,
+			1,
+			2,
+			1,
+			1,
+			2
+		])) return {
+			ext: "mxf",
+			mime: "application/mxf"
+		};
+		if (this.checkString("SCRM", { offset: 44 })) return {
+			ext: "s3m",
+			mime: "audio/x-s3m"
+		};
+		if (this.check([71]) && this.check([71], { offset: 188 })) return {
+			ext: "mts",
+			mime: "video/mp2t"
+		};
+		if (this.check([71], { offset: 4 }) && this.check([71], { offset: 196 })) return {
+			ext: "mts",
+			mime: "video/mp2t"
+		};
+		if (this.check([
+			66,
+			79,
+			79,
+			75,
+			77,
+			79,
+			66,
+			73
+		], { offset: 60 })) return {
+			ext: "mobi",
+			mime: "application/x-mobipocket-ebook"
+		};
+		if (this.check([
+			68,
+			73,
+			67,
+			77
+		], { offset: 128 })) return {
+			ext: "dcm",
+			mime: "application/dicom"
+		};
+		if (this.check([
+			76,
+			0,
+			0,
+			0,
+			1,
+			20,
+			2,
+			0,
+			0,
+			0,
+			0,
+			0,
+			192,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			70
+		])) return {
+			ext: "lnk",
+			mime: "application/x-ms-shortcut"
+		};
+		if (this.check([
+			98,
+			111,
+			111,
+			107,
+			0,
+			0,
+			0,
+			0,
+			109,
+			97,
+			114,
+			107,
+			0,
+			0,
+			0,
+			0
+		])) return {
+			ext: "alias",
+			mime: "application/x-ft-apple.alias"
+		};
+		if (this.checkString("Kaydara FBX Binary  \0")) return {
+			ext: "fbx",
+			mime: "application/x-ft-fbx"
+		};
+		if (this.check([76, 80], { offset: 34 }) && (this.check([
+			0,
+			0,
+			1
+		], { offset: 8 }) || this.check([
+			1,
+			0,
+			2
+		], { offset: 8 }) || this.check([
+			2,
+			0,
+			2
+		], { offset: 8 }))) return {
+			ext: "eot",
+			mime: "application/vnd.ms-fontobject"
+		};
+		if (this.check([
+			6,
+			6,
+			237,
+			245,
+			216,
+			29,
+			70,
+			229,
+			189,
+			49,
+			239,
+			231,
+			254,
+			116,
+			183,
+			29
+		])) return {
+			ext: "indd",
+			mime: "application/x-indesign"
+		};
+		if (this.check([
+			255,
+			255,
+			0,
+			0,
+			7,
+			0,
+			0,
+			0,
+			4,
+			0,
+			0,
+			0,
+			1,
+			0,
+			1,
+			0
+		]) || this.check([
+			0,
+			0,
+			255,
+			255,
+			0,
+			0,
+			0,
+			7,
+			0,
+			0,
+			0,
+			4,
+			0,
+			1,
+			0,
+			1
+		])) return {
+			ext: "jmp",
+			mime: "application/x-jmp-data"
+		};
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(512, tokenizer.fileInfo.size),
+			mayBeLess: true
+		});
+		if (this.checkString("ustar", { offset: 257 }) && (this.checkString("\0", { offset: 262 }) || this.checkString(" ", { offset: 262 })) || this.check([
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		], { offset: 257 }) && tarHeaderChecksumMatches(this.buffer)) return {
+			ext: "tar",
+			mime: "application/x-tar"
+		};
+		if (this.check([255, 254])) {
+			const encoding = "utf-16le";
+			if (this.checkString("<?xml ", {
+				offset: 2,
+				encoding
+			})) return {
+				ext: "xml",
+				mime: "application/xml"
+			};
+			if (this.check([255, 14], { offset: 2 }) && this.checkString("SketchUp Model", {
+				offset: 4,
+				encoding
+			})) return {
+				ext: "skp",
+				mime: "application/vnd.sketchup.skp"
+			};
+			if (this.checkString("Windows Registry Editor Version 5.00\r\n", {
+				offset: 2,
+				encoding
+			})) return {
+				ext: "reg",
+				mime: "application/x-ms-regedit"
+			};
+			return;
+		}
+		if (this.checkString("-----BEGIN PGP MESSAGE-----")) return {
+			ext: "pgp",
+			mime: "application/pgp-encrypted"
+		};
+		const isoStandardIdentifierOffset = 32769;
+		const isoStandardIdentifierLength = 5;
+		if (tokenizer.supportsRandomAccess() && tokenizer.fileInfo.size >= 32774) {
+			const isoStandardIdentifier = new Uint8Array(isoStandardIdentifierLength);
+			await tokenizer.peekBuffer(isoStandardIdentifier, {
+				position: isoStandardIdentifierOffset,
+				length: isoStandardIdentifierLength,
+				mayBeLess: true
+			});
+			if (checkBytes(isoStandardIdentifier, stringToBytes("CD001"))) return {
+				ext: "iso",
+				mime: "application/x-iso9660-image"
+			};
+		}
+	}
+	async detectImprecise(tokenizer) {
+		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
+		const fileSize = getKnownFileSizeOrMaximum(tokenizer.fileInfo.size);
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(8, fileSize),
+			mayBeLess: true
+		});
+		if (this.check([
+			0,
+			0,
+			1,
+			186
+		]) || this.check([
+			0,
+			0,
+			1,
+			179
+		])) return {
+			ext: "mpg",
+			mime: "video/mpeg"
+		};
+		if (this.check([
+			0,
+			1,
+			0,
+			0,
+			0
+		])) return {
+			ext: "ttf",
+			mime: "font/ttf"
+		};
+		if (this.check([
+			0,
+			0,
+			1,
+			0
+		])) return {
+			ext: "ico",
+			mime: "image/x-icon"
+		};
+		if (this.check([
+			0,
+			0,
+			2,
+			0
+		])) return {
+			ext: "cur",
+			mime: "image/x-icon"
+		};
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(4 + this.options.mpegOffsetTolerance, fileSize),
+			mayBeLess: true
+		});
+		if (this.buffer.length >= 4 + this.options.mpegOffsetTolerance) for (let depth = 0; depth <= this.options.mpegOffsetTolerance; ++depth) {
+			const type = this.scanMpeg(depth);
+			if (type) return type;
+		}
+	}
+	async readTiffTag(isBigEndian) {
+		const tagId = await this.tokenizer.readToken(isBigEndian ? UINT16_BE : UINT16_LE);
+		await this.tokenizer.ignore(10);
+		switch (tagId) {
+			case 50341: return {
+				ext: "arw",
+				mime: "image/x-sony-arw"
+			};
+			case 50706: return {
+				ext: "dng",
+				mime: "image/x-adobe-dng"
+			};
+		}
+	}
+	async readTiffIFD(isBigEndian) {
+		const numberOfTags = await this.tokenizer.readToken(isBigEndian ? UINT16_BE : UINT16_LE);
+		if (numberOfTags > maximumTiffTagCount) return;
+		if (hasUnknownFileSize(this.tokenizer) && 2 + numberOfTags * 12 > maximumTiffIfdOffsetInBytes) return;
+		for (let n = 0; n < numberOfTags; ++n) {
+			const fileType = await this.readTiffTag(isBigEndian);
+			if (fileType) return fileType;
+		}
+	}
+	async readTiffHeader(isBigEndian) {
+		const tiffFileType = {
+			ext: "tif",
+			mime: "image/tiff"
+		};
+		const version = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 2);
+		const ifdOffset = (isBigEndian ? UINT32_BE : UINT32_LE).get(this.buffer, 4);
+		if (version === 42) {
+			if (ifdOffset >= 6) {
+				if (this.checkString("CR", { offset: 8 })) return {
+					ext: "cr2",
+					mime: "image/x-canon-cr2"
+				};
+				if (ifdOffset >= 8) {
+					const someId1 = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 8);
+					const someId2 = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 10);
+					if (someId1 === 28 && someId2 === 254 || someId1 === 31 && someId2 === 11) return {
+						ext: "nef",
+						mime: "image/x-nikon-nef"
+					};
+				}
+			}
+			if (hasUnknownFileSize(this.tokenizer) && ifdOffset > maximumTiffStreamIfdOffsetInBytes) return tiffFileType;
+			const maximumTiffOffset = hasUnknownFileSize(this.tokenizer) ? maximumTiffIfdOffsetInBytes : this.tokenizer.fileInfo.size;
+			try {
+				await safeIgnore(this.tokenizer, ifdOffset, {
+					maximumLength: maximumTiffOffset,
+					reason: "TIFF IFD offset"
+				});
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				throw error;
+			}
+			let fileType;
+			try {
+				fileType = await this.readTiffIFD(isBigEndian);
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				throw error;
+			}
+			return fileType ?? tiffFileType;
+		}
+		if (version === 43) return tiffFileType;
+	}
+	/**
+	Scan check MPEG 1 or 2 Layer 3 header, or 'layer 0' for ADTS (MPEG sync-word 0xFFE).
+	
+	@param {number} offset - Offset to scan for sync-preamble.
+	@returns {{ext: string, mime: string} | undefined} The detected file type, if any.
+	*/
+	scanMpeg(offset) {
+		if (this.check([255, 224], {
+			offset,
+			mask: [255, 224]
+		})) {
+			if (this.check([16], {
+				offset: offset + 1,
+				mask: [22]
+			})) return {
+				ext: "aac",
+				mime: "audio/aac"
+			};
+			if (this.check([255, 254], { offset })) return;
+			if (this.check([8], {
+				offset: offset + 1,
+				mask: [24]
+			})) return;
+			if (this.check([240], {
+				offset: offset + 2,
+				mask: [240]
+			})) return;
+			if (this.check([12], {
+				offset: offset + 2,
+				mask: [12]
+			})) return;
+			if (this.check([2], {
+				offset: offset + 1,
+				mask: [6]
+			})) return {
+				ext: "mp3",
+				mime: "audio/mpeg"
+			};
+			if (this.check([4], {
+				offset: offset + 1,
+				mask: [6]
+			})) return {
+				ext: "mp2",
+				mime: "audio/mpeg"
+			};
+			if (this.check([6], {
+				offset: offset + 1,
+				mask: [6]
+			})) return {
+				ext: "mp1",
+				mime: "audio/mpeg"
+			};
+		}
+	}
+};
+new Set(extensions);
+new Set(mimeTypes);
 // src/sync/image-files.js
 /**
 * Image formats the sync uploads, by file extension, with their media type.
@@ -53290,7 +53746,7 @@ function createTagLookup(tracked, bookId) {
 * @param {{request: Function}} client
 * @param {number} bookId
 * @param {object[]} tracked Results of findTrackedContent.
-* @returns {Promise<{bookId: number, pages: object[], chapters: object[]}>}
+* @returns {Promise<{bookId: number, slug: string, pages: object[], chapters: object[]}>}
 */
 async function loadBookInventory(client, bookId, tracked) {
 	const book = await client.request("GET", `/books/${bookId}`);
@@ -53298,6 +53754,7 @@ async function loadBookInventory(client, bookId, tracked) {
 	const withTags = createTagLookup(tracked, bookId);
 	const inventory = {
 		bookId,
+		slug: book.slug,
 		pages: [],
 		chapters: []
 	};
@@ -54022,6 +54479,8 @@ function pageContent(markdown, start, heading) {
 * Reads page metadata and content from Markdown. Line endings become `\n` and
 * a byte order mark is dropped, so the content hash does not depend on the
 * checkout.
+*
+* `headings` lists the anchors that links from other files can point to.
 * @param {string} file
 * @param {string} content
 */
@@ -54041,7 +54500,8 @@ function parsePage(file, content) {
 			name: title ?? heading?.name ?? fallback.name,
 			priority: priorityOrDefault(metadata.priority, fallback.priority),
 			tags: normalizeTags(metadata.tags),
-			markdown: pageContent(markdown, start, heading).replace(LEADING_BLANK_LINES, "").trimEnd()
+			markdown: pageContent(markdown, start, heading).replace(LEADING_BLANK_LINES, "").trimEnd(),
+			headings: headingAnchors(tree, heading?.start.offset)
 		};
 	} catch (error) {
 		throw new Error(`${file}: ${error.message}`);
@@ -54154,10 +54614,10 @@ function createTargetRun(target, path) {
 		/** @type {Function|undefined} */
 		perform: void 0,
 		/**
-		* Uploads that synced pages no longer use, deleted during cleanup.
-		* @type {{pageId: number, source: string, unusedImages: object[], markdown: string}[]}
+		* The synced pages with the Markdown and result of their last sync.
+		* @type {{page: object, chapterId?: number|string, markdown: string, operation: object, result: object}[]}
 		*/
-		unusedUploads: [],
+		syncedPages: [],
 		/** Whether the files are parsed and the layout is planned. */
 		get ready() {
 			return run.layout !== void 0;
@@ -54232,6 +54692,10 @@ function createWriteController({ dryRun = false, onOperation = () => {} } = {}) 
 * @property {boolean} dryRun
 * @property {boolean} deleteOrphans
 * @property {string[]} targetPaths Real paths of all targets, for cleanup.
+* @property {string} baseUrl
+* @property {import("./links.js").RepositoryLocation} [location]
+* @property {ReturnType<typeof createLinkIndex>} links Set once the targets
+*   are connected.
 */
 /**
 * Selects, plans and parses the files of every configured target.
@@ -54385,32 +54849,85 @@ function withoutPageRecords(perform) {
 * @param {number|string} [chapterId]
 */
 async function syncPages(context, run, files, chapterId) {
-	const options = syncOptions(context, run);
 	for (const page of run.syncablePages(files)) try {
-		const result = await syncPageWithImages({
-			...options,
-			perform: withoutPageRecords(options.perform),
+		const markdown = await context.links.rewrite(page, run);
+		const result = await syncPageContent(context, run, {
 			page,
-			file: page.path,
-			workspace: context.workspace,
-			dryRun: context.dryRun,
-			chapterId
+			chapterId,
+			markdown
 		});
-		run.record({
+		const operation = {
 			status: result.status,
 			kind: KIND.page,
 			source: page.source,
 			name: page.name,
 			id: result.id
-		});
-		if (result.unusedImages?.length) run.unusedUploads.push({
-			pageId: result.id,
-			source: page.source,
-			unusedImages: result.unusedImages,
-			markdown: result.markdown
+		};
+		run.record(operation);
+		run.syncedPages.push({
+			page,
+			chapterId,
+			markdown,
+			operation,
+			result
 		});
 	} catch (error) {
 		run.fail(KIND.page, page.source, error);
+	}
+}
+/**
+* Syncs a page with the given Markdown and its local images, and notes its ID
+* for links from other pages.
+* @param {SyncContext} context
+* @param {TargetRun} run
+* @param {{page: object, chapterId?: number|string, markdown: string}} entry
+*/
+async function syncPageContent(context, run, { page, chapterId, markdown }) {
+	const options = syncOptions(context, run);
+	const result = await syncPageWithImages({
+		...options,
+		perform: withoutPageRecords(options.perform),
+		page: {
+			...page,
+			markdown
+		},
+		file: page.path,
+		workspace: context.workspace,
+		dryRun: context.dryRun,
+		chapterId
+	});
+	context.links.notePage(page.path, result, result.status !== STATUS.skipped);
+	return result;
+}
+/**
+* Returns the status of a page that was synced twice in one run.
+*/
+function combinedStatus(first, second) {
+	if (first !== STATUS.skipped || second === STATUS.skipped) return first;
+	return STATUS.updated;
+}
+/**
+* Syncs the pages again whose links changed after they were written.
+*
+* A link to a page that the run creates later, or to a heading of a page that
+* the run changes later, is only known once all targets are synced. The
+* report keeps one entry per page.
+* @param {SyncContext} context
+* @param {TargetRun[]} runs
+*/
+async function relinkPages(context, runs) {
+	for (const run of runs) for (const entry of run.syncedPages) try {
+		const markdown = await context.links.rewrite(entry.page, run, { report: true });
+		if (markdown === entry.markdown) continue;
+		const result = await syncPageContent(context, run, {
+			...entry,
+			markdown
+		});
+		entry.markdown = markdown;
+		entry.result = result;
+		entry.operation.status = combinedStatus(entry.operation.status, result.status);
+	} catch (error) {
+		run.fail(KIND.page, entry.page.source, error);
 	}
 }
 /**
@@ -54434,6 +54951,7 @@ async function syncChapterDirectory(context, run, { directory, files }) {
 			chapter
 		});
 		run.recordSkip(KIND.chapter, chapter, result);
+		context.links.noteChapter(directory, result, result.status !== STATUS.skipped);
 		chapterId = result.id;
 	} catch (error) {
 		run.fail(KIND.chapter, source, error);
@@ -54477,8 +54995,11 @@ function activeIdsByBook(runs) {
 */
 async function deleteUnusedUploads(context, run) {
 	if (!context.deleteOrphans || run.failed) return;
-	for (const unused of run.unusedUploads) await deleteUnusedImages({
-		...unused,
+	for (const { page, result } of run.syncedPages) await deleteUnusedImages({
+		pageId: result.id,
+		source: page.source,
+		unusedImages: result.unusedImages ?? [],
+		markdown: result.markdown,
 		client: context.client,
 		repoTag: context.repoTag,
 		perform: run.perform,
@@ -54511,12 +55032,16 @@ async function cleanupTargets(context, runs) {
 /**
 * Syncs all configured targets to BookStack.
 *
-* Prepares the files, loads the BookStack content, syncs each target and
-* deletes orphans. Failures are recorded per page, chapter or target without
-* stopping the sync.
+* Prepares the files, loads the BookStack content, syncs each target, updates
+* links that are only known at the end and deletes orphans. Failures are
+* recorded per page, chapter or target without stopping the sync.
 * @param {object} options
 * @param {{request: Function}} options.client
 * @param {Awaited<ReturnType<import("../config/targets.js").loadTargets>>} options.configuration
+* @param {string} options.baseUrl Base URL of the BookStack installation,
+*   for links between pages.
+* @param {import("./links.js").RepositoryLocation} [options.location] Where
+*   GitHub shows the repository, for links to files that are not synced.
 * @param {string|false} options.repoTag
 * @param {boolean} options.deleteOrphans
 * @param {boolean} options.dryRun
@@ -54534,7 +55059,12 @@ async function syncRepository({ configuration, ...settings }) {
 	if (ready.length > 0) {
 		await connectTargets(context, ready);
 		const connected = ready.filter((run) => run.connected);
+		context.links = createLinkIndex({
+			...context,
+			runs: ready
+		});
 		for (const run of connected) await syncTarget(context, run);
+		await relinkPages(context, connected);
 		await cleanupTargets(context, connected);
 	}
 	return runs.map((run) => run.report);
@@ -54569,9 +55099,9 @@ function resolveRepoTag(configuration, repository) {
 /**
 * Loads the configuration, connects to BookStack and syncs all targets.
 * @param {typeof core} actions
-* @param {{fetch?: typeof globalThis.fetch, cwd: string, repository?: string, dryRun: boolean, deleteOrphans: boolean}} options
+* @param {{fetch?: typeof globalThis.fetch, cwd: string, repository?: string, location?: import("./sync/links.js").RepositoryLocation, dryRun: boolean, deleteOrphans: boolean}} options
 */
-async function runSync(actions, { fetch, cwd, repository, ...flags }) {
+async function runSync(actions, { fetch, cwd, repository, ...settings }) {
 	const tokenSecret = actions.getInput(INPUTS.tokenSecret, { required: true });
 	actions.setSecret(tokenSecret);
 	const configuration = await loadTargets({
@@ -54580,16 +55110,18 @@ async function runSync(actions, { fetch, cwd, repository, ...flags }) {
 		cwd
 	});
 	const repoTag = resolveRepoTag(configuration, repository);
+	const baseUrl = actions.getInput(INPUTS.url, { required: true });
 	return syncRepository({
 		client: createBookStackClient({
-			baseUrl: actions.getInput(INPUTS.url, { required: true }),
+			baseUrl,
 			tokenId: actions.getInput(INPUTS.tokenId, { required: true }),
 			tokenSecret,
 			fetch
 		}),
 		configuration,
 		repoTag,
-		...flags
+		baseUrl,
+		...settings
 	});
 }
 /**
@@ -54608,10 +55140,10 @@ function failureMessage(targets) {
 * It reads the inputs, syncs all targets, reports the result and fails the
 * run when the sync or any item failed. The job summary is written only when
 * GitHub provides one.
-* @param {{actions?: typeof core, fetch?: typeof globalThis.fetch, cwd?: string, repository?: string}} [options]
+* @param {{actions?: typeof core, fetch?: typeof globalThis.fetch, cwd?: string, repository?: string, location?: import("./sync/links.js").RepositoryLocation}} [options]
 * @returns {Promise<{targets: object[], dryRun: boolean, error?: Error}>}
 */
-async function runAction({ actions = core_exports, fetch, cwd = process.cwd(), repository = process.env.GITHUB_REPOSITORY } = {}) {
+async function runAction({ actions = core_exports, fetch, cwd = process.cwd(), repository = process.env.GITHUB_REPOSITORY, location = repositoryLocation(process.env) } = {}) {
 	const result = {
 		targets: [],
 		dryRun: false
@@ -54622,6 +55154,7 @@ async function runAction({ actions = core_exports, fetch, cwd = process.cwd(), r
 			fetch,
 			cwd,
 			repository,
+			location,
 			dryRun: result.dryRun,
 			deleteOrphans: readFlag(actions, INPUTS.deleteOrphans)
 		});

@@ -4,6 +4,7 @@ import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
 import { toString as plainText } from "mdast-util-to-string";
 import { frontmatter } from "micromark-extension-frontmatter";
 import { parseYamlMapping } from "../config/yaml.js";
+import { headingAnchors } from "./anchors.js";
 import {
     nameAndPriority,
     normalizeTags,
@@ -85,6 +86,8 @@ function pageContent(markdown, start, heading) {
  * Reads page metadata and content from Markdown. Line endings become `\n` and
  * a byte order mark is dropped, so the content hash does not depend on the
  * checkout.
+ *
+ * `headings` lists the anchors that links from other files can point to.
  * @param {string} file
  * @param {string} content
  */
@@ -107,6 +110,7 @@ export function parsePage(file, content) {
             markdown: pageContent(markdown, start, heading)
                 .replace(LEADING_BLANK_LINES, "")
                 .trimEnd(),
+            headings: headingAnchors(tree, heading?.start.offset),
         };
     } catch (error) {
         throw new Error(`${file}: ${error.message}`);

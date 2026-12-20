@@ -82,8 +82,15 @@ function warnAboutOtherOwners(candidates, { kind, item, warn }) {
 /**
  * Returns the entry this repository tracks for an item. Entries that other
  * repositories track for it are reported through `warn` and left alone.
+ * @param {object} options
+ * @param {object[]} options.entries Pages or chapters of the book inventory.
+ * @param {string} options.kind `KIND.page` or `KIND.chapter`.
+ * @param {{source: string, name: string, id?: string}} options.item
+ * @param {string|false} options.repoTag
+ * @param {(message: string) => void} options.warn
+ * @returns {object|undefined}
  */
-function findTracked(options) {
+export function findTracked(options) {
     const { entries, kind, item, repoTag } = options;
     rejectDuplicateTracking(entries, kind, item);
 

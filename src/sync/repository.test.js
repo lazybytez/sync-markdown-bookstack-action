@@ -24,13 +24,31 @@ async function file(path, contents) {
  *
  * Book contents carry no tags, an update only changes the fields it sends,
  * the search pages through its results and unknown IDs fail with HTTP 404.
- * Routes in `failures` throw their message, and routes in `responses` return
- * the given body instead.
+ * Pages render their headings with `bkmrk-` IDs, and books and chapters have
+ * slugs. Routes in `failures` throw their message, and routes in `responses`
+ * return the given body instead.
  * @param {{books?: number[], failures?: object, responses?: object}} [options]
  */
 function fakeBookStack({ books = [12], failures = {}, responses = {} } = {}) {
     const items = [];
     let nextId = 100;
+    const slug = (text) => text.toLowerCase().replaceAll(" ", "-");
+    const render = (markdown = "") =>
+        [...markdown.matchAll(/^(#{1,6}) (.+)$/gm)]
+            .map(
+                ([, marks, text]) =>
+                    `<h${marks.length} id="bkmrk-${slug(text)}">${text}</h${marks.length}>`,
+            )
+            .join("\n");
+    const withDetails = (item) =>
+        item.type === "chapter"
+            ? {
+                  ...structuredClone(item),
+                  slug: slug(item.name),
+                  book_slug: `book-${item.book_id}`,
+                  pages: pagesIn(item.book_id, item.id),
+              }
+            : { ...structuredClone(item), html: render(item.markdown) };
     const notFound = (route) =>
         new Error(`${route} failed (HTTP 404): Not found`);
     const find = (type, id) =>
@@ -86,7 +104,11 @@ function fakeBookStack({ books = [12], failures = {}, responses = {} } = {}) {
             ...page,
             type: "page",
         }));
-        return { id: bookId, contents: [...pages, ...chapters] };
+        return {
+            id: bookId,
+            slug: `book-${bookId}`,
+            contents: [...pages, ...chapters],
+        };
     }
 
     function create(type, body, route) {
@@ -154,9 +176,7 @@ function fakeBookStack({ books = [12], failures = {}, responses = {} } = {}) {
             throw notFound(route);
         }
         if (method === "GET") {
-            return type === "chapter"
-                ? { ...structuredClone(item), pages: pagesIn(item.book_id, id) }
-                : structuredClone(item);
+            return withDetails(item);
         }
         if (method === "PUT") {
             return update(item, body);
@@ -184,6 +204,7 @@ function sync(bookStack, targets, options = {}) {
         client: bookStack.client,
         configuration: configuration(targets),
         repoTag: "org/repo",
+        baseUrl: "https://bookstack.example",
         deleteOrphans: false,
         dryRun: false,
         ...options,
@@ -261,6 +282,7 @@ async function withSymlinkedCwd(use) {
                 cwd: link,
             },
             repoTag: "org/repo",
+            baseUrl: "https://bookstack.example",
             deleteOrphans: false,
             dryRun: false,
             ...options,
@@ -477,4 +499,131 @@ test("fails the pages of a failed chapter without writing them elsewhere", async
         },
     ]);
     expect(requests(bookStack, "POST")).toEqual(["/chapters"]);
+});
+
+const location = {
+    serverUrl: "https://github.com",
+    repository: "org/repo",
+    ref: "main",
+};
+
+async function linkedDocs() {
+    await file(
+        "docs/intro.md",
+        [
+            "# Intro",
+            "## Local",
+            "[page](ops/guide.md) [heading](ops/guide.md#deploy-now)",
+            "[chapter](ops/) [book](./) [source](../src/app.js)",
+            "[missing](missing.md) [web](https://example.com) [own](#local)",
+        ].join("\n\n"),
+    );
+    await file("docs/ops/guide.md", "# Guide\n\n## Deploy now\n\nText");
+    await file("src/app.js", "export {};");
+}
+
+function markdownOf(bookStack, name) {
+    return bookStack.items.find((item) => item.name === name).markdown;
+}
+
+test("turns relative links into links to pages, chapters, books and GitHub", async () => {
+    await linkedDocs();
+    const bookStack = fakeBookStack();
+
+    const [report] = await sync(bookStack, [{ path: "docs", bookId: 12 }], {
+        location,
+    });
+    expect(markdownOf(bookStack, "Intro")).toBe(
+        [
+            "## Local",
+            "[page](https://bookstack.example/link/102) [heading](https://bookstack.example/link/102#bkmrk-deploy-now)",
+            "[chapter](https://bookstack.example/books/book-12/chapter/ops) [book](https://bookstack.example/books/book-12) [source](https://github.com/org/repo/blob/main/src/app.js)",
+            "[missing](missing.md) [web](https://example.com) [own](#bkmrk-local)",
+        ].join("\n\n"),
+    );
+    expect(statuses([report])).toEqual([
+        "created page docs/intro.md",
+        "created chapter docs/ops",
+        "created page docs/ops/guide.md",
+    ]);
+    expect(report.warnings).toEqual([
+        'docs/intro.md: link "missing.md" points to no file in the repository',
+    ]);
+});
+
+test("keeps linked pages unchanged on the next run", async () => {
+    await linkedDocs();
+    const bookStack = fakeBookStack();
+    const targets = [{ path: "docs", bookId: 12 }];
+    await sync(bookStack, targets, { location });
+    bookStack.request.mockClear();
+
+    const reports = await sync(bookStack, targets, { location });
+    expect(statuses(reports)).toEqual([
+        "skipped page docs/intro.md",
+        "skipped chapter docs/ops",
+        "skipped page docs/ops/guide.md",
+    ]);
+    expect(requests(bookStack, "PUT")).toEqual([]);
+});
+
+test("updates a link when the linked heading is renamed", async () => {
+    await linkedDocs();
+    const bookStack = fakeBookStack();
+    const targets = [{ path: "docs", bookId: 12 }];
+    await sync(bookStack, targets, { location });
+    await file("docs/ops/guide.md", "# Guide\n\n## Deploy later\n\nText");
+    await file(
+        "docs/intro.md",
+        "# Intro\n\n[heading](ops/guide.md#deploy-later)",
+    );
+
+    const reports = await sync(bookStack, targets, { location });
+    expect(markdownOf(bookStack, "Intro")).toBe(
+        "[heading](https://bookstack.example/link/102#bkmrk-deploy-later)",
+    );
+    expect(statuses(reports)).toEqual([
+        "updated page docs/intro.md",
+        "skipped chapter docs/ops",
+        "updated page docs/ops/guide.md",
+    ]);
+    expect(reports[0].warnings).toEqual([]);
+});
+
+test("warns about a link to a heading the linked file does not have", async () => {
+    await file("docs/intro.md", "# Intro\n\n[heading](guide.md#nothing)");
+    await file("docs/guide.md", "# Guide\n\n## Deploy");
+    const bookStack = fakeBookStack();
+
+    const [report] = await sync(bookStack, [{ path: "docs", bookId: 12 }]);
+    expect(markdownOf(bookStack, "Intro")).toBe(
+        "[heading](https://bookstack.example/link/100)",
+    );
+    expect(report.warnings).toEqual([
+        'docs/intro.md: link to "docs/guide.md#nothing" does not match a heading, so it opens the page',
+    ]);
+});
+
+test("keeps links to files that are not synced without a GitHub location", async () => {
+    await file("docs/intro.md", "# Intro\n\n[source](../src/app.js)");
+    await file("src/app.js", "export {};");
+    const bookStack = fakeBookStack();
+
+    await sync(bookStack, [{ path: "docs", bookId: 12 }]);
+    expect(markdownOf(bookStack, "Intro")).toBe("[source](../src/app.js)");
+});
+
+test("reports a page as updated when only its second sync changes it", async () => {
+    await file("docs/intro.md", "# Intro\n\n[new](ops/new.md)");
+    await file("docs/ops/old.md", "# Old");
+    const bookStack = fakeBookStack();
+    const targets = [{ path: "docs", bookId: 12 }];
+    await sync(bookStack, targets);
+    await file("docs/ops/new.md", "# New");
+
+    const reports = await sync(bookStack, targets);
+    expect(markdownOf(bookStack, "Intro")).toBe(
+        "[new](https://bookstack.example/link/103)",
+    );
+    expect(statuses(reports)).toContain("updated page docs/intro.md");
 });

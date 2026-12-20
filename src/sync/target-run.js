@@ -94,10 +94,10 @@ export function createTargetRun(target, path) {
         /** @type {Function|undefined} */
         perform: undefined,
         /**
-         * Uploads that synced pages no longer use, deleted during cleanup.
-         * @type {{pageId: number, source: string, unusedImages: object[], markdown: string}[]}
+         * The synced pages with the Markdown and result of their last sync.
+         * @type {{page: object, chapterId?: number|string, markdown: string, operation: object, result: object}[]}
          */
-        unusedUploads: [],
+        syncedPages: [],
 
         /** Whether the files are parsed and the layout is planned. */
         get ready() {
