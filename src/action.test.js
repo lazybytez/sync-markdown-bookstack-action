@@ -477,4 +477,8 @@ test.each([
         writeRoutes(fetch).filter((route) => route.startsWith("DELETE")),
     ).toEqual(deletes);
     expect(actions.setFailed).toHaveBeenCalledTimes(otherFails ? 1 : 0);
+    const pageLines = actions.info.mock.calls.filter(([line]) =>
+        line.endsWith("page docs/guide.md"),
+    );
+    expect(pageLines).toHaveLength(1);
 });

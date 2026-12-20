@@ -302,3 +302,25 @@ test("logs image uploads but counts only pages, chapters and targets", async () 
         total: 1,
     });
 });
+
+test("names a deleted upload together with its page", async () => {
+    const actions = logger();
+    const target = {
+        path: "docs",
+        bookId: 1,
+        warnings: [],
+        operations: [
+            {
+                status: "deleted",
+                kind: "image",
+                source: "docs/guide.md",
+                upload: "sync-abc.png",
+            },
+        ],
+    };
+
+    await reportRun(actions, { targets: [target] });
+    expect(actions.info).toHaveBeenCalledWith(
+        "deleted image sync-abc.png of docs/guide.md",
+    );
+});

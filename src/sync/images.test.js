@@ -202,10 +202,47 @@ test("deletes only ledger-owned uploads no longer referenced by the owning page"
         source: fixture.page.source,
         unusedImages: result.unusedImages,
     });
-    expect(fixture.read.mock.calls).toEqual([
+    expect(
+        fixture.read.mock.calls.map(([method, path]) => [method, path]),
+    ).toEqual([
         ["GET", "/pages/42"],
         ["GET", "/image-gallery/39"],
         ["DELETE", "/image-gallery/39"],
+        ["PUT", "/pages/42"],
+    ]);
+    const { tags } = fixture.read.mock.calls[3][2].body;
+    expect(tags.map(({ name }) => name)).not.toContain("sync-asset");
+    expect(tags).toContainEqual({
+        name: "sync-source",
+        value: "docs/guide.md",
+    });
+});
+
+test("keeps the records of uploads that a dry run would delete", async () => {
+    const fixture = setup("![Setup](img/setup.png)");
+    await syncPageWithImages(fixture);
+    fixture.page.markdown = "No image";
+    const result = await syncPageWithImages(fixture);
+    fixture.read.mockImplementation(
+        async (method, path) =>
+            ({
+                "GET /pages/42": fixture.inventory.pages[0],
+                "GET /image-gallery/39": fixture.gallery[0],
+            })[`${method} ${path}`],
+    );
+    fixture.read.mockClear();
+    await deleteUnusedImages({
+        ...fixture,
+        pageId: 42,
+        source: fixture.page.source,
+        unusedImages: result.unusedImages,
+        markdown: result.markdown,
+        dryRun: true,
+        perform: createWriteController({ dryRun: true }),
+    });
+    expect(fixture.read.mock.calls.map(([method]) => method)).toEqual([
+        "GET",
+        "GET",
     ]);
 });
 

@@ -25333,8 +25333,8 @@ function targetLabel({ path, bookId, chapterId }) {
 /**
 * Describes an operation in one line, such as `created page docs/guide.md`.
 */
-function describe({ status, kind, source }) {
-	return `${status} ${kind} ${source}`;
+function describe({ status, kind, source, upload }) {
+	return upload ? `${status} ${kind} ${upload} of ${source}` : `${status} ${kind} ${source}`;
 }
 /**
 * Keeps a log message on one line. The runner reads log lines that start with
@@ -52831,6 +52831,28 @@ function isReferenced(image, texts) {
 	return texts.some((text) => typeof text === "string" && urls.some((url) => text.includes(url)));
 }
 /**
+* Removes the records of deleted uploads from the page tags, so the next run
+* finds the page unchanged. The write is not reported, because it only
+* follows up on the deletions.
+* @param {{client: {request: Function}, pageId: number, source: string, perform: Function}} options
+* @param {object} page The page as read before the deletions.
+* @param {import("./image-ledger.js").ImageRecord[]} deleted
+*/
+async function forgetUploads({ client, pageId, source, perform }, page, deleted) {
+	const gone = new Set(deleted.map((record) => imageTag(record).value));
+	const tags = page.tags.filter(({ name, value }) => !(name === ASSET_TAGS.record && gone.has(value))).map(({ name, value }) => ({
+		name,
+		value
+	}));
+	await perform({
+		status: STATUS.updated,
+		kind: KIND.page,
+		source,
+		id: pageId,
+		unrecorded: true
+	}, () => client.request("PUT", `${ENDPOINTS.page}/${pageId}`, { body: { tags } }));
+}
+/**
 * Deletes gallery uploads that a page no longer uses.
 *
 * An upload is only deleted while this repository still tracks the page, its
@@ -52859,6 +52881,7 @@ async function deleteUnusedImages(options) {
 		page.raw_html
 	];
 	const records = imageRecords(page.tags);
+	const deleted = [];
 	for (const record of unusedImages) {
 		if (!isStillRecorded(records, record)) continue;
 		const path = `${ENDPOINTS.image}/${record.id}`;
@@ -52868,11 +52891,13 @@ async function deleteUnusedImages(options) {
 			status: STATUS.deleted,
 			kind: KIND.image,
 			source,
-			name: image.name,
+			upload: image.name,
 			id: image.id
 		};
 		await options.perform(operation, () => client.request("DELETE", path));
+		deleted.push(record);
 	}
+	if (deleted.length > 0) await forgetUploads(options, page, deleted);
 }
 // src/sync/images.js
 const DRY_RUN_URL = "https://bookstack.invalid/dry-run/";

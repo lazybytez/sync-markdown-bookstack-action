@@ -1,6 +1,6 @@
 import { imageRecords, imageTag, isRecordedUpload } from "./image-ledger.js";
 import { ENDPOINTS, KIND, STATUS } from "./operations.js";
-import { ownsTracking, readTracking } from "./tracking.js";
+import { ASSET_TAGS, ownsTracking, readTracking } from "./tracking.js";
 
 /**
  * Reads a page again and returns it only if this repository still tracks it
@@ -39,6 +39,40 @@ function isReferenced(image, texts) {
 }
 
 /**
+ * Removes the records of deleted uploads from the page tags, so the next run
+ * finds the page unchanged. The write is not reported, because it only
+ * follows up on the deletions.
+ * @param {{client: {request: Function}, pageId: number, source: string, perform: Function}} options
+ * @param {object} page The page as read before the deletions.
+ * @param {import("./image-ledger.js").ImageRecord[]} deleted
+ */
+async function forgetUploads(
+    { client, pageId, source, perform },
+    page,
+    deleted,
+) {
+    const gone = new Set(deleted.map((record) => imageTag(record).value));
+    const tags = page.tags
+        .filter(
+            ({ name, value }) =>
+                !(name === ASSET_TAGS.record && gone.has(value)),
+        )
+        .map(({ name, value }) => ({ name, value }));
+    const operation = {
+        status: STATUS.updated,
+        kind: KIND.page,
+        source,
+        id: pageId,
+        unrecorded: true,
+    };
+    await perform(operation, () =>
+        client.request("PUT", `${ENDPOINTS.page}/${pageId}`, {
+            body: { tags },
+        }),
+    );
+}
+
+/**
  * Deletes gallery uploads that a page no longer uses.
  *
  * An upload is only deleted while this repository still tracks the page, its
@@ -69,6 +103,7 @@ export async function deleteUnusedImages(options) {
 
     const texts = dryRun ? [content] : [content, page.html, page.raw_html];
     const records = imageRecords(page.tags);
+    const deleted = [];
     for (const record of unusedImages) {
         if (!isStillRecorded(records, record)) {
             continue;
@@ -87,9 +122,14 @@ export async function deleteUnusedImages(options) {
             status: STATUS.deleted,
             kind: KIND.image,
             source,
-            name: image.name,
+            upload: image.name,
             id: image.id,
         };
         await options.perform(operation, () => client.request("DELETE", path));
+        deleted.push(record);
+    }
+
+    if (deleted.length > 0) {
+        await forgetUploads(options, page, deleted);
     }
 }
