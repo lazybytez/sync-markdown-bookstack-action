@@ -57,6 +57,18 @@ function allOperations(targets) {
 }
 
 /**
+ * Describes every failed item as `source: reason`, for the log, the job
+ * summary and the message that fails the run.
+ * @param {{operations: object[]}[]} targets
+ * @returns {string[]}
+ */
+export function describeFailures(targets) {
+    return allOperations(targets)
+        .filter(({ status }) => status === STATUS.failed)
+        .map(({ source, reason }) => `${source}: ${reason}`);
+}
+
+/**
  * Counts operations per status plus their total, for the outputs and the
  * summary table.
  * @param {{status: string}[]} operations
@@ -124,9 +136,7 @@ function countsTable(targets, totals) {
  * the whole sync.
  */
 function failureItems({ targets, error }) {
-    const failures = allOperations(targets)
-        .filter(({ status }) => status === STATUS.failed)
-        .map(({ source, reason }) => `${source}: ${reason}`);
+    const failures = describeFailures(targets);
     const items = error ? [error.message, ...failures] : failures;
 
     return items.map(escapeHtml);

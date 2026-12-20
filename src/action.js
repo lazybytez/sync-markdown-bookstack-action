@@ -1,8 +1,7 @@
 import * as core from "@actions/core";
 import { createBookStackClient } from "./bookstack/client.js";
 import { loadTargets } from "./config/targets.js";
-import { STATUS } from "./sync/operations.js";
-import { reportRun } from "./sync/report.js";
+import { describeFailures, reportRun } from "./sync/report.js";
 import { syncRepository } from "./sync/repository.js";
 
 /** Input names as declared in action.yml. */
@@ -69,10 +68,7 @@ async function runSync(actions, { fetch, cwd, repository, ...flags }) {
  * @returns {string|undefined} Nothing when no item failed.
  */
 function failureMessage(targets) {
-    const failures = targets
-        .flatMap(({ operations }) => operations)
-        .filter(({ status }) => status === STATUS.failed)
-        .map(({ source, reason }) => `${source}: ${reason}`);
+    const failures = describeFailures(targets);
     if (failures.length === 0) {
         return undefined;
     }

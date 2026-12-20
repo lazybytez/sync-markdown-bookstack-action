@@ -4,14 +4,27 @@ import { exceedsTagLength, MAX_TAG_LENGTH } from "../bookstack/limits.js";
 import { isWithin } from "./workspace.js";
 import { isMapping, parseYamlMapping, rejectUnknownKeys } from "./yaml.js";
 
-const CONFIG_KEYS = Object.freeze(["targets", "repo-tag"]);
-const TARGET_KEYS = Object.freeze([
-    "path",
-    "book-id",
-    "chapter-id",
-    "include",
-    "exclude",
-]);
+/**
+ * Keys of the configuration document.
+ */
+const CONFIG_KEY = Object.freeze({
+    targets: "targets",
+    repoTag: "repo-tag",
+});
+
+/**
+ * Keys of one target.
+ */
+const TARGET_KEY = Object.freeze({
+    path: "path",
+    bookId: "book-id",
+    chapterId: "chapter-id",
+    include: "include",
+    exclude: "exclude",
+});
+
+const CONFIG_KEYS = Object.freeze(Object.values(CONFIG_KEY));
+const TARGET_KEYS = Object.freeze(Object.values(TARGET_KEY));
 const DEFAULT_CONFIG_FILE = "bookstack.yaml";
 
 /**
@@ -66,15 +79,17 @@ function readId(target, key, label) {
 }
 
 function readDestination(target, label) {
-    const hasBook = Object.hasOwn(target, "book-id");
-    const hasChapter = Object.hasOwn(target, "chapter-id");
+    const hasBook = Object.hasOwn(target, TARGET_KEY.bookId);
+    const hasChapter = Object.hasOwn(target, TARGET_KEY.chapterId);
     if (hasBook === hasChapter) {
-        throw new Error(`${label}: set exactly one of book-id or chapter-id`);
+        throw new Error(
+            `${label}: set exactly one of ${TARGET_KEY.bookId} or ${TARGET_KEY.chapterId}`,
+        );
     }
 
     return hasBook
-        ? { bookId: readId(target, "book-id", label) }
-        : { chapterId: readId(target, "chapter-id", label) };
+        ? { bookId: readId(target, TARGET_KEY.bookId, label) }
+        : { chapterId: readId(target, TARGET_KEY.chapterId, label) };
 }
 
 function targetLabel(target, number, source) {
@@ -99,14 +114,16 @@ function readTarget(target, number, cwd, source) {
         throw new Error(`${label}: ${error.message}`);
     }
     if (!isNonBlank(target.path)) {
-        throw new Error(`${label}: path must be a non-empty string`);
+        throw new Error(
+            `${label}: ${TARGET_KEY.path} must be a non-empty string`,
+        );
     }
 
     return {
         path: resolve(cwd, target.path),
         ...readDestination(target, label),
-        include: readGlobs(target, "include", label),
-        exclude: readGlobs(target, "exclude", label),
+        include: readGlobs(target, TARGET_KEY.include, label),
+        exclude: readGlobs(target, TARGET_KEY.exclude, label),
     };
 }
 
@@ -134,18 +151,18 @@ function readTargets(entries, cwd, source) {
 }
 
 function readRepoTag(config, source) {
-    const repoTag = config["repo-tag"];
+    const repoTag = config[CONFIG_KEY.repoTag];
     if (repoTag === undefined || repoTag === false) {
         return repoTag;
     }
     if (!isNonBlank(repoTag)) {
         throw new Error(
-            `${source}: repo-tag must be false or a non-empty string`,
+            `${source}: ${CONFIG_KEY.repoTag} must be false or a non-empty string`,
         );
     }
     if (exceedsTagLength(repoTag.trim())) {
         throw new Error(
-            `${source}: repo-tag can have at most ${MAX_TAG_LENGTH} characters`,
+            `${source}: ${CONFIG_KEY.repoTag} can have at most ${MAX_TAG_LENGTH} characters`,
         );
     }
     return repoTag.trim();
