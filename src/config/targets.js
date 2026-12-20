@@ -1,6 +1,5 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
-import { getInput } from "@actions/core";
 import { isWithin } from "./workspace.js";
 import { isMapping, parseYamlMapping, rejectUnknownKeys } from "./yaml.js";
 
@@ -187,14 +186,17 @@ async function readConfigFile(path, cwd) {
 }
 
 /**
- * Loads the sync configuration from the `config` input, or else from the
- * `config-file` input or `bookstack.yaml`.
- * @param {{config?: string, configFile?: string, cwd?: string}} [options]
+ * Loads the sync configuration from inline YAML, or else from a config file
+ * or `bookstack.yaml`.
+ * @param {object} [options]
+ * @param {string} [options.config] Inline YAML, from the `config` input.
+ * @param {string} [options.configFile] Path from the `config-file` input.
+ * @param {string} [options.cwd] Directory that paths are relative to.
  * @returns {Promise<Configuration>}
  */
 export async function loadTargets({
-    config = getInput("config", { trimWhitespace: false }),
-    configFile = getInput("config-file"),
+    config = "",
+    configFile = "",
     cwd = process.cwd(),
 } = {}) {
     if (config.trim()) {

@@ -224,6 +224,24 @@ test("deletes a chapter whose directory is gone once its pages are deleted", asy
     );
 });
 
+test("removes only the deleted chapter from the inventory", async () => {
+    const manual = {
+        id: 2,
+        name: "Manual",
+        book_id: 1,
+        chapter_id: null,
+        tags: [],
+    };
+    const { options, inventory } = setup({
+        pages: [manual],
+        chapters: [tracked(9, "docs/old")],
+    });
+
+    await cleanupTarget(options);
+    expect(inventory.pages).toEqual([manual]);
+    expect(inventory.chapters).toEqual([]);
+});
+
 test("keeps a chapter that still contains other pages and lists them", async () => {
     const { options, request, warn } = setup({
         chapters: [tracked(9, "docs/old")],

@@ -5,6 +5,7 @@ import { planTargetLayout, readChapterMetadata } from "./chapters.js";
 import { cleanupTarget } from "./cleanup.js";
 import { syncChapter, syncPage } from "./content-sync.js";
 import { findTrackedContent, loadBookInventory } from "./inventory.js";
+import { ENDPOINTS, KIND } from "./operations.js";
 import { parsePage, validatePageIds } from "./page.js";
 import { createTargetRun, repoPath } from "./target-run.js";
 import { createWriteController } from "./writes.js";
@@ -36,18 +37,26 @@ async function prepareTargets(context, configuration) {
     const targets = await selectTargetFiles(configuration, {
         continueOnError: true,
     });
-    context.targetPaths = targets.map(
-        ({ resolvedPath, path }) =>
-            resolvedPath ??
-            resolve(context.workspace, relative(configuration.cwd, path)),
+    context.targetPaths = targets.map((target) =>
+        realTargetPath(context.workspace, configuration.cwd, target),
     );
+
     return Promise.all(
         targets.map(async (target) => {
-            const run = createTargetRun(target, context.workspace);
+            const path = repoPath(configuration.cwd, target.path);
+            const run = createTargetRun(target, path);
             await prepareTarget(context, run);
             return run;
         }),
     );
+}
+
+/**
+ * Returns the real path of a target, or for a target that could not be
+ * resolved, its configured path below the real workspace.
+ */
+function realTargetPath(workspace, cwd, { resolvedPath, path }) {
+    return resolvedPath ?? resolve(workspace, relative(cwd, path));
 }
 
 /**
@@ -64,7 +73,7 @@ async function prepareTarget(context, run) {
         }
         run.layout = await planTargetLayout(run.target);
     } catch (error) {
-        run.fail("target", run.report.path, error);
+        run.fail(KIND.target, run.report.path, error);
         return;
     }
     for (const file of run.target.files) {
@@ -73,7 +82,7 @@ async function prepareTarget(context, run) {
             const page = parsePage(source, await readFile(file, "utf8"));
             run.pages.set(file, { ...page, file: source, source });
         } catch (error) {
-            run.fail("page", source, error);
+            run.fail(KIND.page, source, error);
         }
     }
 }
@@ -93,7 +102,7 @@ function rejectDuplicateIds(runs) {
     validatePageIds([...runOf.keys()], (error, pages) => {
         for (const page of pages) {
             page.duplicate = true;
-            runOf.get(page).fail("page", page.source, error);
+            runOf.get(page).fail(KIND.page, page.source, error);
         }
     });
 }
@@ -110,7 +119,7 @@ async function bookIdOf(client, target) {
     }
     const chapter = await client.request(
         "GET",
-        `/chapters/${target.chapterId}`,
+        `${ENDPOINTS.chapter}/${target.chapterId}`,
     );
     if (!Number.isSafeInteger(chapter?.book_id)) {
         throw new Error(
@@ -190,9 +199,9 @@ async function syncPages(context, run, files, chapterId) {
                 page,
                 chapterId,
             });
-            run.recordSkip("page", page, result);
+            run.recordSkip(KIND.page, page, result);
         } catch (error) {
-            run.fail("page", page.source, error);
+            run.fail(KIND.page, page.source, error);
         }
     }
 }
@@ -214,15 +223,15 @@ async function syncChapterDirectory(context, run, { directory, files }) {
             ...syncOptions(context, run),
             chapter,
         });
-        run.recordSkip("chapter", chapter, result);
+        run.recordSkip(KIND.chapter, chapter, result);
         chapterId = result.id;
     } catch (error) {
-        run.fail("chapter", source, error);
+        run.fail(KIND.chapter, source, error);
         const reason = new Error(
             `Chapter "${source}" failed: ${error.message}`,
         );
         for (const page of run.syncablePages(files)) {
-            run.fail("page", page.source, reason);
+            run.fail(KIND.page, page.source, reason);
         }
         return;
     }
@@ -281,7 +290,7 @@ async function cleanupTargets(context, runs) {
                 activeIds: activeIds.get(run.inventory.bookId),
             });
         } catch (error) {
-            run.fail("target", run.report.path, error);
+            run.fail(KIND.target, run.report.path, error);
         }
     }
 }

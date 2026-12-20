@@ -1,9 +1,8 @@
 import { lstat } from "node:fs/promises";
 import { posix, resolve } from "node:path";
 import { isWithin } from "../config/workspace.js";
+import { ENDPOINTS, KIND, STATUS } from "./operations.js";
 import { ownsTracking, readTracking } from "./tracking.js";
-
-const ENDPOINTS = Object.freeze({ page: "/pages", chapter: "/chapters" });
 
 /**
  * @typedef {object} CleanupContext
@@ -11,7 +10,7 @@ const ENDPOINTS = Object.freeze({ page: "/pages", chapter: "/chapters" });
  * @property {{bookId: number, pages: object[], chapters: object[]}} inventory
  *   The target book, from loadBookInventory. Deleted items are removed from it.
  * @property {number} [chapterId] Set for a chapter target.
- * @property {string} repoTag
+ * @property {string|false} repoTag
  * @property {Set<string>} activeIds Stable IDs that files of this run still use.
  * @property {{workspace: string, root: string, targetPaths: string[]}} scope
  *   The workspace, the target path and the paths of all targets.
@@ -21,6 +20,7 @@ const ENDPOINTS = Object.freeze({ page: "/pages", chapter: "/chapters" });
 
 /**
  * Checks that a source tag holds a normalized path inside the repository.
+ *
  * The tag can be edited in BookStack, so an absolute, non-normalized,
  * parent-relative or Windows path never counts as a missing file.
  * @param {string} source
@@ -82,11 +82,13 @@ async function isOrphan(entity, { repoTag, activeIds, scope }) {
 }
 
 /**
- * Reads a page or chapter again right before deleting it, because it may have
- * been moved or retagged since the inventory was loaded. Returns the current
- * version only if it is still an orphan in the target book.
+ * Reads a page or chapter again right before deleting it.
+ *
+ * It may have been moved or retagged since the inventory was loaded, so the
+ * current version is returned only if it is still an orphan in the target
+ * book.
  * @param {CleanupContext} context
- * @param {"page"|"chapter"} kind
+ * @param {string} kind `KIND.page` or `KIND.chapter`.
  * @param {object} entity
  */
 async function reloadOrphan(context, kind, entity) {
@@ -104,13 +106,13 @@ async function reloadOrphan(context, kind, entity) {
  * Deletes a page or chapter through `perform` and removes it from the
  * inventory.
  * @param {CleanupContext} context
- * @param {"page"|"chapter"} kind
+ * @param {string} kind `KIND.page` or `KIND.chapter`.
  * @param {object} entity
  */
 async function deleteEntity({ client, inventory, perform }, kind, entity) {
     await perform(
         {
-            status: "deleted",
+            status: STATUS.deleted,
             kind,
             source: readTracking(entity).source,
             name: entity.name,
@@ -118,7 +120,7 @@ async function deleteEntity({ client, inventory, perform }, kind, entity) {
         },
         () => client.request("DELETE", `${ENDPOINTS[kind]}/${entity.id}`),
     );
-    const entries = kind === "page" ? inventory.pages : inventory.chapters;
+    const entries = kind === KIND.page ? inventory.pages : inventory.chapters;
     entries.splice(entries.indexOf(entity), 1);
 }
 
@@ -137,9 +139,9 @@ async function deleteOrphanPages(context) {
         if (!inTarget(page) || !(await isOrphan(page, context))) {
             continue;
         }
-        const current = await reloadOrphan(context, "page", page);
+        const current = await reloadOrphan(context, KIND.page, page);
         if (current && inTarget(current)) {
-            await deleteEntity(context, "page", page);
+            await deleteEntity(context, KIND.page, page);
             deleted.add(page.id);
         }
     }
@@ -161,7 +163,7 @@ async function deleteOrphanChapters(context, deletedPages) {
         if (!(await isOrphan(chapter, context))) {
             continue;
         }
-        const current = await reloadOrphan(context, "chapter", chapter);
+        const current = await reloadOrphan(context, KIND.chapter, chapter);
         if (!Array.isArray(current?.pages)) {
             continue;
         }
@@ -174,7 +176,7 @@ async function deleteOrphanChapters(context, deletedPages) {
             );
             continue;
         }
-        await deleteEntity(context, "chapter", chapter);
+        await deleteEntity(context, KIND.chapter, chapter);
     }
 }
 
@@ -190,9 +192,11 @@ function skipReason({ hasFailures, repoTag }) {
 
 /**
  * Deletes tracked pages, and for book targets empty tracked chapters, whose
- * source no longer exists. BookStack moves deleted items to its recycle bin.
+ * source no longer exists.
+ *
  * Nothing happens without `deleteOrphans`. Cleanup is skipped with a warning
  * when an item of the target failed or repository tracking is disabled.
+ * BookStack moves deleted items to its recycle bin.
  * @param {object} options
  * @param {CleanupContext["client"]} options.client
  * @param {CleanupContext["inventory"]} options.inventory
@@ -224,6 +228,7 @@ export async function cleanupTarget({
         options.warn(`Skipping orphan cleanup because ${reason}`);
         return;
     }
+
     const context = {
         ...options,
         activeIds,

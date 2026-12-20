@@ -147,7 +147,7 @@ async function findAdoptable(options) {
  * @param {object} options
  * @param {{request: Function}} options.client
  * @param {object[]} options.entries Pages or chapters of the book inventory.
- * @param {"page"|"chapter"} options.kind One of `KIND.page` or `KIND.chapter`.
+ * @param {string} options.kind `KIND.page` or `KIND.chapter`.
  * @param {{source: string, name: string, id?: string}} options.item
  * @param {string|false} options.repoTag
  * @param {(message: string) => void} options.warn
