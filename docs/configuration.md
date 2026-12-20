@@ -74,7 +74,7 @@ A book target puts the files directly in its directory at the book level. Every 
 
 A chapter target puts all its files into the configured chapter, regardless of their directory.
 
-Without further configuration, a directory such as `02-operations` becomes the chapter **Operations** with priority `2`. Lower priorities sort earlier. To set the metadata yourself, add a `chapter.yaml` file to the directory. All fields are optional.
+Without further configuration, a directory such as `02-operations` becomes the chapter **Operations** with priority `2`, following the [names and priorities from file names](#names-and-priorities-from-file-names). Lower priorities sort earlier. To set the metadata yourself, add a `chapter.yaml` file to the directory. All fields are optional.
 
 ```yaml
 name: Operations
@@ -86,9 +86,9 @@ tags:
 
 | Field | Meaning |
 | --- | --- |
-| `name` | Chapter name. Defaults to the directory name without its numeric prefix, with dashes and underscores as spaces and a capital first letter. |
+| `name` | Chapter name. Defaults to the directory name, cleaned up as described in [names and priorities from file names](#names-and-priorities-from-file-names). |
 | `description` | Plain text description. Defaults to empty. |
-| `priority` | Integer sort order. Defaults to the numeric prefix of the directory, or `0`. |
+| `priority` | Integer sort order. Defaults to the number at the start of the directory name, or `0`. |
 | `tags` | Tags in the same format as in the [page frontmatter](#page-frontmatter). |
 
 `chapter.yaml` must be a regular file inside its directory. A symlink that points outside the directory fails the chapter.
@@ -114,12 +114,27 @@ Install the dependencies first.
 | Field | Meaning |
 | --- | --- |
 | `id` | Stable page identifier, a string or an integer. With an `id`, the page survives moves and renames within the book. Two files with the same `id` both fail. |
-| `title` | Page title. Without it, the action uses the first top-level H1 and removes it from the page body. Without such a heading, it uses the file name. |
-| `priority` | Integer sort order. Lower values sort earlier. |
+| `title` | Page title. Without it, the action uses the first top-level H1 and removes it from the page body. Without such a heading, it derives the title from the file name. |
+| `priority` | Integer sort order. Lower values sort earlier. Defaults to the number at the start of the file name, or `0`. |
 | `tags` | Tag names, or objects with a `name` and a `value`. Numbers and booleans are stored as text. |
 
 The title of a heading is its plain text, so `# The *quick* fox` becomes **The quick fox**.
 
-Without a `priority`, a numeric prefix of the file name sets it. A title taken from the file name leaves the prefix out, so `01-intro.md` becomes **Intro** with priority `1`, `adr-007-caching.md` becomes **Caching** with priority `7`, and `2024-roadmap.md` becomes **Roadmap** with priority `2024`. Files without a prefix get priority `0`.
+### Names and priorities from file names
+
+Without a `priority` in the frontmatter, the file name sets it. The name must start with a number, followed by `-`, `_`, `.` or a space. That number becomes the priority. A title taken from the file name leaves this prefix out, turns `-` and `_` into spaces and starts with a capital letter. A file name without such a prefix gives priority `0`.
+
+There is one exception for architecture decision records. The prefix may start with `adr` and one of the same separators before the number, in upper or lower case. No other word is recognized before the number.
+
+| File name | Title | Priority |
+| --- | --- | --- |
+| `01-intro.md` | Intro | `1` |
+| `2024-roadmap.md` | Roadmap | `2024` |
+| `adr-007-caching.md` | Caching | `7` |
+| `ADR_12 storage.md` | Storage | `12` |
+| `rfc-001-api.md` | Rfc 001 api | `0` |
+| `user_guide.md` | User guide | `0` |
+
+To keep a number in the title, set it in the frontmatter, such as `title: "ADR 7: Caching"`. The priority still comes from the file name. Chapter directories follow the same rules, so `02-operations` becomes the chapter **Operations** with priority `2`.
 
 Other frontmatter keys, such as `description` or `sidebar_position` from other documentation tools, fail the file, so a typo does not go unnoticed. Frontmatter that is opened but not closed with `---` fails the file as well. The tag names `sync-source`, `sync-hash`, `sync-repo` and `sync-id` are reserved for tracking and cannot be used. Tag names and values, the `id` and the repository path of a file can have at most 191 characters, because BookStack cuts longer tag values.
