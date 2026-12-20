@@ -40577,9 +40577,15 @@ function createLinkIndex(options) {
 			run,
 			directory
 		});
-		if (run.target.bookId !== void 0 && run.target.resolvedPath) directories.set(run.target.resolvedPath, {
+		if (!run.target.resolvedPath) continue;
+		const root = run.target.resolvedPath;
+		directories.set(root, run.target.chapterId === void 0 ? {
 			kind: TARGET.book,
 			run
+		} : {
+			kind: TARGET.chapter,
+			run,
+			directory: root
 		});
 	}
 	const pageIds = /* @__PURE__ */ new Map();
@@ -40611,6 +40617,7 @@ function createLinkIndex(options) {
 		return pageIds.get(page.path);
 	}
 	function chapterIdOf({ run, directory }) {
+		if (directory === run.target.resolvedPath) return run.target.chapterId;
 		if (!chapterIds.has(directory) && run.inventory) {
 			const item = {
 				source: sourceOf(directory),
@@ -40628,8 +40635,15 @@ function createLinkIndex(options) {
 		}
 		return pageHtml.get(id);
 	}
+	/**
+	* Returns the slugs of a chapter and its book, or nothing when BookStack
+	* does not return them.
+	*/
 	function chapterSlugsOf(id) {
-		if (!chapterSlugs.has(id)) chapterSlugs.set(id, client.request("GET", `${ENDPOINTS.chapter}/${id}`));
+		if (!chapterSlugs.has(id)) {
+			const slugs = client.request("GET", `${ENDPOINTS.chapter}/${id}`).then((chapter) => chapter?.slug && chapter.book_slug ? chapter : void 0).catch(() => void 0);
+			chapterSlugs.set(id, slugs);
+		}
 		return chapterSlugs.get(id);
 	}
 	/**
@@ -40688,8 +40702,8 @@ function createLinkIndex(options) {
 	}
 	async function chapterUrl(target) {
 		const id = chapterIdOf(target);
-		if (!isPageId(id)) return repositoryUrl(sourceOf(target.directory), TARGET.directory);
-		const chapter = await chapterSlugsOf(id);
+		const chapter = isPageId(id) ? await chapterSlugsOf(id) : void 0;
+		if (!chapter) return repositoryUrl(sourceOf(target.directory), TARGET.directory);
 		return `${baseUrl}/books/${chapter.book_slug}/chapter/${chapter.slug}`;
 	}
 	function bookUrl({ run }) {

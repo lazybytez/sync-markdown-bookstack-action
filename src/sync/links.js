@@ -106,12 +106,16 @@ export function createLinkIndex(options) {
                 directory,
             });
         }
-        if (run.target.bookId !== undefined && run.target.resolvedPath) {
-            directories.set(run.target.resolvedPath, {
-                kind: TARGET.book,
-                run,
-            });
+        if (!run.target.resolvedPath) {
+            continue;
         }
+        const root = run.target.resolvedPath;
+        directories.set(
+            root,
+            run.target.chapterId === undefined
+                ? { kind: TARGET.book, run }
+                : { kind: TARGET.chapter, run, directory: root },
+        );
     }
 
     const pageIds = new Map();
@@ -142,6 +146,9 @@ export function createLinkIndex(options) {
     }
 
     function chapterIdOf({ run, directory }) {
+        if (directory === run.target.resolvedPath) {
+            return run.target.chapterId;
+        }
         if (!chapterIds.has(directory) && run.inventory) {
             const item = { source: sourceOf(directory), name: "" };
             const id = trackedId(run.inventory.chapters, KIND.chapter, item);
@@ -163,12 +170,19 @@ export function createLinkIndex(options) {
         return pageHtml.get(id);
     }
 
+    /**
+     * Returns the slugs of a chapter and its book, or nothing when BookStack
+     * does not return them.
+     */
     function chapterSlugsOf(id) {
         if (!chapterSlugs.has(id)) {
-            chapterSlugs.set(
-                id,
-                client.request("GET", `${ENDPOINTS.chapter}/${id}`),
-            );
+            const slugs = client
+                .request("GET", `${ENDPOINTS.chapter}/${id}`)
+                .then((chapter) =>
+                    chapter?.slug && chapter.book_slug ? chapter : undefined,
+                )
+                .catch(() => undefined);
+            chapterSlugs.set(id, slugs);
         }
         return chapterSlugs.get(id);
     }
@@ -258,10 +272,10 @@ export function createLinkIndex(options) {
 
     async function chapterUrl(target) {
         const id = chapterIdOf(target);
-        if (!isPageId(id)) {
+        const chapter = isPageId(id) ? await chapterSlugsOf(id) : undefined;
+        if (!chapter) {
             return repositoryUrl(sourceOf(target.directory), TARGET.directory);
         }
-        const chapter = await chapterSlugsOf(id);
         return `${baseUrl}/books/${chapter.book_slug}/chapter/${chapter.slug}`;
     }
 

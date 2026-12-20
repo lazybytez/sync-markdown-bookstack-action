@@ -627,3 +627,32 @@ test("reports a page as updated when only its second sync changes it", async () 
     );
     expect(statuses(reports)).toContain("updated page docs/intro.md");
 });
+
+test("links a chapter on GitHub when BookStack does not return its slugs", async () => {
+    await linkedDocs();
+    const bookStack = fakeBookStack();
+    const targets = [{ path: "docs", bookId: 12 }];
+    await sync(bookStack, targets, { location });
+    bookStack.failures["GET /chapters/101"] = "GET /chapters/101 failed";
+
+    const reports = await sync(bookStack, targets, { location });
+    expect(markdownOf(bookStack, "Intro")).toContain(
+        "[chapter](https://github.com/org/repo/tree/main/docs/ops)",
+    );
+    expect(statuses(reports)).not.toContainEqual(
+        expect.stringMatching(/^failed/),
+    );
+});
+
+test("links the root of a chapter target to its chapter", async () => {
+    await file("ops/guide.md", "# Guide\n\n[all of ops](./)");
+    const bookStack = fakeBookStack();
+    const chapter = await bookStack.client.request("POST", "/chapters", {
+        body: { name: "Ops", book_id: 12 },
+    });
+
+    await sync(bookStack, [{ path: "ops", chapterId: chapter.id }]);
+    expect(markdownOf(bookStack, "Guide")).toBe(
+        "[all of ops](https://bookstack.example/books/book-12/chapter/ops)",
+    );
+});
