@@ -231,6 +231,41 @@ test("selects only regular files matching the target globs", async () => {
     }
 });
 
+test("rejects a target path that is neither a directory nor a file", async () => {
+    const server = createServer();
+    await new Promise((resolve) =>
+        server.listen(join(cwd, "socket.md"), resolve),
+    );
+    try {
+        await expect(
+            select(`targets:
+    - path: socket.md
+      book-id: 12
+`),
+        ).rejects.toThrow("must be a directory or regular file");
+    } finally {
+        await new Promise((resolve) => server.close(resolve));
+    }
+});
+
+test("selects files in hidden directories and hidden files", async () => {
+    await writeFiles("docs/.drafts/plan.md", "docs/.notes.md");
+
+    await expect(
+        select(`targets:
+    - path: docs
+      book-id: 12
+`),
+    ).resolves.toMatchObject([
+        {
+            files: [
+                join("docs", ".drafts", "plan.md"),
+                join("docs", ".notes.md"),
+            ],
+        },
+    ]);
+});
+
 test("names the config file when its target path is missing", async () => {
     await writeFile(
         join(cwd, "bookstack.yaml"),

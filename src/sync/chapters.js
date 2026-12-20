@@ -1,11 +1,11 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
 import { isWithin } from "../config/workspace.js";
+import { parseYamlMapping } from "../config/yaml.js";
 import {
     nameAndPriority,
     normalizeTags,
     optionalText,
-    parseMetadata,
     priorityOrDefault,
 } from "./metadata.js";
 
@@ -86,7 +86,10 @@ export async function readChapterMetadata(directory) {
     const file = join(directory, "chapter.yaml");
     try {
         const yaml = await readChapterYaml(await realpath(directory), file);
-        const metadata = parseMetadata(yaml, CHAPTER_KEYS);
+        const metadata = parseYamlMapping(yaml, {
+            keys: CHAPTER_KEYS,
+            name: "metadata",
+        });
         const defaults = nameAndPriority(basename(directory));
         if (
             metadata.description !== undefined &&

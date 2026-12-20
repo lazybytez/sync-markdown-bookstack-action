@@ -18212,15 +18212,83 @@ function getIDToken(aud) {
 // src/bookstack/client.js
 const MAX_ATTEMPTS = 3;
 const MAX_RETRY_DELAY = 6e4;
+const DEFAULT_TIMEOUT = 3e4;
+const DEFAULT_PAGE_SIZE = 100;
 const IDEMPOTENT_METHODS = /* @__PURE__ */ new Set([
 	"GET",
 	"HEAD",
 	"PUT",
 	"DELETE"
 ]);
+/**
+* @typedef {object} Transport How requests are sent and retried.
+* @property {typeof globalThis.fetch} fetch
+* @property {(milliseconds: number) => Promise<void>} sleep
+* @property {number} timeout Milliseconds allowed for each attempt.
+*/
 function wait(milliseconds) {
 	return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
+function requestError(method, path, detail, status) {
+	const http = status === void 0 ? "" : ` (HTTP ${status})`;
+	return /* @__PURE__ */ new Error(`${method} ${path} failed${http}: ${detail}`);
+}
+/**
+* Returns the URL of the API below a BookStack installation.
+* @param {string} baseUrl
+*/
+function apiUrlOf(baseUrl) {
+	const url = URL.parse(baseUrl);
+	if (!url || !["http:", "https:"].includes(url.protocol)) throw new Error("Invalid BookStack base URL");
+	url.pathname = `${url.pathname.replace(/\/+$/, "")}/api/`;
+	url.search = "";
+	url.hash = "";
+	return url;
+}
+/**
+* Resolves an API path with its query against the API URL.
+*
+* Returns `undefined` for anything that would leave the API, such as another
+* host or a path outside `/api/`, so the token is never sent elsewhere.
+* @param {URL} apiUrl
+* @param {string} path
+* @param {Record<string, string|number>} query
+*/
+function resolveEndpoint(apiUrl, path, query) {
+	const url = URL.parse(path.replace(/^\/+/, ""), apiUrl);
+	if (!(url && url.origin === apiUrl.origin && url.pathname.startsWith(apiUrl.pathname) && !url.username && !url.password)) return;
+	for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+	return url;
+}
+/**
+* Returns the path of a resolved endpoint relative to the API, for messages.
+*/
+function apiPath(apiUrl, url) {
+	return `${url.pathname.slice(apiUrl.pathname.length - 1)}${url.search}`;
+}
+function requestInit(method, headers, body, failure) {
+	const init = {
+		method,
+		headers: { ...headers },
+		redirect: "manual"
+	};
+	if (body === void 0) return init;
+	init.headers["Content-Type"] = "application/json";
+	try {
+		init.body = JSON.stringify(body);
+	} catch {
+		throw failure("could not serialize request body");
+	}
+	return init;
+}
+/**
+* Returns how long to wait before the next attempt.
+*
+* The delay grows with each attempt. A `Retry-After` header can extend it up
+* to one minute.
+* @param {number} attempt
+* @param {string|null} [retryAfter]
+*/
 function retryDelay(attempt, retryAfter) {
 	const backoff = attempt * 1e3;
 	if (!retryAfter) return backoff;
@@ -18228,27 +18296,120 @@ function retryDelay(attempt, retryAfter) {
 	if (Number.isNaN(requested)) return backoff;
 	return Math.max(backoff, Math.min(requested, MAX_RETRY_DELAY));
 }
-function requestError(method, path, detail, status) {
-	const http = status === void 0 ? "" : ` (HTTP ${status})`;
-	return /* @__PURE__ */ new Error(`${method} ${path} failed${http}: ${detail}`);
-}
-function readResponse(response, text, failure) {
-	const fallback = response.statusText || "no BookStack error message";
-	let result;
-	if (text) try {
-		result = JSON.parse(text);
+/**
+* Sends one attempt and reads its body.
+*
+* Network errors are returned as `{failed: true}` instead of thrown, because
+* their details may contain the request with its token.
+* @param {Transport} transport
+* @returns {Promise<{response: Response, text: string}|{failed: true, status?: number}>}
+*/
+async function sendOnce(transport, url, init) {
+	let response;
+	try {
+		response = await transport.fetch(url, {
+			...init,
+			signal: AbortSignal.timeout(transport.timeout)
+		});
+		return {
+			response,
+			text: await response.text()
+		};
 	} catch {
-		throw failure(response.ok ? "invalid JSON response" : fallback, response.status);
+		return {
+			failed: true,
+			status: response?.status
+		};
 	}
-	if (!response.ok) {
-		const message = result?.error?.message;
-		throw failure(typeof message === "string" && message ? message : fallback, response.status);
-	}
+}
+function isRateLimited(result) {
+	return !result.failed && result.response.status === 429;
+}
+function retryAfterOf(result) {
+	return isRateLimited(result) ? result.response.headers.get("Retry-After") : void 0;
+}
+/**
+* Ends the retries after the last attempt. A network error is thrown, while a
+* rate limited response is returned so that its error can be reported.
+*/
+function lastResult(result, failure) {
+	if (result.failed) throw failure(`network error after ${MAX_ATTEMPTS} attempts`, result.status);
 	return result;
 }
 /**
-* Creates a client for JSON endpoints below a BookStack installation's /api path.
+* Sends a request and retries network errors and HTTP 429.
 *
+* A write that fails with a network error is not retried, because it may
+* already have been applied.
+* @param {Transport} transport
+* @param {URL} url
+* @param {RequestInit} init
+* @param {(detail: string, status?: number) => Error} failure
+* @returns {Promise<{response: Response, text: string}>}
+*/
+async function sendWithRetries(transport, url, init, failure) {
+	const retryable = IDEMPOTENT_METHODS.has(init.method.toUpperCase());
+	for (let attempt = 1;; attempt++) {
+		const result = await sendOnce(transport, url, init);
+		if (result.failed && !retryable) throw failure("network error, write outcome unknown", result.status);
+		if (!result.failed && !isRateLimited(result)) return result;
+		if (attempt === MAX_ATTEMPTS) return lastResult(result, failure);
+		await transport.sleep(retryDelay(attempt, retryAfterOf(result)));
+	}
+}
+function parseBody(text, invalid) {
+	if (!text) return;
+	try {
+		return JSON.parse(text);
+	} catch {
+		throw invalid();
+	}
+}
+/**
+* Returns the parsed body of a successful response, or throws the error that
+* BookStack reported.
+*/
+function readResponse(response, text, failure) {
+	const fallback = response.statusText || "no BookStack error message";
+	const result = parseBody(text, () => failure(response.ok ? "invalid JSON response" : fallback, response.status));
+	if (response.ok) return result;
+	const message = result?.error?.message;
+	throw failure(typeof message === "string" && message ? message : fallback, response.status);
+}
+/**
+* Checks whether a response is one page of a BookStack listing or search,
+* with its items in `data` and the number of all items in `total`.
+* @param {unknown} response
+*/
+function isPagedResponse(response) {
+	return Array.isArray(response?.data) && Number.isSafeInteger(response.total) && response.total >= 0;
+}
+/**
+* Fetches all items of a listing endpoint, page by page.
+* @param {(method: string, path: string, options?: object) => Promise<unknown>} request
+* @param {string} path
+* @param {number} count Items per page.
+* @returns {Promise<object[]>}
+*/
+async function listAll(request, path, count) {
+	if (!Number.isSafeInteger(count) || count < 1) throw requestError("GET", path, "page count must be a positive integer");
+	const items = [];
+	let page;
+	do {
+		page = await request("GET", path, { query: {
+			count,
+			offset: items.length
+		} });
+		if (!isPagedResponse(page)) throw requestError("GET", path, "invalid BookStack list response");
+		items.push(...page.data);
+	} while (page.data.length > 0 && items.length < page.total);
+	return items;
+}
+/**
+* Creates a client for the JSON API of a BookStack installation.
+*
+* Requests are limited to the API below `baseUrl`. Reads and HTTP 429 are
+* retried, and errors name the method and path but never the token.
 * @param {object} options
 * @param {string} options.baseUrl
 * @param {string} options.tokenId
@@ -18257,84 +18418,55 @@ function readResponse(response, text, failure) {
 * @param {(milliseconds: number) => Promise<void>} [options.sleep]
 * @param {number} [options.timeout] Milliseconds allowed for each attempt.
 */
-function createBookStackClient({ baseUrl, tokenId, tokenSecret, fetch: fetchRequest = globalThis.fetch, sleep = wait, timeout = 3e4 }) {
-	const apiUrl = URL.parse(baseUrl);
-	if (!apiUrl || !["http:", "https:"].includes(apiUrl.protocol)) throw new Error("Invalid BookStack base URL");
-	apiUrl.pathname = `${apiUrl.pathname.replace(/\/+$/, "")}/api/`;
-	apiUrl.search = "";
-	apiUrl.hash = "";
-	const authHeaders = {
+function createBookStackClient({ baseUrl, tokenId, tokenSecret, fetch = globalThis.fetch, sleep = wait, timeout = DEFAULT_TIMEOUT }) {
+	const apiUrl = apiUrlOf(baseUrl);
+	const transport = {
+		fetch,
+		sleep,
+		timeout
+	};
+	const headers = {
 		Accept: "application/json",
 		Authorization: `Token ${tokenId}:${tokenSecret}`
 	};
-	function resolveEndpoint(path, query) {
-		const url = URL.parse(path.replace(/^\/+/, ""), apiUrl);
-		if (!url || url.origin !== apiUrl.origin || !url.pathname.startsWith(apiUrl.pathname) || url.username || url.password) return;
-		for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
-		return url;
-	}
-	function apiPath(url) {
-		return `${url.pathname.slice(apiUrl.pathname.length - 1)}${url.search}`;
-	}
+	/**
+	* Sends a request to an API path and returns the parsed JSON response.
+	* @param {string} method
+	* @param {string} path Path below `/api`, such as `/pages/1`.
+	* @param {{body?: unknown, query?: Record<string, string|number>}} [options]
+	*/
 	async function request(method, path, { body, query = {} } = {}) {
-		const url = resolveEndpoint(path, query);
+		const url = resolveEndpoint(apiUrl, path, query);
 		if (!url) throw requestError(method, path, "endpoint is outside the BookStack API");
-		const failure = (detail, status) => requestError(method, apiPath(url), detail, status);
-		const options = {
-			method,
-			headers: { ...authHeaders },
-			redirect: "manual"
-		};
-		if (body !== void 0) {
-			options.headers["Content-Type"] = "application/json";
-			try {
-				options.body = JSON.stringify(body);
-			} catch {
-				throw failure("could not serialize request body");
-			}
-		}
-		let status;
-		for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-			let response;
-			let text;
-			try {
-				response = await fetchRequest(url, {
-					...options,
-					signal: AbortSignal.timeout(timeout)
-				});
-				text = await response.text();
-			} catch {
-				if (!IDEMPOTENT_METHODS.has(method.toUpperCase())) throw failure("network error, write outcome unknown", response?.status);
-				status = response?.status;
-				if (attempt < MAX_ATTEMPTS) await sleep(retryDelay(attempt));
-				continue;
-			}
-			if (response.status === 429 && attempt < MAX_ATTEMPTS) {
-				await sleep(retryDelay(attempt, response.headers.get("Retry-After")));
-				continue;
-			}
-			return readResponse(response, text, failure);
-		}
-		throw failure(`network error after ${MAX_ATTEMPTS} attempts`, status);
+		const failure = (detail, status) => requestError(method, apiPath(apiUrl, url), detail, status);
+		const init = requestInit(method, headers, body, failure);
+		const { response, text } = await sendWithRetries(transport, url, init, failure);
+		return readResponse(response, text, failure);
 	}
-	async function list(path, { count = 100 } = {}) {
-		if (!Number.isSafeInteger(count) || count < 1) throw requestError("GET", path, "page count must be a positive integer");
-		const items = [];
-		let page;
-		do {
-			page = await request("GET", path, { query: {
-				count,
-				offset: items.length
-			} });
-			if (!Array.isArray(page?.data) || !Number.isSafeInteger(page.total) || page.total < 0) throw requestError("GET", path, "invalid BookStack list response");
-			items.push(...page.data);
-		} while (page.data.length > 0 && items.length < page.total);
-		return items;
+	/**
+	* Fetches all items of a listing endpoint, page by page.
+	* @param {string} path
+	* @param {{count?: number}} [options] Items per page.
+	* @returns {Promise<object[]>}
+	*/
+	function list(path, { count = DEFAULT_PAGE_SIZE } = {}) {
+		return listAll(request, path, count);
 	}
 	return {
 		request,
 		list
 	};
+}
+// src/config/workspace.js
+/**
+* Checks whether an absolute path is the root or a descendant of it.
+*
+* @param {string} root
+* @param {string} file
+*/
+function isWithin(root, file) {
+	const path = relative(root, file);
+	return path !== ".." && !path.startsWith(`..${sep$1}`) && !isAbsolute(path);
 }
 // node_modules/yaml/dist/nodes/identity.js
 var require_identity = /* @__PURE__ */ __commonJSMin(((exports) => {
@@ -24872,7 +25004,7 @@ var require_public_api = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.parseDocument = parseDocument;
 	exports.stringify = stringify;
 }));
-// src/config/workspace.js
+// src/config/yaml.js
 var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
 	var composer = require_composer();
 	var Document = require_Document();
@@ -24920,33 +25052,76 @@ var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.visitAsync = visit.visitAsync;
 })))();
 /**
-* Checks whether an absolute path is the root or a descendant of it.
-*
-* @param {string} root
-* @param {string} file
+* Checks whether a value is a plain mapping, not `null` or a list.
+* @param {unknown} value
+* @returns {value is Record<string, unknown>}
 */
-function isWithin(root, file) {
-	const path = relative(root, file);
-	return path !== ".." && !path.startsWith(`..${sep$1}`) && !isAbsolute(path);
+function isMapping(value) {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+/**
+* Throws if a mapping has a key outside the allowed ones.
+* @param {Record<string, unknown>} mapping
+* @param {readonly string[]} allowed
+*/
+function rejectUnknownKeys(mapping, allowed) {
+	const unknown = Object.keys(mapping).find((key) => !allowed.includes(key));
+	if (unknown !== void 0) throw new Error(`unknown key ${JSON.stringify(unknown)}`);
+}
+function toValue(document) {
+	try {
+		if (document.errors.length > 0) throw document.errors[0];
+		return document.toJS();
+	} catch (error) {
+		throw new Error(`invalid YAML: ${error.message}`);
+	}
+}
+/**
+* Parses a YAML document that must be a mapping with only the allowed keys.
+*
+* An empty document counts as an empty mapping.
+* @param {string} yaml
+* @param {object} options
+* @param {readonly string[]} options.keys Allowed top-level keys.
+* @param {string} options.name Name of the document in errors, such as
+*   `config`.
+* @returns {Record<string, unknown>}
+*/
+function parseYamlMapping(yaml, { keys, name }) {
+	const document = (0, import_dist.parseDocument)(yaml);
+	const value = toValue(document);
+	if (document.contents === null) return {};
+	if (!isMapping(value)) throw new Error(`${name} must be a mapping`);
+	rejectUnknownKeys(value, keys);
+	return value;
 }
 // src/config/targets.js
-const CONFIG_KEYS = ["targets", "repo-tag"];
-const TARGET_KEYS = [
+const CONFIG_KEYS = Object.freeze(["targets", "repo-tag"]);
+const TARGET_KEYS = Object.freeze([
 	"path",
 	"book-id",
 	"chapter-id",
 	"include",
 	"exclude"
-];
-function isMapping(value) {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
-}
+]);
+const DEFAULT_CONFIG_FILE = "bookstack.yaml";
+/**
+* @typedef {object} Target
+* @property {string} path Absolute path of the target.
+* @property {number} [bookId]
+* @property {number} [chapterId]
+* @property {string[]} [include]
+* @property {string[]} [exclude]
+*/
+/**
+* @typedef {object} Configuration
+* @property {Target[]} targets
+* @property {string} source Where the configuration came from, for messages.
+* @property {string} cwd Directory that target paths are relative to.
+* @property {string|false} [repoTag]
+*/
 function isNonBlank(value) {
 	return typeof value === "string" && value.trim() !== "";
-}
-function rejectUnknownKeys(value, allowed, label) {
-	const unknownKey = Object.keys(value).find((key) => !allowed.includes(key));
-	if (unknownKey !== void 0) throw new Error(`${label}: unknown key ${JSON.stringify(unknownKey)}`);
 }
 function readGlobs(target, key, label) {
 	if (!Object.hasOwn(target, key)) return;
@@ -24954,76 +25129,117 @@ function readGlobs(target, key, label) {
 	if (!Array.isArray(globs) || !globs.every(isNonBlank)) throw new Error(`${label}: ${key} must be a list of non-empty glob strings`);
 	return globs;
 }
+/**
+* Reads a book or chapter ID. Digits in a string are accepted as well,
+* because YAML users often quote numbers.
+*/
 function readId(target, key, label) {
 	const input = target[key];
 	const id = typeof input === "string" && /^\d+$/.test(input) ? Number(input) : input;
 	if (!Number.isSafeInteger(id) || id < 1) throw new Error(`${label}: ${key} must be a positive integer`);
 	return id;
 }
-function readTarget(target, index, cwd, source) {
-	const name = `${source}: target ${index + 1}`;
-	if (!isMapping(target)) throw new Error(`${name} must be a mapping`);
-	const label = isNonBlank(target.path) ? `${name} (path ${JSON.stringify(target.path)})` : name;
-	rejectUnknownKeys(target, TARGET_KEYS, label);
-	if (!isNonBlank(target.path)) throw new Error(`${label}: path must be a non-empty string`);
+function readDestination(target, label) {
 	const hasBook = Object.hasOwn(target, "book-id");
 	if (hasBook === Object.hasOwn(target, "chapter-id")) throw new Error(`${label}: set exactly one of book-id or chapter-id`);
+	return hasBook ? { bookId: readId(target, "book-id", label) } : { chapterId: readId(target, "chapter-id", label) };
+}
+function targetLabel$1(target, number, source) {
+	const name = `${source}: target ${number}`;
+	return isNonBlank(target?.path) ? `${name} (path ${JSON.stringify(target.path)})` : name;
+}
+/**
+* Validates one entry of `targets` and resolves its path against `cwd`.
+* @returns {Target}
+*/
+function readTarget(target, number, cwd, source) {
+	const label = targetLabel$1(target, number, source);
+	if (!isMapping(target)) throw new Error(`${label} must be a mapping`);
+	try {
+		rejectUnknownKeys(target, TARGET_KEYS);
+	} catch (error) {
+		throw new Error(`${label}: ${error.message}`);
+	}
+	if (!isNonBlank(target.path)) throw new Error(`${label}: path must be a non-empty string`);
 	return {
 		path: resolve(cwd, target.path),
-		...hasBook ? { bookId: readId(target, "book-id", label) } : { chapterId: readId(target, "chapter-id", label) },
+		...readDestination(target, label),
 		include: readGlobs(target, "include", label),
 		exclude: readGlobs(target, "exclude", label)
 	};
 }
+/**
+* Reads all targets and rejects two targets with the same path.
+* @returns {Target[]}
+*/
+function readTargets(entries, cwd, source) {
+	if (!Array.isArray(entries) || entries.length === 0) throw new Error(`${source}: targets must be a non-empty list`);
+	const targets = [];
+	for (const [index, entry] of entries.entries()) {
+		const target = readTarget(entry, index + 1, cwd, source);
+		const duplicate = targets.findIndex(({ path }) => path === target.path);
+		if (duplicate !== -1) throw new Error(`${source}: target ${index + 1} (path ${JSON.stringify(entry.path)}) has the same path as target ${duplicate + 1}`);
+		targets.push(target);
+	}
+	return targets;
+}
+function readRepoTag(config, source) {
+	const repoTag = config["repo-tag"];
+	if (repoTag === void 0 || repoTag === false) return repoTag;
+	if (!isNonBlank(repoTag)) throw new Error(`${source}: repo-tag must be false or a non-empty string`);
+	return repoTag.trim();
+}
+/**
+* Parses and validates a configuration document.
+* @returns {Configuration}
+*/
 function parseConfig(yaml, source, cwd) {
 	let config;
 	try {
-		const document = (0, import_dist.parseDocument)(yaml);
-		if (document.errors.length > 0) throw document.errors[0];
-		config = document.toJS();
+		config = parseYamlMapping(yaml, {
+			keys: CONFIG_KEYS,
+			name: "config"
+		});
 	} catch (error) {
-		throw new Error(`${source}: invalid YAML: ${error.message}`);
+		throw new Error(`${source}: ${error.message}`);
 	}
-	if (!isMapping(config)) throw new Error(`${source}: config must be a mapping`);
-	rejectUnknownKeys(config, CONFIG_KEYS, source);
-	const repoTag = config["repo-tag"];
-	if (repoTag !== void 0 && repoTag !== false && !isNonBlank(repoTag)) throw new Error(`${source}: repo-tag must be false or a non-empty string`);
-	if (!Array.isArray(config.targets) || config.targets.length === 0) throw new Error(`${source}: targets must be a non-empty list`);
-	const targets = [];
-	for (const [index, value] of config.targets.entries()) {
-		const target = readTarget(value, index, cwd, source);
-		const duplicate = targets.findIndex(({ path }) => path === target.path);
-		if (duplicate !== -1) throw new Error(`${source}: target ${index + 1} (path ${JSON.stringify(value.path)}) has the same path as target ${duplicate + 1}`);
-		targets.push(target);
-	}
+	const repoTag = readRepoTag(config, source);
 	return {
-		targets,
+		targets: readTargets(config.targets, cwd, source),
 		source,
 		cwd,
-		repoTag: typeof repoTag === "string" ? repoTag.trim() : repoTag
+		repoTag
 	};
 }
 /**
-* Loads v2 sync targets from the action inputs. Target paths are relative to cwd.
-*
+* Reads a configuration file, which must be a regular file inside the
+* workspace.
+* @param {string} path Absolute path of the file.
+* @param {string} cwd
+*/
+async function readConfigFile(path, cwd) {
+	try {
+		const file = await realpath(path);
+		if (!isWithin(await realpath(cwd), file)) throw new Error("resolves outside the workspace");
+		if (!(await stat$1(file)).isFile()) throw new Error("must be a regular file");
+		return await readFile(file, "utf8");
+	} catch (error) {
+		throw new Error(`Could not read config file "${path}": ${error.code ?? error.message}`);
+	}
+}
+/**
+* Loads the sync configuration from the `config` input, or else from the
+* `config-file` input or `bookstack.yaml`.
 * @param {{config?: string, configFile?: string, cwd?: string}} [options]
+* @returns {Promise<Configuration>}
 */
 async function loadTargets({ config = getInput("config", { trimWhitespace: false }), configFile = getInput("config-file"), cwd = process.cwd() } = {}) {
 	if (config.trim()) {
 		if (configFile) throw new Error("Set either config or config-file, not both");
 		return parseConfig(config, "config input", cwd);
 	}
-	const path = resolve(cwd, configFile || "bookstack.yaml");
-	let yaml;
-	try {
-		const file = await realpath(path);
-		if (!isWithin(await realpath(cwd), file)) throw new Error("resolves outside the workspace");
-		if (!(await stat$1(file)).isFile()) throw new Error("must be a regular file");
-		yaml = await readFile(file, "utf8");
-	} catch (error) {
-		throw new Error(`Could not read config file "${path}": ${error.code ?? error.message}`);
-	}
-	return parseConfig(yaml, `config file "${path}"`, cwd);
+	const path = resolve(cwd, configFile || DEFAULT_CONFIG_FILE);
+	return parseConfig(await readConfigFile(path, cwd), `config file "${path}"`, cwd);
 }
 // src/sync/report.js
 const SUMMARY_TITLE = "BookStack Sync";
@@ -31378,25 +31594,68 @@ const glob = Object.assign(glob_, {
 });
 glob.glob = glob;
 // src/config/target-files.js
-const DEFAULT_INCLUDE = ["**/*.md"];
-async function resolveTarget(target, label, workspace) {
-	let path;
-	let info;
+const DEFAULT_INCLUDE = Object.freeze(["**/*.md"]);
+/**
+* @typedef {object} TargetEntry A target with its resolved path.
+* @property {import("./targets.js").Target} target
+* @property {string} [path] Real path, missing when it could not be resolved.
+* @property {boolean} [directory]
+* @property {Error} [error]
+*/
+async function accessTarget(target, label) {
 	try {
-		path = await realpath(target.path);
-		info = await stat$1(path);
+		const path = await realpath(target.path);
+		return {
+			path,
+			info: await stat$1(path)
+		};
 	} catch (error) {
 		throw new Error(`${label}: Could not access target path "${target.path}" (${error.code})`);
 	}
-	if (!isWithin(workspace, path)) throw new Error(`${label}: target path "${target.path}" resolves outside the workspace`);
-	if (!info.isDirectory() && !info.isFile()) throw new Error(`${label}: target path "${target.path}" must be a directory or regular file`);
-	if (info.isFile() && (target.include !== void 0 || target.exclude !== void 0)) throw new Error(`${label}: target path "${target.path}" is a file, so include and exclude do not apply`);
+}
+function hasFilters(target) {
+	return target.include !== void 0 || target.exclude !== void 0;
+}
+/**
+* Resolves a target path and checks that it is a directory or regular file
+* inside the workspace.
+* @returns {Promise<TargetEntry>}
+*/
+async function resolveTarget(target, label, workspace) {
+	const { path, info } = await accessTarget(target, label);
+	const quoted = `target path "${target.path}"`;
+	if (!isWithin(workspace, path)) throw new Error(`${label}: ${quoted} resolves outside the workspace`);
+	if (!info.isDirectory() && !info.isFile()) throw new Error(`${label}: ${quoted} must be a directory or regular file`);
+	if (info.isFile() && hasFilters(target)) throw new Error(`${label}: ${quoted} is a file, so include and exclude do not apply`);
 	return {
 		target,
 		path,
 		directory: info.isDirectory()
 	};
 }
+/**
+* Resolves every target. A target that fails keeps its error instead of
+* failing the others.
+* @returns {Promise<TargetEntry[]>}
+*/
+function resolveTargets(targets, source, workspace) {
+	return Promise.all(targets.map(async (target, index) => {
+		const label = `${source}: target ${index + 1}`;
+		try {
+			return await resolveTarget(target, label, workspace);
+		} catch (error) {
+			return {
+				target,
+				error
+			};
+		}
+	}));
+}
+/**
+* Marks both targets with an error when two of them resolve to the same path,
+* for example through a symlink.
+* @param {TargetEntry[]} entries
+*/
 function markSharedPaths(entries, source) {
 	for (const [index, entry] of entries.entries()) {
 		if (entry.path === void 0) continue;
@@ -31408,9 +31667,19 @@ function markSharedPaths(entries, source) {
 		}
 	}
 }
+/**
+* Returns the entry that owns a file, which is the first entry containing it
+* in a list sorted from the most specific path to the least specific. A file
+* target contains only itself.
+*/
 function ownerOf(file, mostSpecificFirst) {
-	return mostSpecificFirst.find(({ path, directory }) => directory ? isWithin(path, file) : path === file);
+	return mostSpecificFirst.find(({ path }) => isWithin(path, file));
 }
+/**
+* Lists the regular files a target matches, before ownership is applied.
+* @param {TargetEntry} entry
+* @returns {Promise<string[]>}
+*/
 async function candidateFiles({ target, path, directory }) {
 	if (!directory) return [path];
 	return (await glob(target.include ?? DEFAULT_INCLUDE, {
@@ -31445,27 +31714,17 @@ async function selectFiles(entry, mostSpecificFirst) {
 	}
 }
 /**
-* Selects absolute file paths for each configured target in configuration order.
-* The most specific path owns a file even when its filters omit that file.
-* With `continueOnError`, a broken target is returned with its `error` instead
-* of failing the whole selection.
+* Selects absolute file paths for each configured target in configuration
+* order.
 *
-* @param {Awaited<ReturnType<import("./targets.js").loadTargets>>} configuration
+* The most specific path owns a file even when its filters omit that file.
+* With `continueOnError`, a broken target is returned with its `error`
+* instead of failing the whole selection.
+* @param {import("./targets.js").Configuration} configuration
 * @param {{continueOnError?: boolean}} [options]
 */
 async function selectTargetFiles({ targets, source, cwd }, { continueOnError = false } = {}) {
-	const workspace = await realpath(cwd);
-	const entries = await Promise.all(targets.map(async (target, index) => {
-		const label = `${source}: target ${index + 1}`;
-		try {
-			return await resolveTarget(target, label, workspace);
-		} catch (error) {
-			return {
-				target,
-				error
-			};
-		}
-	}));
+	const entries = await resolveTargets(targets, source, await realpath(cwd));
 	markSharedPaths(entries, source);
 	const mostSpecificFirst = entries.filter(({ path }) => path !== void 0).sort((left, right) => right.path.length - left.path.length);
 	const results = await Promise.all(entries.map((entry) => selectFiles(entry, mostSpecificFirst)));
@@ -31474,20 +31733,6 @@ async function selectTargetFiles({ targets, source, cwd }, { continueOnError = f
 	return results;
 }
 // src/sync/metadata.js
-/**
-* Parses a YAML mapping and rejects fields outside the supplied schema.
-* @param {string} yaml
-* @param {string[]} keys
-*/
-function parseMetadata(yaml, keys) {
-	const document = (0, import_dist.parseDocument)(yaml);
-	if (document.errors.length) throw new Error(`invalid YAML: ${document.errors[0].message}`);
-	const value = document.toJS();
-	if (value === null && document.contents === null) return {};
-	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("metadata must be a mapping");
-	for (const key of Object.keys(value)) if (!keys.includes(key)) throw new Error(`unknown key "${key}"`);
-	return value;
-}
 /**
 * Derives a display name and priority from a file stem or directory name.
 * @param {string} name
@@ -31604,7 +31849,10 @@ async function readChapterYaml(directory, file) {
 async function readChapterMetadata(directory) {
 	const file = join(directory, "chapter.yaml");
 	try {
-		const metadata = parseMetadata(await readChapterYaml(await realpath(directory), file), CHAPTER_KEYS);
+		const metadata = parseYamlMapping(await readChapterYaml(await realpath(directory), file), {
+			keys: CHAPTER_KEYS,
+			name: "metadata"
+		});
 		const defaults = nameAndPriority(basename(directory));
 		if (metadata.description !== void 0 && typeof metadata.description !== "string") throw new Error("description must be a string");
 		return {
@@ -43628,7 +43876,10 @@ function optionalId(value) {
 function readFrontmatter(tree, markdown) {
 	const [first] = tree.children;
 	if (first?.type === "yaml") return {
-		metadata: parseMetadata(first.value, FRONTMATTER_KEYS),
+		metadata: parseYamlMapping(first.value, {
+			keys: FRONTMATTER_KEYS,
+			name: "metadata"
+		}),
 		start: first.position.end.offset
 	};
 	if (OPENING_FENCE.test(markdown)) throw new Error("frontmatter has no closing delimiter");

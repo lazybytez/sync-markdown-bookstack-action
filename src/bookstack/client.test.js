@@ -252,6 +252,8 @@ test.each([
         "credentials in the URL",
         "https://user:pw@bookstack.example/wiki/api/pages",
     ],
+    ["a user name in the URL", "https://user@bookstack.example/wiki/api/pages"],
+    ["a password in the URL", "https://:pw@bookstack.example/wiki/api/pages"],
 ])("rejects %s before sending credentials", async (_label, endpoint) => {
     const { client, fetch } = setup();
 
@@ -355,4 +357,32 @@ test("retries when the connection closes while reading the response body", async
     await expect(client.request("GET", "/pages/7")).resolves.toEqual({ id: 7 });
     expect(sleep.mock.calls).toEqual([[1000]]);
     expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("keeps the HTTP status when every response body breaks off", async () => {
+    const { client, fetch } = setup();
+    fetch.mockImplementation(
+        async () =>
+            new Response(
+                new ReadableStream({
+                    start(controller) {
+                        controller.error(new TypeError("connection closed"));
+                    },
+                }),
+                { status: 502 },
+            ),
+    );
+
+    await expect(client.request("GET", "/pages/7")).rejects.toThrow(
+        /^GET \/pages\/7 failed \(HTTP 502\): network error after 3 attempts$/,
+    );
+});
+
+test("reports a body that cannot be serialized without sending it", async () => {
+    const { client, fetch } = setup();
+
+    await expect(
+        client.request("POST", "/pages", { body: { id: 1n } }),
+    ).rejects.toThrow("POST /pages failed: could not serialize request body");
+    expect(fetch).not.toHaveBeenCalled();
 });
