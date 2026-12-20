@@ -198,6 +198,7 @@ async function syncPages(context, run, files, chapterId) {
                 ...syncOptions(context, run),
                 page,
                 chapterId,
+                adoptWithin: run.target.chapterId,
             });
             run.recordSkip(KIND.page, page, result);
         } catch (error) {
@@ -271,13 +272,32 @@ function activeIdsByBook(runs) {
 }
 
 /**
+ * Returns a check whether any target of a book failed.
+ *
+ * A file of a failed target may still use the stable ID of a page that
+ * another target would delete. A failed chapter target whose book is not
+ * known counts for every book.
+ * @param {TargetRun[]} runs All targets, including the ones that failed early.
+ * @returns {(bookId: number) => boolean}
+ */
+function bookFailures(runs) {
+    const failed = runs.filter((run) => run.failed);
+    const bookIds = new Set(
+        failed.map((run) => run.inventory?.bookId ?? run.target.bookId),
+    );
+    return (bookId) => bookIds.has(undefined) || bookIds.has(bookId);
+}
+
+/**
  * Deletes the orphans of every synced target.
  * @param {SyncContext} context
- * @param {TargetRun[]} runs
+ * @param {TargetRun[]} connected The targets that were synced.
+ * @param {TargetRun[]} runs All targets.
  */
-async function cleanupTargets(context, runs) {
-    const activeIds = activeIdsByBook(runs);
-    for (const run of runs) {
+async function cleanupTargets(context, connected, runs) {
+    const activeIds = activeIdsByBook(connected);
+    const bookHasFailures = bookFailures(runs);
+    for (const run of connected) {
         try {
             await cleanupTarget({
                 ...syncOptions(context, run),
@@ -287,6 +307,7 @@ async function cleanupTargets(context, runs) {
                 chapterId: run.target.chapterId,
                 deleteOrphans: context.deleteOrphans,
                 hasFailures: run.failed,
+                bookHasFailures: bookHasFailures(run.inventory.bookId),
                 activeIds: activeIds.get(run.inventory.bookId),
             });
         } catch (error) {
@@ -325,7 +346,7 @@ export async function syncRepository({ configuration, ...settings }) {
         for (const run of connected) {
             await syncTarget(context, run);
         }
-        await cleanupTargets(context, connected);
+        await cleanupTargets(context, connected, runs);
     }
     return runs.map((run) => run.report);
 }

@@ -125,10 +125,19 @@ async function loadTags({ client, kind }, entry) {
  * Returns the single entry with the item's name and no tracking tags, such as
  * a page created by v1. Entries without tags in the inventory are fetched to
  * be sure they are untracked.
+ *
+ * The name version 1 gave a page counts as well. With `adoptWithin`, only
+ * pages of that chapter count, so a chapter target never takes over a page
+ * from elsewhere in the book.
  */
 async function findAdoptable(options) {
-    const { entries, kind, item } = options;
-    const sameName = entries.filter((entry) => entry.name === item.name);
+    const { entries, kind, item, adoptWithin } = options;
+    const names = [item.name, item.legacyName].filter(Boolean);
+    const sameName = entries.filter(
+        (entry) =>
+            names.includes(entry.name) &&
+            (adoptWithin === undefined || entry.chapter_id === adoptWithin),
+    );
     for (const entry of sameName) {
         await loadTags(options, entry);
     }
@@ -148,9 +157,11 @@ async function findAdoptable(options) {
  * @param {{request: Function}} options.client
  * @param {object[]} options.entries Pages or chapters of the book inventory.
  * @param {string} options.kind `KIND.page` or `KIND.chapter`.
- * @param {{source: string, name: string, id?: string}} options.item
+ * @param {{source: string, name: string, legacyName?: string, id?: string}} options.item
  * @param {string|false} options.repoTag
  * @param {(message: string) => void} options.warn
+ * @param {number} [options.adoptWithin] Chapter that untracked pages must be
+ *   in to be taken over.
  * @returns {Promise<{existing?: object, adopted: boolean}>}
  */
 export async function findExisting(options) {

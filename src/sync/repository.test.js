@@ -478,3 +478,96 @@ test("fails the pages of a failed chapter without writing them elsewhere", async
     ]);
     expect(requests(bookStack, "POST")).toEqual(["/chapters"]);
 });
+
+test("adopts only pages of its own chapter for a chapter target", async () => {
+    await file("ops/guide.md", "# Guide");
+    const bookStack = fakeBookStack();
+    const target = await bookStack.client.request("POST", "/chapters", {
+        body: { name: "Ops", book_id: 12 },
+    });
+    const other = await bookStack.client.request("POST", "/chapters", {
+        body: { name: "Other", book_id: 12 },
+    });
+    const foreign = await bookStack.client.request("POST", "/pages", {
+        body: { name: "Guide", chapter_id: other.id, markdown: "Keep" },
+    });
+
+    const [report] = await sync(bookStack, [
+        { path: "ops", chapterId: target.id },
+    ]);
+    expect(statuses([report])).toEqual(["created page ops/guide.md"]);
+    expect(bookStack.items.find(({ id }) => id === foreign.id)).toMatchObject({
+        chapter_id: other.id,
+        markdown: "Keep",
+    });
+});
+
+test("still adopts a page of its own chapter for a chapter target", async () => {
+    await file("ops/guide.md", "# Guide");
+    const bookStack = fakeBookStack();
+    const target = await bookStack.client.request("POST", "/chapters", {
+        body: { name: "Ops", book_id: 12 },
+    });
+    await bookStack.client.request("POST", "/pages", {
+        body: { name: "Guide", chapter_id: target.id, markdown: "Old" },
+    });
+
+    const [report] = await sync(bookStack, [
+        { path: "ops", chapterId: target.id },
+    ]);
+    expect(statuses([report])).toEqual(["adopted page ops/guide.md"]);
+});
+
+test("adopts a version 1 page named after a heading with inline Markdown", async () => {
+    await file("docs/task.md", "# Using `task` runner\n\nText");
+    const bookStack = fakeBookStack();
+    const v1 = await bookStack.client.request("POST", "/pages", {
+        body: { name: "Using `task` runner", book_id: 12, markdown: "Old" },
+    });
+
+    const [report] = await sync(bookStack, [{ path: "docs", bookId: 12 }]);
+    expect(statuses([report])).toEqual(["adopted page docs/task.md"]);
+    expect(bookStack.items).toEqual([
+        expect.objectContaining({ id: v1.id, name: "Using task runner" }),
+    ]);
+});
+
+test("keeps the page of a moved file when the target it moved to failed", async () => {
+    await file("docs/a.md", "---\nid: a\n---\n# A");
+    const bookStack = fakeBookStack();
+    const targets = [
+        { path: "docs", bookId: 12 },
+        { path: "docs/sub", bookId: 12 },
+    ];
+    await sync(bookStack, targets);
+    await rm(join(cwd, "docs", "a.md"));
+    await file("docs/sub/a.md", "---\nid: a\npriority: 1.5\n---\n# A");
+
+    const [docs] = await sync(bookStack, targets, { deleteOrphans: true });
+    expect(requests(bookStack, "DELETE")).toEqual([]);
+    expect(docs.warnings).toEqual([
+        "Skipping orphan cleanup because another target of this book failed",
+    ]);
+});
+
+test("skips cleanup when a chapter target fails before its book is known", async () => {
+    await file("docs/gone.md", "# Gone");
+    await file("ops/a.md", "# A");
+    const bookStack = fakeBookStack();
+    await sync(bookStack, [{ path: "docs", bookId: 12 }]);
+    await rm(join(cwd, "docs", "gone.md"));
+    await file("docs/kept.md", "# Kept");
+
+    const [docs] = await sync(
+        bookStack,
+        [
+            { path: "docs", bookId: 12 },
+            { path: "ops", chapterId: 999 },
+        ],
+        { deleteOrphans: true },
+    );
+    expect(requests(bookStack, "DELETE")).toEqual([]);
+    expect(docs.warnings).toEqual([
+        "Skipping orphan cleanup because another target of this book failed",
+    ]);
+});

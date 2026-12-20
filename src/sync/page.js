@@ -14,6 +14,7 @@ import {
 const FRONTMATTER_KEYS = Object.freeze(["id", "title", "priority", "tags"]);
 const LEADING_BLANK_LINES = /^(?:[ \t]*\n)+/;
 const OPENING_FENCE = /^---[ \t]*(?:\n|$)/;
+const V1_HEADING = /^# (.*)$/m;
 
 function optionalId(value) {
     return Number.isSafeInteger(value)
@@ -82,6 +83,18 @@ function pageContent(markdown, start, heading) {
 }
 
 /**
+ * Returns the name that version 1 gave the page, when it differs from the
+ * current one. Version 1 used the raw text of the first `# ` line, with any
+ * inline Markdown, so pages it created can still be taken over by that name.
+ * @param {string} markdown
+ * @param {string} name
+ */
+function legacyNameOf(markdown, name) {
+    const legacy = V1_HEADING.exec(markdown)?.[1].trim();
+    return legacy && legacy !== name ? legacy : undefined;
+}
+
+/**
  * Reads page metadata and content from Markdown. Line endings become `\n` and
  * a byte order mark is dropped, so the content hash does not depend on the
  * checkout.
@@ -99,9 +112,11 @@ export function parsePage(file, content) {
         const title = optionalText(metadata.title, "title");
         const heading = title === undefined ? firstHeading(tree) : undefined;
         const fallback = nameAndPriority(basename(file, extname(file)));
+        const name = title ?? heading?.name ?? fallback.name;
         return {
             id: optionalId(metadata.id),
-            name: title ?? heading?.name ?? fallback.name,
+            name,
+            legacyName: legacyNameOf(markdown, name),
             priority: priorityOrDefault(metadata.priority, fallback.priority),
             tags: normalizeTags(metadata.tags),
             markdown: pageContent(markdown, start, heading)

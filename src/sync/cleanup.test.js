@@ -334,3 +334,15 @@ test("plans page and chapter deletions in a dry run without writing", async () =
         ["chapter", 9],
     ]);
 });
+
+test("skips cleanup when another target of the book failed", async () => {
+    const { options, request, warn } = setup({
+        pages: [tracked(1, "docs/gone.md")],
+    });
+
+    await cleanupTarget({ ...options, bookHasFailures: true });
+    expect(request).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+        "Skipping orphan cleanup because another target of this book failed",
+    );
+});
