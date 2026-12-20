@@ -122,6 +122,8 @@ async function syncEntry(options) {
  * @param {{bookId: number, pages: object[]}} options.inventory From loadBookInventory.
  * @param {{source: string, id?: string, name: string, markdown: string, priority: number, tags: object[]}} options.page
  * @param {number|null} [options.chapterId]
+ * @param {number} [options.adoptWithin] Chapter that an untracked page must be
+ *   in to be taken over, set for a chapter target.
  * @param {{request: Function}} options.client
  * @param {string|false} options.repoTag
  * @param {Perform} [options.perform]
@@ -131,7 +133,7 @@ async function syncEntry(options) {
 export async function syncPage({ inventory, page, chapterId, ...options }) {
     const { name, markdown, priority, tags } = page;
     const placement =
-        chapterId == null
+        chapterId === undefined || chapterId === null
             ? { book_id: inventory.bookId }
             : { chapter_id: chapterId };
 

@@ -180,9 +180,12 @@ async function deleteOrphanChapters(context, deletedPages) {
     }
 }
 
-function skipReason({ hasFailures, repoTag }) {
+function skipReason({ hasFailures, bookHasFailures, repoTag }) {
     if (hasFailures) {
         return "an item in this target failed";
+    }
+    if (bookHasFailures) {
+        return "another target of this book failed";
     }
     if (!repoTag) {
         return "repo-tag is disabled";
@@ -195,7 +198,8 @@ function skipReason({ hasFailures, repoTag }) {
  * source no longer exists.
  *
  * Nothing happens without `deleteOrphans`. Cleanup is skipped with a warning
- * when an item of the target failed or repository tracking is disabled.
+ * when an item of the target or of another target in the same book failed,
+ * or when repository tracking is disabled.
  * BookStack moves deleted items to its recycle bin.
  * @param {object} options
  * @param {CleanupContext["client"]} options.client
@@ -207,6 +211,8 @@ function skipReason({ hasFailures, repoTag }) {
  * @param {string|false} options.repoTag
  * @param {boolean} options.deleteOrphans
  * @param {boolean} options.hasFailures
+ * @param {boolean} [options.bookHasFailures] Whether another target of the
+ *   same book failed.
  * @param {Set<string>} [options.activeIds] Stable IDs that files of this run still use.
  * @param {CleanupContext["perform"]} options.perform
  * @param {CleanupContext["warn"]} options.warn
@@ -214,6 +220,7 @@ function skipReason({ hasFailures, repoTag }) {
 export async function cleanupTarget({
     deleteOrphans,
     hasFailures,
+    bookHasFailures = false,
     workspace,
     root,
     targetPaths,
@@ -223,7 +230,11 @@ export async function cleanupTarget({
     if (!deleteOrphans) {
         return;
     }
-    const reason = skipReason({ hasFailures, repoTag: options.repoTag });
+    const reason = skipReason({
+        hasFailures,
+        bookHasFailures,
+        repoTag: options.repoTag,
+    });
     if (reason) {
         options.warn(`Skipping orphan cleanup because ${reason}`);
         return;

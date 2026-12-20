@@ -10,6 +10,7 @@ test("frontmatter sets the title, priority, ID and tags", () => {
     ).toEqual({
         id: "intro",
         name: "Start here",
+        legacyName: "Outline",
         priority: 7,
         tags: [
             { name: "audience", value: "developers" },
@@ -233,4 +234,14 @@ test("takes the H1 after frontmatter without a title", () => {
     expect(
         parsePage("guide.md", "---\nid: guide\n---\n# Start here\n\nHello"),
     ).toMatchObject({ id: "guide", name: "Start here", markdown: "Hello" });
+});
+
+test("keeps the name version 1 gave a heading with inline Markdown", () => {
+    expect(parsePage("guide.md", "# Using `task` *now*\n\nText")).toMatchObject(
+        {
+            name: "Using task now",
+            legacyName: "Using `task` *now*",
+        },
+    );
+    expect(parsePage("guide.md", "# Plain\n\nText").legacyName).toBeUndefined();
 });

@@ -1,8 +1,11 @@
 import { realpath, stat } from "node:fs/promises";
+import { relative, resolve, sep } from "node:path";
 import { glob } from "glob";
+import { minimatch } from "minimatch";
 import { isWithin } from "./workspace.js";
 
 const DEFAULT_INCLUDE = Object.freeze(["**/*.md"]);
+const GIT_METADATA = "**/.git/**";
 
 /**
  * @typedef {object} TargetEntry A target with its resolved path.
@@ -102,7 +105,29 @@ function ownerOf(file, mostSpecificFirst) {
 }
 
 /**
+ * Checks whether a path relative to the target matches its include globs and
+ * none of its exclude globs, outside Git metadata.
+ * @param {string} path
+ * @param {import("./targets.js").Target} target
+ */
+function isSelected(path, target) {
+    const matches = (glob) => minimatch(path, glob, { dot: true });
+    return (
+        !isGitMetadata(path) &&
+        (target.include ?? DEFAULT_INCLUDE).some(matches) &&
+        !(target.exclude ?? []).some(matches)
+    );
+}
+
+function isGitMetadata(path) {
+    return path.split(sep).some((segment) => segment.toLowerCase() === ".git");
+}
+
+/**
  * Lists the regular files a target matches, before ownership is applied.
+ *
+ * A symlink is followed only when the file it points to is selected by the
+ * target itself, so a link cannot pull in another file of the workspace.
  * @param {TargetEntry} entry
  * @returns {Promise<string[]>}
  */
@@ -113,15 +138,27 @@ async function candidateFiles({ target, path, directory }) {
 
     const matches = await glob(target.include ?? DEFAULT_INCLUDE, {
         cwd: path,
-        withFileTypes: true,
-        realpath: true,
         nodir: true,
         dot: true,
-        ignore: target.exclude ?? [],
+        ignore: [...(target.exclude ?? []), GIT_METADATA],
     });
-    return matches
-        .filter((match) => match.isFile())
-        .map((match) => match.fullpath());
+    const files = [];
+    for (const match of matches) {
+        const linked = resolve(path, match);
+        const file = await realpath(linked).catch(() => undefined);
+        if (file === undefined) {
+            continue;
+        }
+
+        const followed = file !== linked;
+        if (followed && !isSelected(relative(path, file), target)) {
+            continue;
+        }
+        if ((await stat(file)).isFile()) {
+            files.push(file);
+        }
+    }
+    return [...new Set(files)];
 }
 
 async function selectFiles(entry, mostSpecificFirst) {
