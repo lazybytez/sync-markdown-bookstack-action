@@ -1,6 +1,6 @@
 ---
 name: "Sync Markdown to BookStack"
-description: "An action that syncs markdown files to a book or chapter in BookStack"
+description: "Sync Markdown files from the repository to books and chapters in BookStack"
 inputs:
     url:
         description: "The URL of the BookStack instance"
