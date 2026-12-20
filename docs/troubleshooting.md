@@ -1,0 +1,80 @@
+# Troubleshooting
+
+Find the message from the log or the job summary below. Parts in angle brackets, such as `<path>`, stand for the values of your run.
+
+A failed page, chapter or target does not stop the others. The step fails at the end and lists every failed item, so one run shows all problems at once.
+
+## Configuration
+
+These errors stop the run before anything is written.
+
+| Message | Cause and fix |
+| --- | --- |
+| `Set either config or config-file, not both` | Remove one of the two inputs. |
+| `Could not read config file "<path>": ENOENT` | No configuration was given and `bookstack.yaml` does not exist, or the `config-file` path is wrong. The path is relative to the repository root. Check that the workflow runs `actions/checkout` first. |
+| `Could not read config file "<path>": resolves outside the workspace` | The config file, or a symlink to it, points outside the repository. Move the file into the repository. |
+| `invalid YAML: <details>` | The YAML does not parse. Duplicate keys count as invalid. For the `config` input, check that the block starts with `config: \|` and that its lines are indented the same way. |
+| `unknown key "<key>"` | A key is misspelled or not supported. See the [configuration reference](configuration.md). |
+| `targets must be a non-empty list` | Add at least one target. |
+| `target <n> (path "<path>"): set exactly one of book-id or chapter-id` | Each target needs one destination, never both. |
+| `target <n> (path "<path>"): book-id must be a positive integer` | Use the numeric ID from BookStack, not the name or the URL slug. |
+| `repo-tag must be false or a non-empty string` | Set a text such as `owner/repository`, or `false`. |
+| `Set GITHUB_REPOSITORY or configure repo-tag` | The action runs outside GitHub Actions. Set `repo-tag` in the configuration. |
+
+## Targets
+
+These errors fail one target. The other targets still sync.
+
+| Message | Cause and fix |
+| --- | --- |
+| `Could not access target path "<path>" (ENOENT)` | The path does not exist in the checkout. Paths are relative to the repository root. |
+| `target path "<path>" resolves outside the workspace` | The path, or a symlink in it, leads outside the repository. |
+| `target path "<path>" is a file, so include and exclude do not apply` | Remove `include` and `exclude` from a single-file target. |
+| `resolves to the same path as target <n>` | Two targets point to the same directory or file, for example `docs` and `./docs/`. Keep one of them. |
+| `GET /books/<id> failed (HTTP 404): ...` or `GET /chapters/<id> failed (HTTP 404): ...` | The book or chapter does not exist, or the token's user cannot see it. |
+
+## Pages and chapters
+
+These errors fail one page or chapter.
+
+| Message | Cause and fix |
+| --- | --- |
+| `frontmatter has no closing delimiter` | The file starts with `---` but has no second `---` line. Close the frontmatter, or remove the first line. |
+| `Duplicate page id "<id>" in <files>` | Two files use the same frontmatter `id`. Give each file its own. |
+| `Ambiguous page "<name>": BookStack IDs <ids>` | Several untracked pages in the book have this name, so the action cannot tell which one to take over. Rename or delete the extra pages in BookStack. See [taking over existing pages](sync-behavior.md#taking-over-existing-pages). |
+| `BookStack page <id> has duplicate tracking tags` | The page has a tracking tag twice, usually after a manual edit. Remove the extra `sync-` tags in BookStack. |
+| `<file>: priority must be an integer` | Use a whole number for `priority` in the frontmatter or `chapter.yaml`. |
+| `<file>: each tag must be a name or a name/value pair` | Write tags as plain names or as objects with `name` and `value`. See [page frontmatter](configuration.md#page-frontmatter). |
+| `chapter metadata must be a regular file inside the chapter directory` | `chapter.yaml` is a directory or a symlink to a file outside its chapter directory. |
+
+## BookStack requests
+
+| Message | Cause and fix |
+| --- | --- |
+| `failed (HTTP 401)` | The token ID or secret is wrong, or the token expired. |
+| `failed (HTTP 403)` | The role of the token's user lacks a permission. It needs access to the system API and permission to create and update pages and chapters in the book, and to delete them with `delete-orphans`. |
+| `Invalid BookStack base URL` | Set `url` to the full `http` or `https` address of the installation, such as `https://docs.example.com`. The action adds `/api` itself. |
+| `network error after 3 attempts` | BookStack could not be reached. The runner needs network access to the installation, which matters for self-hosted BookStack behind a firewall. |
+| `network error, write outcome unknown` | The connection broke during a create. The page may exist now. The next run finds it by its tracking tags and updates it. |
+
+Rate limit answers with HTTP 429 are retried automatically.
+
+## Warnings
+
+Warnings do not fail the run.
+
+| Message | Meaning |
+| --- | --- |
+| `Leaving BookStack page <id> alone: "<path>" is tracked there by <repository>` | Another repository syncs a file with the same path into this book. The action creates a separate page. Give the repositories different `repo-tag` values or different books. |
+| `Keeping chapter "<name>" (<id>) because it still contains ...` | Cleanup would delete the chapter, but it holds pages that the action does not own. Move or delete them in BookStack. |
+| `Skipping orphan cleanup because an item in this target failed` | Fix the failure first. Cleanup runs again on the next successful run. |
+| `Skipping orphan cleanup because repo-tag is disabled` | Cleanup needs `repo-tag` to know which pages belong to this repository. |
+
+## Unexpected results
+
+| Symptom | Cause |
+| --- | --- |
+| A page was created again instead of updated after a move | Files without a frontmatter `id` are tracked by their path. Add an `id` before moving a file. See [tracking](sync-behavior.md#tracking). |
+| Tags added in BookStack disappeared | The action replaces all tags of its pages. Set tags in the frontmatter or `chapter.yaml`. |
+| Images are broken | Local image files are not uploaded yet. Use image URLs that BookStack readers can open. |
+| Links between Markdown files are broken in BookStack | Relative links are sent unchanged and do not resolve in BookStack yet. |

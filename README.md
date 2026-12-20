@@ -4,14 +4,17 @@
 [![gh-contributors-badge][gh-contributors-badge]][gh-contributors]
 [![gh-stars-badge][gh-stars-badge]][gh-stars]
 
-Publish Markdown from your repository to BookStack. One action step can sync several directories into books and chapters, keep pages across title changes and moves, and report what changed.
+A GitHub Action that publishes Markdown files from a repository to [BookStack](https://www.bookstackapp.com). The repository stays the source of truth: every run creates and updates pages and chapters to match the files, keeps pages across renames and moves, and reports what changed.
 
 > [!NOTE]
-> Version 2 is in beta on `main` and not released yet. To try it, use `lazybytez/sync-markdown-bookstack-action@main`. For the stable version 1, use `@v1.0.0` and the README of that tag.
+> Version 2 is in beta on `main` and not released yet. The examples use `@v2.0.0`, which does not exist until the release. To try version 2 now, replace it with `@main`. For the stable version 1, use `@v1.0.0` and the README of that tag.
 
 ## Quick start
 
-Create a BookStack API token for a user whose role may access the system API and create and update pages and chapters in the destination book. With `delete-orphans`, the role also needs permission to delete them. Set the repository variable `BOOKSTACK_URL` and the secrets `BOOKSTACK_TOKEN_ID` and `BOOKSTACK_TOKEN_SECRET`, and replace `12` with the ID of an existing book.
+1. In BookStack, create a role that may access the system API and create and update pages and chapters in the destination book. With `delete-orphans`, it also needs permission to delete them. Create a user with that role and an API token for the user.
+2. In the GitHub repository, add the variable `BOOKSTACK_URL` and the secrets `BOOKSTACK_TOKEN_ID` and `BOOKSTACK_TOKEN_SECRET`.
+3. Look up the ID of the destination book. It is shown in the API, for example under `/api/books`.
+4. Add this workflow and replace `12` with the book ID.
 
 ```yaml
 name: Publish documentation
@@ -38,55 +41,18 @@ jobs:
                             book-id: 12
 ```
 
-Every Markdown file in `docs` becomes a page in book 12, and each first-level directory becomes a chapter.
+## How files map to BookStack
 
-## Configuration
-
-Put the YAML configuration into the `config` input as shown above, or save it as `bookstack.yaml` in the repository root. The following file syncs most of `docs` to book 12 and sends `docs/decisions` to book 34.
-
-```yaml
-targets:
-    - path: docs
-      book-id: 12
-      exclude:
-          - "**/README.md"
-    - path: docs/decisions
-      book-id: 34
-```
-
-Without `config` and `config-file`, the action loads `bookstack.yaml`. To use another file, set `config-file`.
-
-```yaml
-- uses: lazybytez/sync-markdown-bookstack-action@v2.0.0
-  with:
-      url: ${{ vars.BOOKSTACK_URL }}
-      token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
-      token-secret: ${{ secrets.BOOKSTACK_TOKEN_SECRET }}
-      config-file: .github/bookstack.yaml
-```
-
-| Key | Meaning |
+| Repository | BookStack |
 | --- | --- |
-| `targets` | Required list of targets. |
-| `repo-tag` | Optional value that marks the pages of this repository. Defaults to the repository name, such as `owner/repository`. `false` disables it and orphan cleanup. |
+| Target directory with `book-id` | The book. Files directly in the directory become pages at the book level. |
+| First-level directory of a book target | A chapter. All Markdown files below it, however deep, become pages in it. |
+| Target with `chapter-id` | The chapter. All files of the target become pages in it. |
+| Markdown file | A page. The title comes from the frontmatter, the first H1 or the file name. |
+| Numeric prefix like `02-setup.md` | The sort priority `2`. The prefix is left out of the title. |
+| `chapter.yaml` in a chapter directory | Name, description, priority and tags of the chapter. |
 
-Each target takes these keys.
-
-| Key | Meaning |
-| --- | --- |
-| `path` | Required repository-relative directory or file. Each path may appear only once. |
-| `book-id` | ID of the destination book. Set exactly one of `book-id` and `chapter-id`. |
-| `chapter-id` | ID of the destination chapter. All files of the target go into this chapter. |
-| `include` | Globs of the files to sync in a directory target. Defaults to `["**/*.md"]`. |
-| `exclude` | Globs of the files to leave out. Defaults to none. |
-
-The [configuration guide](docs/configuration.md) explains how targets share files, how directories become chapters, and the frontmatter that pages can use.
-
-## How the sync works
-
-The action marks every page and chapter it writes with tracking tags. With them, it finds a page again after its file was renamed or its title changed, skips unchanged pages, and leaves content of other repositories alone. On the first run, it takes over pages that version 1 created by matching their names.
-
-With `delete-orphans`, the action deletes the pages and chapters whose files or directories were removed. `dry-run` shows every planned change without writing anything. The [sync behavior guide](docs/sync-behavior.md) covers tracking, cleanup and the limitations in detail.
+The configuration can be inline in the `config` input as above, or in a `bookstack.yaml` file in the repository root. See the [configuration reference](docs/configuration.md) for all keys.
 
 ## Inputs
 
@@ -100,9 +66,9 @@ With `delete-orphans`, the action deletes the pages and chapters whose files or 
 | `delete-orphans` | No | `false` | Delete tracked pages whose sources no longer exist, and tracked chapters that are empty afterwards. |
 | `dry-run` | No | `false` | Report the planned changes without writing to BookStack. |
 
-## Outputs and results
+## Outputs
 
-Give the action step an `id`, such as `bookstack`, to use the counts in later steps, for example `${{ steps.bookstack.outputs.updated }}`. In a dry run, the counts are the planned operations.
+Give the step an `id`, such as `bookstack`, to read the counts in later steps, for example `${{ steps.bookstack.outputs.updated }}`. In a dry run, the counts are the planned operations.
 
 | Output | Count |
 | --- | --- |
@@ -114,19 +80,21 @@ Give the action step an `id`, such as `bookstack`, to use the counts in later st
 | `failed` | Pages, chapters and targets that failed. |
 | `total` | Sum of the six item counts. |
 
-The log groups the operations by target and marks failures as annotations on their source files. The job summary shows a table of the counts per target, the failures and, in a dry run, the planned changes.
-
-When a page, chapter or target fails, the action still syncs everything else. At the end it fails the step and lists every failed item.
+The job summary shows the counts per target, the failures and, in a dry run, the planned changes. A failed page, chapter or target does not stop the others. The step fails at the end and lists every failed item.
 
 ## Documentation
 
-- [Configuration](docs/configuration.md) explains targets, chapters and page frontmatter.
-- [Sync behavior](docs/sync-behavior.md) explains tracking, cleanup, dry runs and limitations.
-- [Migrating from v1](docs/migrating-from-v1.md) shows how to replace a version 1 step.
+| Guide | Read it to |
+| --- | --- |
+| [Configuration](docs/configuration.md) | Set up targets, chapters and page frontmatter. |
+| [Workflows](docs/workflows.md) | Preview changes in pull requests, use the outputs and enable cleanup. |
+| [Sync behavior](docs/sync-behavior.md) | Understand tracking, adoption of existing pages, cleanup and limitations. |
+| [Troubleshooting](docs/troubleshooting.md) | Fix a failed run by its error message. |
+| [Migrating from v1](docs/migrating-from-v1.md) | Replace a version 1 step. |
 
 ## Development
 
-Install Docker and Task, then run the checks in the Node 24 container.
+Install Docker and [Task](https://taskfile.dev), then run the checks in the Node 24 container.
 
 ```shell
 task install

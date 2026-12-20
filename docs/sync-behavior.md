@@ -52,5 +52,6 @@ Set `dry-run: "true"` to report the planned creates, updates, adoptions and dele
 - Renaming a directory creates a new chapter.
 - Destination books and chapter targets must exist before the first run.
 - Local image files are not uploaded. Use image URLs that BookStack readers can open.
+- Relative links between Markdown files are sent unchanged, so they work in the repository but not in BookStack.
 - An empty Markdown file becomes a page that contains only an HTML comment, because BookStack does not accept pages without content.
 - The sync only runs from the repository to BookStack. Changes made in BookStack are overwritten by the next change of the file and never reach the repository.

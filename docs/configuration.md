@@ -1,6 +1,18 @@
 # Configuration
 
-The configuration is YAML, either in the `config` input or in a file in the repository. By default the action reads `bookstack.yaml` from the repository root. Unknown keys are errors, so a typo does not go unnoticed.
+This is the reference for the sync configuration, `chapter.yaml` and the page frontmatter.
+
+## Where the configuration lives
+
+The configuration is YAML. The action reads it from the first of these sources.
+
+1. The `config` input, for a configuration inside the workflow.
+2. The file named in the `config-file` input, relative to the repository root.
+3. `bookstack.yaml` in the repository root.
+
+Setting both `config` and `config-file` is an error. Unknown keys are errors as well, so a typo does not go unnoticed.
+
+The following file syncs most of `docs` to book 12, sends `docs/decisions` to book 34 and puts the changelog into chapter 56.
 
 ```yaml
 repo-tag: lazybytez/handbook
@@ -15,9 +27,40 @@ targets:
       chapter-id: 56
 ```
 
+The same configuration can be passed inline. The `|` keeps it as one multi-line string.
+
+```yaml
+- uses: lazybytez/sync-markdown-bookstack-action@v2.0.0
+  with:
+      url: ${{ vars.BOOKSTACK_URL }}
+      token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
+      token-secret: ${{ secrets.BOOKSTACK_TOKEN_SECRET }}
+      config: |
+          targets:
+              - path: docs
+                book-id: 12
+              - path: docs/decisions
+                book-id: 34
+```
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `targets` | Yes | Non-empty list of targets. |
+| `repo-tag` | No | Value that marks the pages of this repository. Defaults to the repository name, such as `owner/repository`. `false` disables the marker and orphan cleanup. See [several repositories in one book](sync-behavior.md#several-repositories-in-one-book). |
+
 ## Targets
 
-A target maps a repository path to a book or a chapter. The path is relative to the repository root and may be a directory or a single file. Each target needs exactly one of `book-id` and `chapter-id`, and the book or chapter must already exist.
+A target maps a repository path to a book or a chapter.
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `path` | Yes | Directory or Markdown file, relative to the repository root. Each path may appear only once. |
+| `book-id` | One of the two | ID of an existing book. |
+| `chapter-id` | One of the two | ID of an existing chapter. All files of the target go into it. |
+| `include` | No | Globs of the files to sync, relative to the target directory. Defaults to `["**/*.md"]`. |
+| `exclude` | No | Globs of the files to leave out. Defaults to none. |
+
+Each target needs exactly one of `book-id` and `chapter-id`, and the book or chapter must already exist. IDs are positive integers.
 
 In a directory target, `include` selects the files to sync and `exclude` leaves files out. Both take globs relative to the target directory. `include` defaults to `["**/*.md"]` and `exclude` to none. Globs also match hidden files and directories, so exclude directories such as `node_modules` when a target is the repository root. A single-file target always syncs its file and does not accept `include` or `exclude`.
 
@@ -40,6 +83,15 @@ priority: 2
 tags:
     - internal
 ```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Chapter name. Defaults to the directory name without its numeric prefix, with dashes and underscores as spaces and a capital first letter. |
+| `description` | Plain text description. Defaults to empty. |
+| `priority` | Integer sort order. Defaults to the numeric prefix of the directory, or `0`. |
+| `tags` | Tags in the same format as in the [page frontmatter](#page-frontmatter). |
+
+`chapter.yaml` must be a regular file inside its directory. A symlink that points outside the directory fails the chapter.
 
 ## Page frontmatter
 
