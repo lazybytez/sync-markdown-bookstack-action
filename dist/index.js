@@ -164,7 +164,7 @@ function prepareKeyValueMessage(key, value) {
 	if (convertedValue.includes(delimiter)) throw new Error(`Unexpected input: value should not contain the delimiter "${delimiter}"`);
 	return `${key}<<${delimiter}${os.EOL}${convertedValue}${os.EOL}${delimiter}`;
 }
-// node_modules/@actions/core/node_modules/@actions/http-client/lib/proxy.js
+// node_modules/@actions/http-client/lib/proxy.js
 function getProxyUrl(reqUrl) {
 	const usingSsl = reqUrl.protocol === "https:";
 	if (checkBypass(reqUrl)) return;
@@ -5479,8 +5479,20 @@ var require_client_h1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		finish() {
 			assert(currentParser === null);
 			assert(this.ptr != null);
-			assert(!this.paused);
 			const { llhttp } = this;
+			if (this.paused) {
+				let data;
+				do {
+					llhttp.llhttp_resume(this.ptr);
+					this.paused = false;
+					data = this.socket.read() || EMPTY_BUF;
+					this.execute(data);
+				} while (this.paused && data.length > 0);
+				if (this.paused) {
+					llhttp.llhttp_resume(this.ptr);
+					this.paused = false;
+				}
+			}
 			let ret;
 			try {
 				currentParser = this;
@@ -6684,8 +6696,10 @@ var require_redirect_handler = /* @__PURE__ */ __commonJSMin(((exports, module) 
 			if (!this.location) return this.handler.onHeaders(statusCode, headers, resume, statusText);
 			const { origin, pathname, search } = util.parseURL(new URL(this.location, this.opts.origin && new URL(this.opts.path, this.opts.origin)));
 			const path = search ? `${pathname}${search}` : pathname;
-			this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, this.opts.origin !== origin);
+			const crossOrigin = !this.opts.origin || new URL(this.opts.origin).origin !== origin;
+			this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, crossOrigin);
 			this.opts.path = path;
+			if (crossOrigin && this.opts.servername != null) this.opts.servername = null;
 			this.opts.origin = origin;
 			this.opts.maxRedirections = 0;
 			this.opts.query = null;
@@ -7631,7 +7645,7 @@ var require_proxy_agent = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			this[kInterceptors] = opts.interceptors?.ProxyAgent && Array.isArray(opts.interceptors.ProxyAgent) ? opts.interceptors.ProxyAgent : [];
 			this[kRequestTls] = opts.requestTls;
 			this[kProxyTls] = opts.proxyTls;
-			this[kProxyHeaders] = opts.headers || {};
+			this[kProxyHeaders] = { ...opts.headers };
 			this[kTunnelProxy] = proxyTunnel;
 			if (opts.auth && opts.token) throw new InvalidArgumentError("opts.auth cannot be used in combination with opts.token");
 			else if (opts.auth) this[kProxyHeaders]["proxy-authorization"] = `Basic ${opts.auth}`;
@@ -7770,16 +7784,33 @@ var require_env_http_proxy_agent = /* @__PURE__ */ __commonJSMin(((exports, modu
 				process.emitWarning("EnvHttpProxyAgent is experimental, expect them to change at any time.", { code: "UNDICI-EHPA" });
 			}
 			const { httpProxy, httpsProxy, noProxy, ...agentOpts } = opts;
-			this[kNoProxyAgent] = new Agent(agentOpts);
+			const { connect, tls, requestTls } = agentOpts;
+			const connectOpts = typeof connect === "function" ? void 0 : connect;
+			const tlsOpts = typeof tls === "object" ? tls : void 0;
+			this[kNoProxyAgent] = new Agent(requestTls && typeof connect !== "function" ? {
+				...agentOpts,
+				connect: {
+					...requestTls,
+					...connect
+				}
+			} : agentOpts);
+			const proxyOpts = connectOpts || tlsOpts ? {
+				...agentOpts,
+				requestTls: {
+					...tlsOpts,
+					...requestTls,
+					...connectOpts
+				}
+			} : agentOpts;
 			const HTTP_PROXY = httpProxy ?? process.env.http_proxy ?? process.env.HTTP_PROXY;
 			if (HTTP_PROXY) this[kHttpProxyAgent] = new ProxyAgent({
-				...agentOpts,
+				...proxyOpts,
 				uri: HTTP_PROXY
 			});
 			else this[kHttpProxyAgent] = this[kNoProxyAgent];
 			const HTTPS_PROXY = httpsProxy ?? process.env.https_proxy ?? process.env.HTTPS_PROXY;
 			if (HTTPS_PROXY) this[kHttpsProxyAgent] = new ProxyAgent({
-				...agentOpts,
+				...proxyOpts,
 				uri: HTTPS_PROXY
 			});
 			else this[kHttpsProxyAgent] = this[kHttpProxyAgent];
@@ -8650,6 +8681,7 @@ var require_api_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			this.body = body;
 			this.onInfo = onInfo || null;
 			this.throwOnError = throwOnError || false;
+			this.responseStarted = false;
 			if (util.isStream(body)) body.on("error", (err) => {
 				this.onError(err);
 			});
@@ -8702,12 +8734,13 @@ var require_api_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 					this.res = null;
 					if (err || !res.readable) util.destroy(res, err);
 					this.callback = null;
-					this.runInAsyncScope(callback, null, err || null, {
+					if (callback) this.runInAsyncScope(callback, null, err || null, {
 						opaque,
 						trailers
 					});
 					if (err) abort();
 				});
+				this.responseStarted = true;
 			}
 			res.on("drain", resume);
 			this.res = res;
@@ -8731,7 +8764,7 @@ var require_api_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			if (res) {
 				this.res = null;
 				util.destroy(res, err);
-			} else if (callback) {
+			} else if (callback && !this.responseStarted) {
 				this.callback = null;
 				queueMicrotask(() => {
 					this.runInAsyncScope(callback, null, err, { opaque });
@@ -9768,18 +9801,27 @@ var require_global = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	const globalDispatcher = Symbol.for("undici.globalDispatcher.1");
 	const { InvalidArgumentError } = require_errors$1();
 	const Agent = require_agent();
+	let fallbackDispatcher;
 	if (getGlobalDispatcher() === void 0) setGlobalDispatcher(new Agent());
 	function setGlobalDispatcher(agent) {
 		if (!agent || typeof agent.dispatch !== "function") throw new InvalidArgumentError("Argument agent must implement Agent");
-		Object.defineProperty(globalThis, globalDispatcher, {
-			value: agent,
-			writable: true,
-			enumerable: false,
-			configurable: false
-		});
+		try {
+			Object.defineProperty(globalThis, globalDispatcher, {
+				value: agent,
+				writable: true,
+				enumerable: false,
+				configurable: false
+			});
+		} catch (err) {
+			if (err instanceof TypeError) {
+				fallbackDispatcher = agent;
+				return;
+			}
+			throw err;
+		}
 	}
 	function getGlobalDispatcher() {
-		return globalThis[globalDispatcher];
+		return globalThis[globalDispatcher] ?? fallbackDispatcher;
 	}
 	module.exports = {
 		setGlobalDispatcher,
@@ -14153,7 +14195,7 @@ var require_symbols = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 var require_util$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	const { kReadyState, kController, kResponse, kBinaryType, kWebSocketURL } = require_symbols();
 	const { states, opcodes } = require_constants();
-	const { ErrorEvent, createFastMessageEvent } = require_events();
+	const { ErrorEvent, CloseEvent, createFastMessageEvent } = require_events();
 	const { isUtf8 } = __require("node:buffer");
 	const { collectASequenceOfCodePointsFast, removeHTTPWhitespace } = require_data_url();
 	/**
@@ -14253,9 +14295,15 @@ var require_util$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		const { [kController]: controller, [kResponse]: response } = ws;
 		controller.abort();
 		if (response?.socket && !response.socket.destroyed) response.socket.destroy();
+		const wasConnecting = isConnecting(ws);
+		if (wasConnecting) ws[kReadyState] = states.CLOSED;
 		if (reason) fireEvent("error", ws, (type, init) => new ErrorEvent(type, init), {
 			error: new Error(reason),
 			message: reason
+		});
+		if (wasConnecting) fireEvent("close", ws, (type, init) => new CloseEvent(type, init), {
+			wasClean: false,
+			code: 1006
 		});
 	}
 	/**
@@ -14407,7 +14455,7 @@ var require_frame = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 var require_connection = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	const { uid, states, sentCloseFrameState, emptyBuffer, opcodes } = require_constants();
 	const { kReadyState, kSentClose, kByteParser, kReceivedClose, kResponse } = require_symbols();
-	const { fireEvent, failWebsocketConnection, isClosing, isClosed, isEstablished, parseExtensions } = require_util$1();
+	const { fireEvent, failWebsocketConnection, isConnecting, isClosing, isClosed, isEstablished, parseExtensions } = require_util$1();
 	const { channels } = require_diagnostics();
 	const { CloseEvent } = require_events();
 	const { makeRequest } = require_request();
@@ -14453,7 +14501,7 @@ var require_connection = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			dispatcher: options.dispatcher,
 			processResponse(response) {
 				if (response.type === "error" || response.status !== 101) {
-					failWebsocketConnection(ws, "Received network error or non-101 status code.");
+					if (isConnecting(ws)) failWebsocketConnection(ws, "Received network error or non-101 status code.");
 					return;
 				}
 				if (protocols.length !== 0 && !response.headersList.get("Sec-WebSocket-Protocol")) {
@@ -16207,7 +16255,7 @@ var require_undici = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	const { EventSource } = require_eventsource();
 	module.exports.EventSource = EventSource;
 }));
-// node_modules/@actions/core/node_modules/@actions/http-client/lib/index.js
+// node_modules/@actions/http-client/lib/index.js
 var import_tunnel = /* @__PURE__ */ __toESM(require_tunnel(), 1);
 var import_undici = require_undici();
 var __awaiter$9 = (0, function(thisArg, _arguments, P, generator) {
@@ -16734,7 +16782,7 @@ var HttpClient = class {
 	}
 };
 const lowercaseKeys = (obj) => Object.keys(obj).reduce((c, k) => (c[k.toLowerCase()] = obj[k], c), {});
-// node_modules/@actions/core/node_modules/@actions/http-client/lib/auth.js
+// node_modules/@actions/http-client/lib/auth.js
 var __awaiter$8 = (0, function(thisArg, _arguments, P, generator) {
 	function adopt(value) {
 		return value instanceof P ? value : new P(function(resolve) {
@@ -26302,26 +26350,38 @@ const ni = (e, t) => {
 	return (r) => (n ??= dr(e, t)).match(r);
 };
 R$1.filter = ni;
-const K = (e, t = {}) => Object.assign({}, e, t);
+const K = (e, t = {}) => {
+	let n = {};
+	for (let r of [e, t]) for (let e in r) {
+		let t = r[e];
+		e === `__proto__` ? Object.assign(n, { [e]: t }) : n[e] = t;
+	}
+	return n;
+};
 const ri = (e) => {
-	if (!e || typeof e != `object` || !Object.keys(e).length) return R$1;
-	let t = R$1;
-	return Object.assign((n, r, i = {}) => t(n, r, K(e, i)), {
-		Minimatch: class extends t.Minimatch {
+	let t = !0;
+	if (e && typeof e == `object`) for (let n in e) {
+		t = !1;
+		break;
+	}
+	if (t) return R$1;
+	let n = R$1;
+	return Object.assign((t, r, i = {}) => n(t, r, K(e, i)), {
+		Minimatch: class extends n.Minimatch {
 			constructor(t, n = {}) {
 				super(t, K(e, n));
 			}
-			static defaults(n) {
-				return t.defaults(K(e, n)).Minimatch;
+			static defaults(t) {
+				return n.defaults(K(e, t)).Minimatch;
 			}
 		},
-		unescape: (n, r = {}) => t.unescape(n, K(e, r)),
-		escape: (n, r = {}) => t.escape(n, K(e, r)),
-		filter: (n, r = {}) => t.filter(n, K(e, r)),
-		defaults: (n) => t.defaults(K(e, n)),
-		braceExpand: (n, r = {}) => t.braceExpand(n, K(e, r)),
-		match: (n, r, i = {}) => t.match(n, r, K(e, i)),
-		sep: t.sep,
+		unescape: (t, r = {}) => n.unescape(t, K(e, r)),
+		escape: (t, r = {}) => n.escape(t, K(e, r)),
+		filter: (t, r = {}) => n.filter(t, K(e, r)),
+		defaults: (t) => n.defaults(K(e, t)),
+		braceExpand: (t, r = {}) => n.braceExpand(t, K(e, r)),
+		match: (t, r, i = {}) => n.match(t, r, K(e, i)),
+		sep: n.sep,
 		GLOBSTAR: G
 	});
 };
@@ -28046,7 +28106,7 @@ var Pattern = class Pattern {
 	*/
 	isDrive() {
 		const pl = this.#patternList;
-		return this.#isDrive !== void 0 ? this.#isDrive : this.#isDrive = this.#platform === "win32" && this.#index === 0 && this.length > 1 && typeof pl[0] === "string" && /^[a-z]:$/i.test(pl[0]);
+		return this.#isDrive !== void 0 ? this.#isDrive : this.#isDrive = this.#platform === "win32" && this.#index === 0 && typeof pl[0] === "string" && /^[a-z]:$/i.test(pl[0]);
 	}
 	/**
 	* True if the pattern is rooted on an absolute path

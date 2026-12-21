@@ -180,7 +180,7 @@ MIT
 
 ---
 
-glob@15.0.8
+glob@15.0.9
 BlueOak-1.0.0
 All packages under `src/` are licensed according to the terms in
 their respective `LICENSE` or `LICENSE.md` files.
@@ -842,7 +842,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-minimatch@11.0.19
+minimatch@11.0.20
 BlueOak-1.0.0
 # Blue Oak Model License
 
@@ -988,7 +988,7 @@ THE SOFTWARE.
 
 ---
 
-undici@6.29.1
+undici@6.29.2
 MIT
 MIT License
 
