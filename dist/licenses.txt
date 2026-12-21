@@ -180,7 +180,7 @@ MIT
 
 ---
 
-glob@14.0.6
+glob@14.0.9
 BlueOak-1.0.0
 All packages under `src/` are licensed according to the terms in
 their respective `LICENSE` or `LICENSE.md` files.

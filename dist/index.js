@@ -30212,11 +30212,9 @@ var Ignore = class {
 			nonegate: true,
 			windowsPathsNoEscape
 		};
-		const slashRoot = cwd?.resolve(root ?? "/").fullpath() ?? "/";
-		this.slashRoot = rr(slashRoot.replace(/\\/g, "/").replace(/\/$/, ""), {
-			magicalBraces: true,
-			windowsPathsNoEscape
-		});
+		const fullRoot = cwd?.resolve(root ?? "/").fullpath() ?? "/";
+		const slashRoot = platform === "win32" ? fullRoot.replace(/\\/g, "/") : fullRoot;
+		this.slashRoot = rr(slashRoot.replace(/\/$/, ""), { magicalBraces: true });
 		for (const ign of ignored) this.add(ign);
 	}
 	add(ign) {
@@ -30232,7 +30230,10 @@ var Ignore = class {
 			}
 			/* c8 ignore stop */
 			const p = new Pattern(parsed, globParts, 0, this.platform);
-			const m = new $(p.root() === "/" ? `${this.slashRoot}/${p.rest()?.globString() ?? ""}` : p.globString(), this.mmopts);
+			const m = new $(p.root() === "/" ? `${this.slashRoot}/${p.rest()?.globString() ?? ""}` : p.globString(), {
+				...this.mmopts,
+				windowsPathsNoEscape: false
+			});
 			const children = globParts[globParts.length - 1] === "**";
 			const absolute = p.isAbsolute();
 			if (absolute) this.absolute.push(m);
@@ -30482,6 +30483,7 @@ var GlobUtil = class {
 	paused = false;
 	aborted = false;
 	#onResume = [];
+	#onAbort;
 	#ignore;
 	#sep;
 	signal;
@@ -30500,12 +30502,7 @@ var GlobUtil = class {
 		/* c8 ignore start */
 		this.maxDepth = opts.maxDepth || 1e400;
 		/* c8 ignore stop */
-		if (opts.signal) {
-			this.signal = opts.signal;
-			this.signal.addEventListener("abort", () => {
-				this.#onResume.length = 0;
-			});
-		}
+		this.signal = opts.signal;
 	}
 	#ignored(path) {
 		return this.seen.has(path) || !!this.#ignore?.ignored?.(path);
@@ -30515,6 +30512,12 @@ var GlobUtil = class {
 	}
 	pause() {
 		this.paused = true;
+		if (this.signal && !this.#onAbort) {
+			this.#onAbort = () => {
+				this.#onResume.length = 0;
+			};
+			this.signal.addEventListener("abort", this.#onAbort, { once: true });
+		}
 	}
 	resume() {
 		/* c8 ignore start */
