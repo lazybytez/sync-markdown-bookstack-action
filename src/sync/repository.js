@@ -8,7 +8,8 @@ import { cleanupTarget } from "./cleanup.js";
 import { syncChapter } from "./content-sync.js";
 import { resolveDestination } from "./destinations.js";
 import { findTrackedContent, loadBookInventory } from "./inventory.js";
-import { isReported, KIND, unreported } from "./operations.js";
+import { createLinkIndex } from "./links.js";
+import { isReported, KIND, STATUS, unreported } from "./operations.js";
 import { parsePage, validatePageIds } from "./page.js";
 import { createTargetRun, repoPath } from "./target-run.js";
 import { createWriteController } from "./writes.js";
@@ -27,7 +28,10 @@ import { createWriteController } from "./writes.js";
  * @property {string[]} targetPaths Real paths of all targets, for cleanup.
  * @property {string} baseUrl Base URL of the BookStack installation, without
  *   a trailing slash.
+ * @property {import("./links.js").RepositoryLocation} [location]
  * @property {string[]} attachments Globs of the files uploaded as attachments.
+ * @property {ReturnType<typeof createLinkIndex>} links Set once the targets
+ *   are connected.
  */
 
 /**
@@ -201,38 +205,103 @@ function withoutPageRecords(perform) {
  * @param {number|string} [chapterId]
  */
 async function syncPages(context, run, files, chapterId) {
-    const options = syncOptions(context, run);
     for (const page of run.syncablePages(files)) {
         try {
-            const result = await syncPageWithAssets({
-                ...options,
-                perform: withoutPageRecords(options.perform),
+            const markdown = await context.links.rewrite(page, run);
+            const result = await syncPageContent(context, run, {
                 page,
-                file: page.path,
-                workspace: context.workspace,
-                baseUrl: context.baseUrl,
-                attachments: context.attachments,
-                dryRun: context.dryRun,
                 chapterId,
-                adoptWithin: run.target.chapterId,
+                markdown,
             });
-            run.record({
+            const operation = {
                 status: result.status,
                 kind: KIND.page,
                 source: page.source,
                 name: page.name,
                 id: result.id,
+            };
+            run.record(operation);
+            run.syncedPages.push({
+                page,
+                chapterId,
+                markdown,
+                operation,
+                result,
             });
-            if (result.unusedAssets?.length) {
-                run.unusedUploads.push({
-                    pageId: result.id,
-                    source: page.source,
-                    unusedAssets: result.unusedAssets,
-                    markdown: result.markdown,
-                });
-            }
         } catch (error) {
             run.fail(KIND.page, page.source, error);
+        }
+    }
+}
+
+/**
+ * Syncs a page with the given Markdown and its uploads, and notes its ID
+ * for links from other pages.
+ * @param {SyncContext} context
+ * @param {TargetRun} run
+ * @param {{page: object, chapterId?: number|string, markdown: string}} entry
+ */
+async function syncPageContent(context, run, { page, chapterId, markdown }) {
+    const options = syncOptions(context, run);
+    const result = await syncPageWithAssets({
+        ...options,
+        perform: withoutPageRecords(options.perform),
+        page: { ...page, markdown },
+        file: page.path,
+        workspace: context.workspace,
+        baseUrl: context.baseUrl,
+        attachments: context.attachments,
+        dryRun: context.dryRun,
+        chapterId,
+        adoptWithin: run.target.chapterId,
+    });
+    context.links.notePage(page.path, result, result.status !== STATUS.skipped);
+    return result;
+}
+
+/**
+ * Returns the status of a page that was synced twice in one run.
+ */
+function combinedStatus(first, second) {
+    if (first !== STATUS.skipped || second === STATUS.skipped) {
+        return first;
+    }
+    return STATUS.updated;
+}
+
+/**
+ * Syncs the pages again whose links changed after they were written.
+ *
+ * A link to a page that the run creates later, or to a heading of a page that
+ * the run changes later, is only known once all targets are synced. The
+ * report keeps one entry per page.
+ * @param {SyncContext} context
+ * @param {TargetRun[]} runs
+ */
+async function relinkPages(context, runs) {
+    for (const run of runs) {
+        for (const entry of run.syncedPages) {
+            try {
+                const markdown = await context.links.rewrite(entry.page, run, {
+                    report: true,
+                });
+                if (markdown === entry.markdown) {
+                    continue;
+                }
+
+                const result = await syncPageContent(context, run, {
+                    ...entry,
+                    markdown,
+                });
+                entry.markdown = markdown;
+                entry.result = result;
+                entry.operation.status = combinedStatus(
+                    entry.operation.status,
+                    result.status,
+                );
+            } catch (error) {
+                run.fail(KIND.page, entry.page.source, error);
+            }
         }
     }
 }
@@ -255,6 +324,11 @@ async function syncChapterDirectory(context, run, { directory, files }) {
             chapter,
         });
         run.recordSkip(KIND.chapter, chapter, result);
+        context.links.noteChapter(
+            directory,
+            result,
+            result.status !== STATUS.skipped,
+        );
         chapterId = result.id;
     } catch (error) {
         run.fail(KIND.chapter, source, error);
@@ -330,11 +404,14 @@ async function deleteUnusedUploads(context, run) {
     if (!context.deleteOrphans || run.failed) {
         return;
     }
-    for (const unused of run.unusedUploads) {
+    for (const { page, result } of run.syncedPages) {
         await deleteUnusedAssets({
-            ...unused,
-            client: context.client,
+            pageId: result.id,
+            source: page.source,
+            unusedAssets: result.unusedAssets ?? [],
+            markdown: result.markdown,
             baseUrl: context.baseUrl,
+            client: context.client,
             repoTag: context.repoTag,
             perform: run.perform,
             dryRun: context.dryRun,
@@ -374,14 +451,16 @@ async function cleanupTargets(context, connected, runs) {
 /**
  * Syncs all configured targets to BookStack.
  *
- * Prepares the files, loads the BookStack content, syncs each target and
- * deletes orphans. Failures are recorded per page, chapter or target without
- * stopping the sync.
+ * Prepares the files, loads the BookStack content, syncs each target, updates
+ * links that are only known at the end and deletes orphans. Failures are
+ * recorded per page, chapter or target without stopping the sync.
  * @param {object} options
  * @param {{request: Function}} options.client
  * @param {Awaited<ReturnType<import("../config/targets.js").loadTargets>>} options.configuration
  * @param {string} options.baseUrl Base URL of the BookStack installation,
- *   for links to attachments.
+ *   for links between pages.
+ * @param {import("./links.js").RepositoryLocation} [options.location] Where
+ *   GitHub shows the repository, for links to files that are not synced.
  * @param {string|false} options.repoTag
  * @param {boolean} options.deleteOrphans
  * @param {boolean} options.dryRun
@@ -402,9 +481,11 @@ export async function syncRepository({ configuration, ...settings }) {
     if (ready.length > 0) {
         await connectTargets(context, ready);
         const connected = ready.filter((run) => run.connected);
+        context.links = createLinkIndex({ ...context, runs: ready });
         for (const run of connected) {
             await syncTarget(context, run);
         }
+        await relinkPages(context, connected);
         await cleanupTargets(context, connected, runs);
     }
     return runs.map((run) => run.report);

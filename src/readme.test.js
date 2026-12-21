@@ -57,6 +57,13 @@ function headingAnchor(heading) {
         .replaceAll(" ", "-");
 }
 
+/**
+ * Removes code blocks and code spans, whose links are examples.
+ */
+function withoutCode(text) {
+    return text.replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`\n]*`/g, "");
+}
+
 function anchorsOf(text) {
     return [...text.matchAll(/^#+ (.+)$/gm)].map(([, heading]) =>
         headingAnchor(heading),
@@ -107,7 +114,9 @@ test.each(documentPaths)(
     "links from %s to existing documents and headings",
     (path) => {
         const links = [
-            ...documents.get(path).matchAll(/\]\(([^)#\s]+\.md)(#[^)]+)?\)/g),
+            ...withoutCode(documents.get(path)).matchAll(
+                /\]\(([^)#\s]+\.md)(#[^)]+)?\)/g,
+            ),
         ];
         for (const [, target, anchor] of links) {
             const linked = normalize(join(dirname(path), target));

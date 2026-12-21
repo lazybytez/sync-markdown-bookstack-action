@@ -17,6 +17,7 @@ test("frontmatter sets the title, priority, ID and tags", () => {
             { name: "reviewed", value: "" },
         ],
         markdown: "# Outline\n\nHello",
+        headings: [{ slug: "outline", text: "Outline", removed: false }],
     });
 });
 
@@ -59,6 +60,7 @@ test("treats empty frontmatter as no metadata", () => {
         priority: 1,
         tags: [],
         markdown: "Text",
+        headings: [],
     });
 });
 
@@ -103,6 +105,7 @@ test("reads Windows line endings and a byte order mark", () => {
     expect(parsePage("guide.md", content)).toMatchObject({
         name: "Start",
         markdown: "# Outline\n\nHello",
+        headings: [{ slug: "outline", text: "Outline", removed: false }],
     });
 });
 
@@ -244,4 +247,19 @@ test("keeps the name version 1 gave a heading with inline Markdown", () => {
         },
     );
     expect(parsePage("guide.md", "# Plain\n\nText").legacyName).toBeUndefined();
+});
+
+test("lists the heading anchors and marks the heading used as title", () => {
+    const { headings } = parsePage(
+        "guide.md",
+        "## Before\n\n# Guide\n\n## Setup & Run\n\n> ## Quoted\n\n## Setup & Run",
+    );
+
+    expect(headings).toEqual([
+        { slug: "before", text: "Before", removed: false },
+        { slug: "guide", text: "Guide", removed: true },
+        { slug: "setup--run", text: "Setup & Run", removed: false },
+        { slug: "quoted", text: "Quoted", removed: false },
+        { slug: "setup--run-1", text: "Setup & Run", removed: false },
+    ]);
 });

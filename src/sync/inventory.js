@@ -54,7 +54,7 @@ function createTagLookup(tracked, bookId) {
  * @param {{request: Function}} client
  * @param {number} bookId
  * @param {object[]} tracked Results of findTrackedContent.
- * @returns {Promise<{bookId: number, pages: object[], chapters: object[]}>}
+ * @returns {Promise<{bookId: number, slug: string, pages: object[], chapters: object[]}>}
  */
 export async function loadBookInventory(client, bookId, tracked) {
     const book = await client.request("GET", `${ENDPOINTS.book}/${bookId}`);
@@ -63,7 +63,7 @@ export async function loadBookInventory(client, bookId, tracked) {
     }
 
     const withTags = createTagLookup(tracked, bookId);
-    const inventory = { bookId, pages: [], chapters: [] };
+    const inventory = { bookId, slug: book.slug, pages: [], chapters: [] };
 
     function addPage(page, chapterId) {
         const entry = { ...page, chapter_id: chapterId };
