@@ -34,7 +34,7 @@ afterEach(async () => {
     await rm(workspace, { recursive: true, force: true });
 });
 
-function setup(markdown, { inventory, request = vi.fn() } = {}) {
+function setup(markdown, { inventory, request = vi.fn(), dryRun } = {}) {
     const page = {
         source: "docs/guide.md",
         path: join(workspace, "docs", "guide.md"),
@@ -64,6 +64,7 @@ function setup(markdown, { inventory, request = vi.fn() } = {}) {
         repoTag: "org/repo",
         location,
         attachments: ["**/*.pdf"],
+        dryRun,
         runs: [run],
     });
     return { links, page, other, run, request };
@@ -203,4 +204,22 @@ test("reads the HTML of a linked page again only after it was written", async ()
     links.notePage(other.path, { id: 7 }, true);
     await links.rewrite(page, run);
     expect(request).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+    ["does not warn about a heading that BookStack lacks", true, "new", 0],
+    ["warns about a heading that the file lacks", true, "missing", 1],
+    ["warns about a heading that BookStack lacks", false, "new", 1],
+])("%s when dry run is %s", async (_label, dryRun, fragment, warnings) => {
+    const inventory = { pages: [tracked(7, "docs/other.md")], chapters: [] };
+    const { links, page, other, run } = setup(`[new](other.md#${fragment})`, {
+        inventory,
+        request: vi.fn(async () => ({ html: "<h2>Old</h2>" })),
+        dryRun,
+    });
+    other.headings = [{ slug: "new", text: "New", removed: false }];
+
+    await links.rewrite(page, run, { report: true });
+
+    expect(run.warn).toHaveBeenCalledTimes(warnings);
 });

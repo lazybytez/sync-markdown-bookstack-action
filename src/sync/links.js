@@ -1,6 +1,6 @@
 import { lstat, realpath } from "node:fs/promises";
 import { isGitMetadata, isWithin } from "../config/workspace.js";
-import { resolveAnchor } from "./anchors.js";
+import { hasAnchor, resolveAnchor } from "./anchors.js";
 import { isAttachment } from "./asset-formats.js";
 import {
     DESTINATION,
@@ -133,11 +133,12 @@ function indexRuns(runs) {
  * @param {RepositoryLocation} [options.location]
  * @param {string[]} [options.attachments] Globs of the files uploaded as
  *   attachments, whose links the upload rewrites.
+ * @param {boolean} [options.dryRun]
  * @param {import("./target-run.js").TargetRun[]} options.runs Prepared
  *   targets.
  */
 export function createLinkIndex(options) {
-    const { client, baseUrl, workspace, repoTag, location } = options;
+    const { client, baseUrl, workspace, repoTag, location, dryRun } = options;
     const attachments = options.attachments ?? [];
     const { pages, directories } = indexRuns(options.runs);
 
@@ -271,13 +272,15 @@ export function createLinkIndex(options) {
         return fragment ? `${url}#${fragment}` : url;
     }
 
+    /**
+     * Returns the BookStack anchor of a heading. A dry run does not write new
+     * headings, so it only reports the ones missing from the file.
+     */
     async function anchorFor(from, target, id, fragment) {
-        const anchor = resolveAnchor(
-            target.page.headings,
-            await htmlOf(id),
-            fragment,
-        );
-        if (!anchor.found) {
+        const { headings } = target.page;
+        const anchor = resolveAnchor(headings, await htmlOf(id), fragment);
+        const planned = dryRun && hasAnchor(headings, fragment);
+        if (!anchor.found && !planned) {
             warn(
                 from,
                 `${from.page.source}: link to "${target.page.source}#${fragment}" does not match a heading, so it opens the page`,

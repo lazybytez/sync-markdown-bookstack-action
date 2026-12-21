@@ -54,7 +54,10 @@ function collectHeadings(node, headings) {
 export function headingAnchors(tree, removedOffset) {
     const slugger = new GithubSlugger();
     return collectHeadings(tree, []).map((node) => {
-        const text = plainText(node, { includeImageAlt: false });
+        const text = plainText(node, {
+            includeHtml: false,
+            includeImageAlt: false,
+        });
         return {
             slug: slugger.slug(text),
             text: normalizeText(text),
@@ -89,6 +92,15 @@ function findAnchor(anchors, fragment) {
         anchors.find(({ slug }) => slug === decoded) ??
         anchors.find(({ slug }) => slug === decoded.toLowerCase())
     );
+}
+
+/**
+ * Checks whether the file has a heading for an anchor.
+ * @param {HeadingAnchor[]} anchors
+ * @param {string} fragment The anchor of the link, without `#`.
+ */
+export function hasAnchor(anchors, fragment) {
+    return findAnchor(anchors, fragment) !== undefined;
 }
 
 /**

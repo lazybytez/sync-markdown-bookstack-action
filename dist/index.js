@@ -30838,7 +30838,10 @@ function collectHeadings(node, headings) {
 function headingAnchors(tree, removedOffset) {
 	const slugger = new BananaSlug();
 	return collectHeadings(tree, []).map((node) => {
-		const text = toString(node, { includeImageAlt: false });
+		const text = toString(node, {
+			includeHtml: false,
+			includeImageAlt: false
+		});
 		return {
 			slug: slugger.slug(text),
 			text: normalizeText(text),
@@ -30867,6 +30870,14 @@ function decodeFragment(fragment) {
 function findAnchor(anchors, fragment) {
 	const decoded = decodeFragment(fragment);
 	return anchors.find(({ slug }) => slug === decoded) ?? anchors.find(({ slug }) => slug === decoded.toLowerCase());
+}
+/**
+* Checks whether the file has a heading for an anchor.
+* @param {HeadingAnchor[]} anchors
+* @param {string} fragment The anchor of the link, without `#`.
+*/
+function hasAnchor(anchors, fragment) {
+	return findAnchor(anchors, fragment) !== void 0;
 }
 /**
 * Finds the BookStack heading ID for a GitHub anchor of a page.
@@ -47812,11 +47823,12 @@ function indexRuns(runs) {
 * @param {RepositoryLocation} [options.location]
 * @param {string[]} [options.attachments] Globs of the files uploaded as
 *   attachments, whose links the upload rewrites.
+* @param {boolean} [options.dryRun]
 * @param {import("./target-run.js").TargetRun[]} options.runs Prepared
 *   targets.
 */
 function createLinkIndex(options) {
-	const { client, baseUrl, workspace, repoTag, location } = options;
+	const { client, baseUrl, workspace, repoTag, location, dryRun } = options;
 	const attachments = options.attachments ?? [];
 	const { pages, directories } = indexRuns(options.runs);
 	const pageIds = /* @__PURE__ */ new Map();
@@ -47911,9 +47923,15 @@ function createLinkIndex(options) {
 		const url = `${serverUrl}/${repository}/${view}/${encodePath(ref)}/${path}`;
 		return fragment ? `${url}#${fragment}` : url;
 	}
+	/**
+	* Returns the BookStack anchor of a heading. A dry run does not write new
+	* headings, so it only reports the ones missing from the file.
+	*/
 	async function anchorFor(from, target, id, fragment) {
-		const anchor = resolveAnchor(target.page.headings, await htmlOf(id), fragment);
-		if (!anchor.found) warn(from, `${from.page.source}: link to "${target.page.source}#${fragment}" does not match a heading, so it opens the page`);
+		const { headings } = target.page;
+		const anchor = resolveAnchor(headings, await htmlOf(id), fragment);
+		const planned = dryRun && hasAnchor(headings, fragment);
+		if (!anchor.found && !planned) warn(from, `${from.page.source}: link to "${target.page.source}#${fragment}" does not match a heading, so it opens the page`);
 		return anchor.id;
 	}
 	async function pageUrl(from, target, fragment) {

@@ -50,3 +50,17 @@ test.each([
         found: false,
     });
 });
+
+test("ignores HTML tags in a heading, as GitHub and BookStack do", () => {
+    const page = parsePage(
+        "guide.md",
+        '# Guide\n\n## <a name="old"></a>Press <kbd>K</kbd>',
+    );
+    const pageHtml =
+        '<h2 id="bkmrk-press-k"><a name="old"></a>Press <kbd>K</kbd></h2>';
+
+    expect(resolveAnchor(page.headings, pageHtml, "press-k")).toEqual({
+        found: true,
+        id: "bkmrk-press-k",
+    });
+});
