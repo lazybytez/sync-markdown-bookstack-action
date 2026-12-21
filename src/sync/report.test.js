@@ -275,3 +275,35 @@ test("logs a file name with line breaks on one line", async () => {
         "created page docs/x\\n::warning::injected\\r\\n.md",
     );
 });
+
+test("names a target by its slugs when they were not resolved", async () => {
+    const actions = logger();
+    const failure = {
+        status: "failed",
+        kind: "target",
+        source: "ops",
+        reason: "missing",
+    };
+
+    await reportRun(actions, {
+        targets: [
+            {
+                path: "docs",
+                bookSlug: "handbook",
+                warnings: [],
+                operations: [{ ...failure, source: "docs" }],
+            },
+            {
+                path: "ops",
+                bookSlug: "handbook",
+                chapterSlug: "operations",
+                warnings: [],
+                operations: [failure],
+            },
+        ],
+    });
+    expect(actions.group.mock.calls.map(([label]) => label)).toEqual([
+        "docs (book handbook)",
+        "ops (chapter handbook/operations)",
+    ]);
+});

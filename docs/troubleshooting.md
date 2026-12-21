@@ -16,8 +16,11 @@ These errors stop the run before anything is written.
 | `invalid YAML: <details>` | The YAML does not parse. Duplicate keys count as invalid. For the `config` input, check that the block starts with `config: \|` and that its lines are indented the same way. |
 | `unknown key "<key>"` | A key is misspelled or not supported. See the [configuration reference](configuration.md). |
 | `targets must be a non-empty list` | Add at least one target. |
-| `target <n> (path "<path>"): set exactly one of book-id or chapter-id` | Each target needs one destination, never both. |
-| `target <n> (path "<path>"): book-id must be a positive integer` | Use the numeric ID from BookStack, not the name or the URL slug. |
+| `target <n> (path "<path>"): set book-id, book-slug, chapter-id or chapter-slug` | The target has no destination. See [destination](configuration.md#destination). |
+| `target <n> (path "<path>"): set only one of book-id or book-slug` | Name the book once, by ID or by slug. |
+| `target <n> (path "<path>"): chapter-id cannot be combined with book-id, book-slug or chapter-slug` | A chapter ID is enough on its own. Remove the other keys. |
+| `target <n> (path "<path>"): chapter-slug needs book-id or book-slug, because chapter slugs are only unique within a book` | Add the book of the chapter. |
+| `target <n> (path "<path>"): book-id must be a positive integer` | Use the numeric ID from BookStack. To name the book by its URL slug, use `book-slug` instead. |
 | `repo-tag must be false or a non-empty string` | Set a text such as `owner/repository`, or `false`. |
 | `repo-tag can have at most 191 characters` | Use a shorter value. BookStack cuts longer tag values. |
 | `Set GITHUB_REPOSITORY or configure repo-tag` | The action runs outside GitHub Actions. Set `repo-tag` in the configuration. |
@@ -33,6 +36,7 @@ These errors fail one target. The other targets still sync.
 | `target path "<path>" is a file, so include and exclude do not apply` | Remove `include` and `exclude` from a single-file target. |
 | `resolves to the same path as target <n>` | Two targets point to the same directory or file, for example `docs` and `./docs/`. Keep one of them. |
 | `GET /books/<id> failed (HTTP 404): ...` or `GET /chapters/<id> failed (HTTP 404): ...` | The book or chapter does not exist, or the token's user cannot see it. |
+| `BookStack has no book with the slug "<slug>"` or `BookStack has no chapter with the slug "<slug>" in book <book>` | The slug is wrong, the book or chapter was renamed, or the token's user cannot see it. Copy the slug from the current URL in BookStack. |
 
 ## Pages and chapters
 

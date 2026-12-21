@@ -122,12 +122,37 @@ test.each([
     [
         "both book-id and chapter-id",
         "path: docs\n      book-id: 1\n      chapter-id: 2",
-        'target 1 (path "docs"): set exactly one of book-id or chapter-id',
+        'target 1 (path "docs"): chapter-id cannot be combined with book-id, book-slug or chapter-slug',
     ],
     [
-        "neither book-id nor chapter-id",
+        "chapter-id and chapter-slug",
+        "path: docs\n      chapter-id: 2\n      chapter-slug: ops",
+        'target 1 (path "docs"): chapter-id cannot be combined with book-id, book-slug or chapter-slug',
+    ],
+    [
+        "no destination",
         "path: docs",
-        'target 1 (path "docs"): set exactly one of book-id or chapter-id',
+        'target 1 (path "docs"): set book-id, book-slug, chapter-id or chapter-slug',
+    ],
+    [
+        "both book-id and book-slug",
+        "path: docs\n      book-id: 1\n      book-slug: handbook",
+        'target 1 (path "docs"): set only one of book-id or book-slug',
+    ],
+    [
+        "a chapter-slug without its book",
+        "path: docs\n      chapter-slug: ops",
+        'target 1 (path "docs"): chapter-slug needs book-id or book-slug, because chapter slugs are only unique within a book',
+    ],
+    [
+        "an empty book-slug",
+        'path: docs\n      book-slug: " "',
+        'target 1 (path "docs"): book-slug must be a non-empty string',
+    ],
+    [
+        "a chapter-slug that is not text",
+        "path: docs\n      book-slug: handbook\n      chapter-slug: 12",
+        'target 1 (path "docs"): chapter-slug must be a non-empty string',
     ],
     [
         "a negative id",
@@ -274,4 +299,32 @@ test("accepts a repo tag of 191 characters and rejects a longer one", async () =
     await expect(
         loadTargets({ cwd, config: config("a".repeat(192)) }),
     ).rejects.toThrow("config input: repo-tag can have at most 191 characters");
+});
+
+test.each([
+    ["a book by slug", "book-slug: handbook", { bookSlug: "handbook" }],
+    [
+        "a chapter by slug in a book by slug",
+        "book-slug: handbook\n      chapter-slug: ops",
+        { bookSlug: "handbook", chapterSlug: "ops" },
+    ],
+    [
+        "a chapter by slug in a book by ID",
+        "book-id: 12\n      chapter-slug: ops",
+        { bookId: 12, chapterSlug: "ops" },
+    ],
+])("reads %s", async (_label, yaml, destination) => {
+    const { targets } = await loadTargets({
+        cwd,
+        config: `targets:\n    - path: docs\n      ${yaml}\n`,
+    });
+
+    expect(targets).toStrictEqual([
+        {
+            path: join(cwd, "docs"),
+            ...destination,
+            include: undefined,
+            exclude: undefined,
+        },
+    ]);
 });

@@ -10,8 +10,8 @@ A GitHub Action that publishes Markdown files from a repository to [BookStack](h
 
 1. In BookStack, create a role that may access the system API and create and update pages and chapters in the destination book. With `delete-orphans`, it also needs permission to delete them. Create a user with that role and an API token for the user.
 2. In the GitHub repository, add the variable `BOOKSTACK_URL` and the secrets `BOOKSTACK_TOKEN_ID` and `BOOKSTACK_TOKEN_SECRET`.
-3. Look up the ID of the destination book. It is shown in the API, for example under `/api/books`.
-4. Add this workflow and replace `12` with the book ID.
+3. Open the destination book in BookStack and copy its slug from the URL. For `https://docs.example.com/books/handbook`, the slug is `handbook`.
+4. Add this workflow and replace `handbook` with the slug of your book.
 
 ```yaml
 name: Publish documentation
@@ -35,16 +35,16 @@ jobs:
                   config: |
                       targets:
                           - path: docs
-                            book-id: 12
+                            book-slug: handbook
 ```
 
 ## How files map to BookStack
 
 | Repository | BookStack |
 | --- | --- |
-| Target directory with `book-id` | The book. Files directly in the directory become pages at the book level. |
+| Target directory with a book | The book. Files directly in the directory become pages at the book level. |
 | First-level directory of a book target | A chapter. All Markdown files below it, however deep, become pages in it. |
-| Target with `chapter-id` | The chapter. All files of the target become pages in it. |
+| Target with a chapter | The chapter. All files of the target become pages in it. |
 | Markdown file | A page. The title comes from the frontmatter, the first H1 or the file name. |
 | Numeric prefix like `02-setup.md` | The sort priority `2`. The prefix is left out of the title. |
 | `chapter.yaml` in a chapter directory | Name, description, priority and tags of the chapter. |

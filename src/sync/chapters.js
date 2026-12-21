@@ -1,5 +1,6 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
+import { isChapterTarget } from "../config/targets.js";
 import { isWithin } from "../config/workspace.js";
 import { parseYamlMapping } from "../config/yaml.js";
 import {
@@ -41,7 +42,7 @@ async function chapterDirectories(root) {
  */
 export async function planTargetLayout(target) {
     const flat = { files: target.files, chapters: [] };
-    if (target.chapterId !== undefined) {
+    if (isChapterTarget(target)) {
         return flat;
     }
     const root = target.resolvedPath ?? (await realpath(target.path));
