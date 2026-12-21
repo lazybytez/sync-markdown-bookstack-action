@@ -400,6 +400,16 @@ function ledgerTags({ uploads, pending }, used) {
 }
 
 /**
+ * Returns the records of the uploads that are neither in `used` nor linked
+ * from the synced Markdown in another way.
+ */
+function unusedUploads(uploads, used, markdown) {
+    return [...uploads]
+        .filter(([key, { url }]) => !used.has(key) && !markdown.includes(url))
+        .map(([, { record }]) => record);
+}
+
+/**
  * Writes a new or adopted page before its files are uploaded, because
  * uploads must belong to a page this repository tracks. Returns a match like
  * findPage does, for the page as it is now.
@@ -441,8 +451,9 @@ function createAssetContext(options, current, ledger) {
  * @param {string} options.baseUrl Base URL of the BookStack installation,
  *   without a trailing slash.
  * @param {boolean} options.dryRun
- * @returns {Promise<{status: string, id: number|string, markdown?: string}>}
- *   The sync result and the synced Markdown.
+ * @returns {Promise<{status: string, id: number|string, markdown?: string, unusedAssets?: AssetRecord[]}>}
+ *   The sync result, the synced Markdown and the records of the uploads that
+ *   the page no longer uses.
  */
 export async function syncPageWithAssets(options) {
     const { page, file, workspace, repoTag } = options;
@@ -480,6 +491,7 @@ export async function syncPageWithAssets(options) {
     return {
         ...result,
         status: pageStatus(match, result),
+        unusedAssets: unusedUploads(context.uploads, used, markdown),
         markdown,
     };
 }

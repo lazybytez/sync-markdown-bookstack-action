@@ -68,8 +68,9 @@ Cleanup is off by default. With `delete-orphans: "true"`, the action deletes the
 
 - Tracked pages whose file is gone.
 - For book targets, tracked chapters whose directory is gone, once they contain no pages.
+- Images that a page recorded but no longer links. Their records are removed from the page.
 
-BookStack moves deleted pages and chapters to its recycle bin, where they can be restored. Books are never deleted.
+BookStack moves deleted pages and chapters to its recycle bin, where they can be restored. Deleted images are removed from the gallery. Books are never deleted.
 
 ### What is never deleted
 
@@ -78,6 +79,8 @@ BookStack moves deleted pages and chapters to its recycle bin, where they can be
 - A page whose `id` is still used by a file in another target of the same book.
 - A tracked chapter that still contains other pages. The action warns about these pages.
 - A page or chapter that was moved or retagged since the run started. The action reads it again right before deleting it.
+- Images that the page does not record, such as uploads made by hand.
+- An image that the page still links, also in its HTML.
 
 ### When cleanup is skipped
 
@@ -109,7 +112,6 @@ With `dry-run: "true"`, the action reports every planned create, update, takeove
 **Content**
 
 - Relative links between Markdown files are sent unchanged, so they work in the repository but not in BookStack.
-- Images that a page no longer links stay in its gallery.
 - An empty Markdown file becomes a page that contains only an HTML comment, because BookStack does not accept empty pages.
 
 **Setup and direction**

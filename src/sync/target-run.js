@@ -97,6 +97,11 @@ export function createTargetRun(target, path) {
         inventory: undefined,
         /** @type {Function|undefined} */
         perform: undefined,
+        /**
+         * Uploads that synced pages no longer use, deleted during cleanup.
+         * @type {{pageId: number, source: string, unusedAssets: object[], markdown: string}[]}
+         */
+        unusedUploads: [],
 
         /** Whether the files are parsed and the layout is planned. */
         get ready() {

@@ -1,6 +1,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { selectTargetFiles } from "../config/target-files.js";
+import { deleteUnusedAssets } from "./asset-cleanup.js";
 import { syncPageWithAssets } from "./assets.js";
 import { planTargetLayout, readChapterMetadata } from "./chapters.js";
 import { cleanupTarget } from "./cleanup.js";
@@ -191,6 +192,8 @@ function withoutPageRecords(perform) {
 /**
  * Syncs files as pages at the book level, or inside `chapterId` when given,
  * together with the local images they link to.
+ *
+ * Uploads that a page no longer uses are kept for cleanup.
  * @param {SyncContext} context
  * @param {TargetRun} run
  * @param {string[]} files Absolute paths.
@@ -218,6 +221,14 @@ async function syncPages(context, run, files, chapterId) {
                 name: page.name,
                 id: result.id,
             });
+            if (result.unusedAssets?.length) {
+                run.unusedUploads.push({
+                    pageId: result.id,
+                    source: page.source,
+                    unusedAssets: result.unusedAssets,
+                    markdown: result.markdown,
+                });
+            }
         } catch (error) {
             run.fail(KIND.page, page.source, error);
         }
@@ -306,7 +317,31 @@ function bookFailures(runs) {
 }
 
 /**
- * Deletes the orphans of every synced target.
+ * Deletes the uploads that the pages of a target no longer use.
+ *
+ * Like orphan cleanup, this needs `delete-orphans` and a target without
+ * failures.
+ * @param {SyncContext} context
+ * @param {TargetRun} run
+ */
+async function deleteUnusedUploads(context, run) {
+    if (!context.deleteOrphans || run.failed) {
+        return;
+    }
+    for (const unused of run.unusedUploads) {
+        await deleteUnusedAssets({
+            ...unused,
+            client: context.client,
+            baseUrl: context.baseUrl,
+            repoTag: context.repoTag,
+            perform: run.perform,
+            dryRun: context.dryRun,
+        });
+    }
+}
+
+/**
+ * Deletes the unused uploads and the orphans of every synced target.
  * @param {SyncContext} context
  * @param {TargetRun[]} connected The targets that were synced.
  * @param {TargetRun[]} runs All targets.
@@ -316,6 +351,7 @@ async function cleanupTargets(context, connected, runs) {
     const bookHasFailures = bookFailures(runs);
     for (const run of connected) {
         try {
+            await deleteUnusedUploads(context, run);
             await cleanupTarget({
                 ...syncOptions(context, run),
                 workspace: context.workspace,
