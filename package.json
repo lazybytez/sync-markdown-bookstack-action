@@ -21,7 +21,7 @@
     "license": "MIT",
     "dependencies": {
         "@actions/core": "^3.0.1",
-        "glob": "^14.0.6",
+        "glob": "^15.0.0",
         "mdast-util-from-markdown": "^2.1.0",
         "mdast-util-frontmatter": "^2.0.1",
         "mdast-util-to-string": "^4.0.0",
