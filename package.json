@@ -1,6 +1,6 @@
 {
     "name": "sync-markdown-bookstack-action",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "description": "An action that syncs markdown files to a book or chapter in BookStack",
     "type": "module",
     "main": "dist/index.js",
