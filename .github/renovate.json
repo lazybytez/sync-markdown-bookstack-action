@@ -9,9 +9,53 @@
     "lockFileMaintenance": { "enabled": true },
     "gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
     "packageRules": [
-        { "groupName": "github actions", "matchManagers": ["github-actions"] },
-        { "groupName": "vitest", "matchPackageNames": ["vitest", "@vitest/**"] },
-        { "groupName": "commitlint", "matchPackageNames": ["@commitlint/**"] },
+        {
+            "description": "All updates of GitHub Actions in one pull request, majors in a separate one.",
+            "groupName": "github actions",
+            "matchManagers": ["github-actions"]
+        },
+        {
+            "description": "Node in the workflows follows the node24 runtime of action.yml, so it never gets major updates.",
+            "matchManagers": ["github-actions"],
+            "matchDepNames": ["node"],
+            "matchUpdateTypes": ["major"],
+            "enabled": false
+        },
+        {
+            "description": "Minor and patch updates of the bundled dependencies in one pull request.",
+            "groupName": "runtime dependencies",
+            "matchManagers": ["npm"],
+            "matchDepTypes": ["dependencies"],
+            "matchUpdateTypes": ["minor", "patch"]
+        },
+        {
+            "description": "Minor and patch updates of the development tools in one pull request.",
+            "groupName": "development tools",
+            "matchManagers": ["npm"],
+            "matchDepTypes": ["devDependencies"],
+            "matchUpdateTypes": ["minor", "patch"]
+        },
+        {
+            "description": "Major updates of packages that are released together stay together.",
+            "groupName": "vitest",
+            "matchPackageNames": ["vitest", "@vitest/**"],
+            "matchUpdateTypes": ["major"]
+        },
+        {
+            "groupName": "commitlint",
+            "matchPackageNames": ["@commitlint/**"],
+            "matchUpdateTypes": ["major"]
+        },
+        {
+            "groupName": "rolldown",
+            "matchPackageNames": ["rolldown", "rolldown-license-plugin"],
+            "matchUpdateTypes": ["major"]
+        },
+        {
+            "groupName": "markdown parser",
+            "matchPackageNames": ["mdast-util-*", "micromark-*"],
+            "matchUpdateTypes": ["major"]
+        },
         {
             "matchUpdateTypes": ["lockFileMaintenance", "pin", "pinDigest", "replacement", "rollback"],
             "minimumReleaseAge": null
