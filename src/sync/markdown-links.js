@@ -14,6 +14,9 @@ export const DESTINATION = Object.freeze({
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const WINDOWS_DRIVE = /^[a-z]:/i;
 
+// The syntax tree does not know tables, where a bare pipe would end the cell.
+const ESCAPED_IN_TABLES = [{ character: "|" }];
+
 function walk(node, visit) {
     visit(node);
     for (const child of node.children ?? []) {
@@ -138,10 +141,13 @@ export function rewriteDestinations(markdown, replacements) {
     for (const entry of lastFirst) {
         const nested = replacements.filter((other) => isInside(other, entry));
         const node = withNestedUrls({ ...entry.node, url: entry.url }, nested);
-        const replacement = toMarkdown({
-            type: "root",
-            children: [{ type: "paragraph", children: [node] }],
-        }).trimEnd();
+        const replacement = toMarkdown(
+            {
+                type: "root",
+                children: [{ type: "paragraph", children: [node] }],
+            },
+            { unsafe: ESCAPED_IN_TABLES },
+        ).trimEnd();
         result =
             result.slice(0, entry.start) +
             replacement +

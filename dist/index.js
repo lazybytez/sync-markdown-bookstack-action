@@ -47114,6 +47114,7 @@ const DESTINATION = Object.freeze({
 });
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const WINDOWS_DRIVE = /^[a-z]:/i;
+const ESCAPED_IN_TABLES = [{ character: "|" }];
 function walk(node, visit) {
 	visit(node);
 	for (const child of node.children ?? []) walk(child, visit);
@@ -47233,7 +47234,7 @@ function rewriteDestinations(markdown, replacements) {
 					url: entry.url
 				}, nested)]
 			}]
-		}).trimEnd();
+		}, { unsafe: ESCAPED_IN_TABLES }).trimEnd();
 		result = result.slice(0, entry.start) + replacement + result.slice(entry.end);
 	}
 	return result;
