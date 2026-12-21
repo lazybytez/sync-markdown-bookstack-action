@@ -54,16 +54,17 @@ These errors fail one page or chapter.
 | `<file>: each tag must be a name or a name/value pair` | Write tags as plain names or as objects with `name` and `value`. See [page frontmatter](configuration.md#page-frontmatter). |
 | `chapter metadata must be a regular file inside the chapter directory` | `chapter.yaml` is a directory or a symlink to a file outside its chapter directory. |
 
-## Images
+## Images and attachments
 
-These errors fail the page that links the image. See [images](configuration.md#images).
+These errors fail the page that links the file. See [images and attachments](configuration.md#images-and-attachments).
 
 | Message | Cause and fix |
 | --- | --- |
-| `Could not read image "<link>": ENOENT` | The linked file does not exist. Fix the path, which is relative to the Markdown file. |
+| `Could not read image "<link>": ENOENT` or `Could not read attachment "<link>": ENOENT` | The linked file does not exist. Fix the path, which is relative to the Markdown file. |
 | `... resolves outside the workspace` or `... resolves inside Git metadata` | The link, or a symlink in it, leads outside the repository or into `.git`. Such files are never uploaded. |
 | `... must be a regular file no larger than 50000 KiB` | The file is a directory, a device or larger than 50 MB. |
 | `file contents do not match the image format` | The content of the image does not fit its extension, such as a JPEG named `.png`. Rename or convert it. |
+| `attachment extension must be at most 8 letters or digits` | Rename the file, or leave it out of the `attachments` globs. |
 | `BookStack did not return a valid image for "<path>"` | BookStack answered the upload with something unexpected, for example after a plugin changed the upload. The next run tries again. |
 | `image ownership changed during sync` or `image changed during sync` | Someone changed the page or the upload in BookStack while the action replaced it. The next run tries again. |
 | `BookStack returned an ambiguous upload for a pending image` | Two uploads on the page fit an upload that an interrupted run started. Delete the extra one in BookStack. |

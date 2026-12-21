@@ -1,7 +1,9 @@
-import { expect, test } from "vitest";
+import { createHash } from "node:crypto";
+import { expect, test, vi } from "vitest";
 import { ASSET_TYPES } from "./asset-types.js";
 
 const IMAGE = ASSET_TYPES.image;
+const ATTACHMENT = ASSET_TYPES.attachment;
 const record = {
     id: 39,
     key: "a".repeat(64),
@@ -15,6 +17,13 @@ const image = {
     type: "gallery",
     uploaded_to: 42,
     url: "https://bookstack.example/uploads/setup.png",
+};
+const attachment = {
+    id: 39,
+    name: "setup.pdf",
+    extension: "pdf",
+    uploaded_to: 42,
+    external: false,
 };
 
 function isRecordedImage(item) {
@@ -47,4 +56,54 @@ test.each([
     ["no URL", { ...image, url: undefined }],
 ])("rejects %s as the recorded image", (_label, item) => {
     expect(isRecordedImage(item)).toBe(false);
+});
+
+test("accepts the recorded attachment of the page", () => {
+    expect(
+        ATTACHMENT.matches(attachment, { ...record, extension: "pdf" }, 42),
+    ).toBe(true);
+});
+
+test.each([
+    ["a missing attachment", undefined],
+    ["another ID", { ...attachment, id: 40 }],
+    ["another page", { ...attachment, uploaded_to: 43 }],
+    ["a link attachment", { ...attachment, external: true }],
+    ["another extension", { ...attachment, extension: "txt" }],
+])("rejects %s as the recorded attachment", (_label, item) => {
+    expect(ATTACHMENT.matches(item, { ...record, extension: "pdf" }, 42)).toBe(
+        false,
+    );
+});
+
+test("links an attachment through its BookStack URL", () => {
+    expect(ATTACHMENT.urlOf(attachment, "https://bookstack.example")).toBe(
+        "https://bookstack.example/attachments/39",
+    );
+});
+
+test("finds a pending attachment by its content", async () => {
+    const bytes = Buffer.from("PDF content");
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    const other = { ...attachment, id: 40 };
+    const request = vi.fn(async (_method, path) => ({
+        content: (path.endsWith("/39") ? bytes : Buffer.from("other")).toString(
+            "base64",
+        ),
+    }));
+    const intent = { ...record, extension: "pdf", hash };
+
+    await expect(
+        ATTACHMENT.findPending({ request }, [attachment, other], intent, 42),
+    ).resolves.toBe(attachment);
+    await expect(
+        ATTACHMENT.findPending(
+            { request },
+            [attachment, { ...attachment, id: 39 }],
+            intent,
+            42,
+        ),
+    ).rejects.toThrow(
+        "BookStack returned an ambiguous upload for a pending attachment",
+    );
 });

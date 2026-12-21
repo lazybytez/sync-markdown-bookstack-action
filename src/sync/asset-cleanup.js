@@ -1,3 +1,4 @@
+import { mentionsUrl } from "./asset-formats.js";
 import { assetRecords, assetTag } from "./asset-ledger.js";
 import { ASSET_TYPES } from "./asset-types.js";
 import { ENDPOINTS, KIND, STATUS, unreported } from "./operations.js";
@@ -33,7 +34,7 @@ function isReferenced(urls, texts) {
     return texts.some(
         (text) =>
             typeof text === "string" &&
-            linkable.some((url) => text.includes(url)),
+            linkable.some((url) => mentionsUrl(text, url)),
     );
 }
 
@@ -71,7 +72,7 @@ async function forgetUploads(
 }
 
 /**
- * Deletes the images that a page no longer uses.
+ * Deletes the images and attachments that a page no longer uses.
  *
  * An upload is only deleted while this repository still tracks the page, its
  * ledger still records the upload and no Markdown or HTML of the page links

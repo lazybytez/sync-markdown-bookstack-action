@@ -11,7 +11,11 @@ const KEY = "a".repeat(64);
 const HASH = "b".repeat(64);
 const NONCE = "f".repeat(32);
 
-test.each([["image", "png", `i1:39:${KEY}:${HASH}:png:${NONCE}`]])(
+test.each([
+    ["image", "png", `i1:39:${KEY}:${HASH}:png:${NONCE}`],
+    ["attachment", "pdf", `a1:39:${KEY}:${HASH}:pdf:${NONCE}`],
+    ["attachment", "", `a1:39:${KEY}:${HASH}::${NONCE}`],
+])(
     "writes and reads the %s record with extension %j",
     (kind, extension, value) => {
         const record = {
@@ -32,15 +36,25 @@ test.each([["image", "png", `i1:39:${KEY}:${HASH}:png:${NONCE}`]])(
 
 test("keeps every record within the length of a BookStack tag value", () => {
     const record = {
-        kind: "image",
+        kind: "attachment",
         id: Number.MAX_SAFE_INTEGER,
         key: KEY,
         hash: HASH,
-        extension: "jpeg",
+        extension: "a".repeat(8),
         nonce: NONCE,
     };
 
     expect(assetTag(record).value.length).toBeLessThanOrEqual(191);
+});
+
+test("reads only the records of the requested kind", () => {
+    const tags = [
+        { name: "sync-asset", value: `i1:39:${KEY}:${HASH}:png:${NONCE}` },
+        { name: "sync-asset", value: `a1:40:${KEY}:${HASH}:pdf:${NONCE}` },
+    ];
+
+    expect([...assetRecords("image", tags).keys()]).toEqual([39]);
+    expect([...assetRecords("attachment", tags).keys()]).toEqual([40]);
 });
 
 test.each([
@@ -52,6 +66,11 @@ test.each([
     ["an ID of zero", "image", `i1:0:${KEY}:${HASH}:png:${NONCE}`],
     ["a missing nonce", "image", `i1:39:${KEY}:${HASH}:png`],
     ["another tag name", "image", `i1:39:${KEY}:${HASH}:png:${NONCE}`, "notes"],
+    [
+        "an attachment extension with a dot",
+        "attachment",
+        `a1:39:${KEY}:${HASH}:tar.gz:${NONCE}`,
+    ],
 ])("ignores a record with %s", (_label, kind, value, name = "sync-asset") => {
     expect(assetRecords(kind, [{ name, value }]).size).toBe(0);
 });
@@ -67,20 +86,21 @@ test("drops a record whose ID appears twice", () => {
     );
 });
 
-test("writes and reads pending uploads and replacements", () => {
+test("writes and reads pending uploads and replacements per kind", () => {
     const upload = {
         ...newAssetIntent({
-            kind: "image",
+            kind: "attachment",
             key: KEY,
             hash: HASH,
-            extension: "png",
+            extension: "pdf",
         }),
     };
     const replacement = { kind: "image", replacementId: 12 };
     const tags = [pendingAssetTag(upload), pendingAssetTag(replacement)];
 
     expect(upload.nonce).toMatch(/^[a-f0-9]{32}$/);
-    expect(pendingAssets("image", tags)).toEqual([upload, replacement]);
+    expect(pendingAssets("attachment", tags)).toEqual([upload]);
+    expect(pendingAssets("image", tags)).toEqual([replacement]);
 });
 
 test("ignores a replacement intent without a valid ID", () => {

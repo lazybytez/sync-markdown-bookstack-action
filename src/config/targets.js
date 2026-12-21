@@ -10,6 +10,7 @@ import { isMapping, parseYamlMapping, rejectUnknownKeys } from "./yaml.js";
 const CONFIG_KEY = Object.freeze({
     targets: "targets",
     repoTag: "repo-tag",
+    attachments: "attachments",
 });
 
 /**
@@ -47,6 +48,8 @@ const DEFAULT_CONFIG_FILE = "bookstack.yaml";
  * @property {string} source Where the configuration came from, for messages.
  * @property {string} cwd Directory that target paths are relative to.
  * @property {string|false} [repoTag]
+ * @property {string[]} attachments Globs of the files that are uploaded as
+ *   attachments, relative to `cwd`.
  */
 
 function isNonBlank(value) {
@@ -247,8 +250,9 @@ function parseConfig(yaml, source, cwd) {
     }
 
     const repoTag = readRepoTag(config, source);
+    const attachments = readGlobs(config, CONFIG_KEY.attachments, source) ?? [];
     const targets = readTargets(config.targets, cwd, source);
-    return { targets, source, cwd, repoTag };
+    return { targets, source, cwd, repoTag, attachments };
 }
 
 /**

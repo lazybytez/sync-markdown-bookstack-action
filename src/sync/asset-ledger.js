@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { IMAGE_TYPES } from "./asset-formats.js";
+import { ATTACHMENT_EXTENSION_PATTERN, IMAGE_TYPES } from "./asset-formats.js";
 import { KIND } from "./operations.js";
 import { ASSET_TAGS } from "./tracking.js";
 
@@ -8,6 +8,7 @@ import { ASSET_TAGS } from "./tracking.js";
  */
 const CODES = Object.freeze({
     [KIND.image]: "i",
+    [KIND.attachment]: "a",
 });
 
 /**
@@ -19,6 +20,7 @@ const HASH = "[a-f0-9]{64}";
 const NONCE = "[a-f0-9]{32}";
 const EXTENSIONS = Object.freeze({
     [KIND.image]: `(${Object.keys(IMAGE_TYPES).join("|")})`,
+    [KIND.attachment]: `(${ATTACHMENT_EXTENSION_PATTERN})`,
 });
 
 /**
@@ -51,8 +53,8 @@ function positiveId(text) {
 /**
  * @typedef {object} AssetRecord An upload of a page, as its ledger records
  *   it.
- * @property {string} kind `KIND.image`.
- * @property {number} id ID of the image.
+ * @property {string} kind `KIND.image` or `KIND.attachment`.
+ * @property {number} id ID of the image or attachment.
  * @property {string} key Hash of the file's repository path.
  * @property {string} hash Hash of the file contents.
  * @property {string} extension
