@@ -1,8 +1,8 @@
 import { realpath, stat } from "node:fs/promises";
-import { relative, resolve, sep } from "node:path";
+import { relative, resolve } from "node:path";
 import { glob } from "glob";
 import { minimatch } from "minimatch";
-import { isWithin } from "./workspace.js";
+import { isGitMetadata, isWithin } from "./workspace.js";
 
 const DEFAULT_INCLUDE = Object.freeze(["**/*.md"]);
 const GIT_METADATA = "**/.git/**";
@@ -117,10 +117,6 @@ function isSelected(path, target) {
         (target.include ?? DEFAULT_INCLUDE).some(matches) &&
         !(target.exclude ?? []).some(matches)
     );
-}
-
-function isGitMetadata(path) {
-    return path.split(sep).some((segment) => segment.toLowerCase() === ".git");
 }
 
 /**

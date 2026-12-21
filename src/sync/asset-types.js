@@ -1,0 +1,111 @@
+import { IMAGE_TYPES } from "./asset-formats.js";
+import { ENDPOINTS, KIND } from "./operations.js";
+
+/**
+ * Gallery type of the images the sync uploads.
+ */
+export const GALLERY_TYPE = "gallery";
+
+const LINKABLE_PROTOCOLS = Object.freeze(["http:", "https:"]);
+
+/**
+ * @typedef {object} AssetType How one kind of upload is named, sent, matched
+ *   and linked. `IMAGE` implements it.
+ * @property {string} kind `KIND.image`.
+ * @property {(record: object, local?: object) => string} nameOf The name of
+ *   the upload in BookStack.
+ * @property {(local: object, record: object, pageId: number, previous?: object) => FormData} form
+ *   The request body that uploads a file or replaces `previous`.
+ * @property {(item: object, record: object, pageId: number) => boolean} matches
+ *   Whether an item from BookStack is the upload a record describes.
+ * @property {(item: object) => boolean} isUsable Whether the page can link
+ *   to the item.
+ * @property {(item: object, baseUrl: string) => string} urlOf The URL the
+ *   page links to.
+ * @property {(client: object, id: number) => Promise<object|undefined>} read
+ *   Reads one upload again.
+ */
+
+/**
+ * Checks whether an image has an HTTP(S) URL without credentials, which
+ * Markdown can link to.
+ * @param {object} image
+ */
+export function hasLinkableUrl(image) {
+    const url = URL.parse(image?.url ?? "");
+    return (
+        url !== null &&
+        LINKABLE_PROTOCOLS.includes(url.protocol) &&
+        !url.username &&
+        !url.password
+    );
+}
+
+function fileBlob(local) {
+    return new Blob([local.bytes], {
+        type: IMAGE_TYPES[local.extension],
+    });
+}
+
+/**
+ * Images go to the gallery of their page. Their name holds the nonce of the
+ * upload, so every upload has its own name.
+ * @type {AssetType}
+ */
+const IMAGE = Object.freeze({
+    kind: KIND.image,
+
+    nameOf({ extension, nonce }) {
+        return `sync-${nonce}.${extension}`;
+    },
+
+    form(local, record, pageId, previous) {
+        const name = IMAGE.nameOf(record);
+        const body = new FormData();
+        body.set("name", name);
+        if (previous) {
+            body.set("_method", "PUT");
+        } else {
+            body.set("type", GALLERY_TYPE);
+            body.set("uploaded_to", String(pageId));
+        }
+        body.set("image", fileBlob(local), name);
+        return body;
+    },
+
+    matches(item, record, pageId) {
+        return (
+            item?.id === record.id &&
+            item.uploaded_to === pageId &&
+            item.type === GALLERY_TYPE &&
+            item.name === IMAGE.nameOf(record)
+        );
+    },
+
+    isUsable: hasLinkableUrl,
+
+    urlOf(item) {
+        return item.url;
+    },
+
+    read(client, id) {
+        return client.request("GET", `${ENDPOINTS.image}/${id}`);
+    },
+});
+
+/**
+ * The upload types by kind.
+ * @type {Readonly<Record<string, AssetType>>}
+ */
+export const ASSET_TYPES = Object.freeze({
+    [KIND.image]: IMAGE,
+});
+
+/**
+ * Returns the API path that lists the uploads of one kind on a page.
+ * @param {string} kind
+ * @param {number} pageId
+ */
+export function uploadsPath(kind, pageId) {
+    return `${ENDPOINTS[kind]}?filter%5Buploaded_to%5D=${pageId}`;
+}

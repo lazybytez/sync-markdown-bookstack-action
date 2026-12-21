@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { isWithin } from "./workspace.js";
+import { isGitMetadata, isWithin } from "./workspace.js";
 
 const root = join("/", "work", "repo");
 
@@ -20,4 +20,14 @@ test.each([
     ],
 ])("treats %s correctly", (_label, path, expected) => {
     expect(isWithin(root, path)).toBe(expected);
+});
+
+test.each([
+    [".git/config", true],
+    ["docs/.GIT/notes.md", true],
+    ["sub\\.git\\config", true],
+    ["docs/.gitignore", false],
+    ["docs/git/notes.md", false],
+])("treats %s as Git metadata: %s", (path, expected) => {
+    expect(isGitMetadata(path)).toBe(expected);
 });

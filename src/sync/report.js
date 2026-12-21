@@ -1,4 +1,4 @@
-import { STATUS } from "./operations.js";
+import { COUNTED_KINDS, STATUS } from "./operations.js";
 
 const SUMMARY_TITLE = "BookStack Sync";
 const COLUMNS = Object.freeze([...Object.values(STATUS), "total"]);
@@ -78,13 +78,16 @@ export function describeFailures(targets) {
 
 /**
  * Counts operations per status plus their total, for the outputs and the
- * summary table.
- * @param {{status: string}[]} operations
+ * summary table. Only the `COUNTED_KINDS` count.
+ * @param {{status: string, kind: string}[]} operations
  * @returns {Record<string, number>}
  */
 function countOperations(operations) {
     const counts = Object.fromEntries(COLUMNS.map((column) => [column, 0]));
-    for (const { status } of operations) {
+    for (const { status, kind } of operations) {
+        if (!COUNTED_KINDS.includes(kind)) {
+            continue;
+        }
         counts[status]++;
         counts.total++;
     }

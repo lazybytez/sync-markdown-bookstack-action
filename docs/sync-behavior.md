@@ -12,6 +12,7 @@ Every page and chapter that the action writes gets these tags.
 | `sync-hash` | Hash of the synced content. An unchanged page is skipped without a write. |
 | `sync-repo` | The `repo-tag` of the configuration, which names the repository that owns the page. Left out when `repo-tag` is `false`. |
 | `sync-id` | The `id` from the frontmatter, if the file has one. |
+| `sync-asset` | One per upload of the page, see [images](#images). |
 
 ### How a file finds its page
 
@@ -49,6 +50,15 @@ When a file has no tracked page yet, the action looks for an existing page it ca
 4. If several pages match, the file fails and the report lists their IDs. Nothing is changed.
 
 Chapters are taken over by name in the same way. Run the first sync with `dry-run` to see which pages will be taken over.
+
+## Images
+
+The action uploads the images that a page links, see [images](configuration.md#images). BookStack cannot tag uploads, so the page keeps the list. Each upload gets a `sync-asset` tag on the page with a hash of the image's path and a hash of its content.
+
+- An unchanged image is not uploaded again.
+- A changed image replaces its upload. The upload keeps its ID and URL.
+- Images are named `sync-<random>.<extension>` in the gallery.
+- When the action takes over a page, it does not trust the upload tags already on it. It uploads the images of the page again and leaves the existing ones alone.
 
 ## Cleanup
 
@@ -96,8 +106,9 @@ With `dry-run: "true"`, the action reports every planned create, update, takeove
 
 **Content**
 
-- Local image files are not uploaded. Use image URLs that BookStack readers can open.
 - Relative links between Markdown files are sent unchanged, so they work in the repository but not in BookStack.
+- Images that a page no longer links stay in its gallery.
+- A run that is interrupted between an upload and the page update leaves that image unrecorded in the gallery, and the next run uploads it again.
 - An empty Markdown file becomes a page that contains only an HTML comment, because BookStack does not accept empty pages.
 
 **Setup and direction**

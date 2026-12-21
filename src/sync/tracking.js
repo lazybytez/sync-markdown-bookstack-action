@@ -10,7 +10,19 @@ export const TRACKING_TAGS = Object.freeze({
     repo: "sync-repo",
     id: "sync-id",
 });
-const RESERVED_TAGS = Object.values(TRACKING_TAGS);
+
+/**
+ * BookStack tag names that record the uploads of a page. Images cannot carry
+ * tags, so their page does.
+ */
+export const ASSET_TAGS = Object.freeze({
+    record: "sync-asset",
+});
+
+const RESERVED_TAGS = [
+    ...Object.values(TRACKING_TAGS),
+    ...Object.values(ASSET_TAGS),
+];
 
 const trackingFields = new Map(
     Object.entries(TRACKING_TAGS).map(([field, name]) => [name, field]),
@@ -105,9 +117,9 @@ function contentHash(content) {
  * Builds the complete tag list for a page or chapter.
  *
  * It holds the user's tags plus the source, a hash of the content, the
- * repository and the stable ID. The hash changes with the content, so
- * comparing tags detects every change.
- * @param {{source: string, id?: string, tags: {name: string, value: string}[]}} item
+ * repository, the stable ID and the upload records of the page. The hash
+ * changes with the content, so comparing tags detects every change.
+ * @param {{source: string, id?: string, tags: {name: string, value: string}[], assetTags?: {name: string, value: string}[]}} item
  * @param {object} content The fields sent to BookStack.
  * @param {string|false} repoTag
  */
@@ -125,5 +137,5 @@ export function trackedTags(item, content, repoTag) {
     if (item.id !== undefined) {
         tags.push({ name: TRACKING_TAGS.id, value: item.id });
     }
-    return tags;
+    return [...tags, ...(item.assetTags ?? [])];
 }

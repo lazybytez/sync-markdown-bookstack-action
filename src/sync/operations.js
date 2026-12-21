@@ -6,7 +6,18 @@ export const KIND = Object.freeze({
     target: "target",
     chapter: "chapter",
     page: "page",
+    image: "image",
 });
+
+/**
+ * Kinds that the outputs and the summary table count. Uploads are logged but
+ * not counted, because they belong to their page.
+ */
+export const COUNTED_KINDS = Object.freeze([
+    KIND.target,
+    KIND.chapter,
+    KIND.page,
+]);
 
 /**
  * Outcomes of an operation, in the order the report lists them.
@@ -27,4 +38,25 @@ export const ENDPOINTS = Object.freeze({
     book: "/books",
     [KIND.chapter]: "/chapters",
     [KIND.page]: "/pages",
+    [KIND.image]: "/image-gallery",
 });
+
+const UNREPORTED = Symbol("unreported");
+
+/**
+ * Marks an operation that is not reported on its own, because it only
+ * prepares or follows up another write.
+ * @param {object} operation
+ */
+export function unreported(operation) {
+    return { ...operation, [UNREPORTED]: true };
+}
+
+/**
+ * Checks whether an operation appears in the log, the job summary and the
+ * outputs.
+ * @param {object} operation
+ */
+export function isReported(operation) {
+    return operation[UNREPORTED] !== true;
+}
