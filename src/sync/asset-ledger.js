@@ -32,6 +32,10 @@ function patternsOf(kind) {
         record: new RegExp(
             `^${code}1:(\\d+):(${HASH}):(${HASH}):${extension}:(${NONCE})$`,
         ),
+        upload: new RegExp(
+            `^${code}u1:(${HASH}):(${HASH}):${extension}:(${NONCE})$`,
+        ),
+        replacement: new RegExp(`^${code}r1:(\\d+)$`),
     };
 }
 
@@ -91,14 +95,45 @@ export function assetRecords(kind, tags = []) {
 }
 
 /**
- * @typedef {object} AssetIntent A new upload before BookStack assigned its
- *   ID.
+ * @typedef {object} AssetIntent A pending new upload, or a pending
+ *   replacement of the upload `replacementId`.
  * @property {string} kind
- * @property {string} key Source key of the upload.
- * @property {string} hash Content hash of the upload.
- * @property {string} extension
- * @property {string} nonce Unique part of the upload.
+ * @property {string} [key] Source key of a new upload.
+ * @property {string} [hash] Content hash of a new upload.
+ * @property {string} [extension] Extension of a new upload.
+ * @property {string} [nonce] Unique part of a new upload.
+ * @property {number} [replacementId] ID of a replaced upload.
  */
+
+/**
+ * Reads the pending uploads and replacements of one kind from the
+ * `sync-asset-pending` tags of a page.
+ * @param {string} kind
+ * @param {{name: string, value: string}[]} [tags]
+ * @returns {AssetIntent[]}
+ */
+export function pendingAssets(kind, tags = []) {
+    const patterns = PATTERNS[kind];
+    const pending = new Map();
+    for (const { name, value } of tags) {
+        if (name !== ASSET_TAGS.pending) {
+            continue;
+        }
+
+        const replacement = patterns.replacement.exec(value);
+        const replacementId = replacement && positiveId(replacement[1]);
+        if (replacementId) {
+            pending.set(replacementId, { kind, replacementId });
+        }
+
+        const upload = patterns.upload.exec(value);
+        if (upload) {
+            const [, key, hash, extension, nonce] = upload;
+            pending.set(nonce, { kind, key, hash, extension, nonce });
+        }
+    }
+    return [...pending.values()];
+}
 
 /**
  * Creates the intent of a new upload with a unique nonce.
@@ -108,6 +143,20 @@ export function assetRecords(kind, tags = []) {
 export function newAssetIntent({ kind, key, hash, extension }) {
     const nonce = randomUUID().replaceAll("-", "");
     return { kind, key, hash, extension, nonce };
+}
+
+/**
+ * Builds the `sync-asset-pending` tag of an intent.
+ * @param {AssetIntent} intent
+ */
+export function pendingAssetTag(intent) {
+    const { kind, key, hash, extension, nonce, replacementId } = intent;
+    const code = CODES[kind];
+    const value =
+        replacementId === undefined
+            ? `${code}u1:${key}:${hash}:${extension}:${nonce}`
+            : `${code}r1:${replacementId}`;
+    return { name: ASSET_TAGS.pending, value };
 }
 
 /**

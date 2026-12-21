@@ -13,6 +13,7 @@ Every page and chapter that the action writes gets these tags.
 | `sync-repo` | The `repo-tag` of the configuration, which names the repository that owns the page. Left out when `repo-tag` is `false`. |
 | `sync-id` | The `id` from the frontmatter, if the file has one. |
 | `sync-asset` | One per upload of the page, see [images](#images). |
+| `sync-asset-pending` | An upload that was started but not finished yet. |
 
 ### How a file finds its page
 
@@ -58,6 +59,7 @@ The action uploads the images that a page links, see [images](configuration.md#i
 - An unchanged image is not uploaded again.
 - A changed image replaces its upload. The upload keeps its ID and URL.
 - Images are named `sync-<random>.<extension>` in the gallery.
+- A `sync-asset-pending` tag marks an upload before the image is sent. If a run stops halfway, the next run finds the upload by its name and records it. It does not upload a second copy.
 - When the action takes over a page, it does not trust the upload tags already on it. It uploads the images of the page again and leaves the existing ones alone.
 
 ## Cleanup
@@ -108,7 +110,6 @@ With `dry-run: "true"`, the action reports every planned create, update, takeove
 
 - Relative links between Markdown files are sent unchanged, so they work in the repository but not in BookStack.
 - Images that a page no longer links stay in its gallery.
-- A run that is interrupted between an upload and the page update leaves that image unrecorded in the gallery, and the next run uploads it again.
 - An empty Markdown file becomes a page that contains only an HTML comment, because BookStack does not accept empty pages.
 
 **Setup and direction**

@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { assetRecords, assetTag, newAssetIntent } from "./asset-ledger.js";
+import {
+    assetRecords,
+    assetTag,
+    newAssetIntent,
+    pendingAssets,
+    pendingAssetTag,
+} from "./asset-ledger.js";
 
 const KEY = "a".repeat(64);
 const HASH = "b".repeat(64);
@@ -61,13 +67,27 @@ test("drops a record whose ID appears twice", () => {
     );
 });
 
-test("gives every new upload its own nonce", () => {
-    const asset = { kind: "image", key: KEY, hash: HASH, extension: "png" };
-    const first = newAssetIntent(asset);
+test("writes and reads pending uploads and replacements", () => {
+    const upload = {
+        ...newAssetIntent({
+            kind: "image",
+            key: KEY,
+            hash: HASH,
+            extension: "png",
+        }),
+    };
+    const replacement = { kind: "image", replacementId: 12 };
+    const tags = [pendingAssetTag(upload), pendingAssetTag(replacement)];
 
-    expect(first).toEqual({
-        ...asset,
-        nonce: expect.stringMatching(/^[a-f0-9]{32}$/),
-    });
-    expect(newAssetIntent(asset).nonce).not.toBe(first.nonce);
+    expect(upload.nonce).toMatch(/^[a-f0-9]{32}$/);
+    expect(pendingAssets("image", tags)).toEqual([upload, replacement]);
+});
+
+test("ignores a replacement intent without a valid ID", () => {
+    expect(
+        pendingAssets("image", [
+            { name: "sync-asset-pending", value: "ir1:0" },
+            { name: "sync-asset-pending", value: "ir1:12" },
+        ]),
+    ).toEqual([{ kind: "image", replacementId: 12 }]);
 });

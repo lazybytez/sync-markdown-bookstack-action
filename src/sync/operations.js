@@ -45,7 +45,8 @@ const UNREPORTED = Symbol("unreported");
 
 /**
  * Marks an operation that is not reported on its own, because it only
- * prepares or follows up another write.
+ * prepares or follows up another write, such as the tag updates around an
+ * upload.
  * @param {object} operation
  */
 export function unreported(operation) {

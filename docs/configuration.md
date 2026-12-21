@@ -162,7 +162,7 @@ The frontmatter follows these rules.
 
 - Only the four fields above are allowed. Any other key fails the file, also keys that other documentation tools use, such as `description` or `sidebar_position`. This way a typo does not go unnoticed.
 - Frontmatter that starts with a `---` line must end with a second `---` line, or the file fails.
-- The tag names `sync-source`, `sync-hash`, `sync-repo`, `sync-id` and `sync-asset` are reserved for tracking and cannot be used.
+- The tag names `sync-source`, `sync-hash`, `sync-repo`, `sync-id`, `sync-asset` and `sync-asset-pending` are reserved for tracking and cannot be used.
 - Tag names, tag values and the `id` can have at most 191 characters, because BookStack cuts longer tag values. The same limit applies to the path of the file in the repository.
 
 ## Numbers in file and directory names
