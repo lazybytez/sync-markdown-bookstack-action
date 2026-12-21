@@ -9,6 +9,7 @@ const root = new URL("../", import.meta.url).pathname;
 const documentPaths = [
     "README.md",
     "SECURITY.md",
+    "RELEASING.md",
     ...(await readdir(join(root, "docs")))
         .filter((name) => name.endsWith(".md"))
         .map((name) => `docs/${name}`),
@@ -87,7 +88,11 @@ test.each([
 });
 
 test("uses released versions in every usage example", () => {
-    const versions = [...documents.values()].flatMap((text) =>
+    // The release guide tests a merge commit before its tag exists.
+    const usageDocuments = [...documents]
+        .filter(([path]) => path !== "RELEASING.md")
+        .map(([, text]) => text);
+    const versions = usageDocuments.flatMap((text) =>
         [
             ...text.matchAll(
                 /uses: lazybytez\/sync-markdown-bookstack-action@(\S+)/g,

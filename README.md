@@ -108,7 +108,7 @@ task test
 
 Run `task bundle` before pushing code or dependency changes and commit both `dist/index.js` and `dist/licenses.txt`. Renovate PRs get their rebuilt distribution automatically when it changes.
 
-See [How to Contribute][gh-contribute] for the contribution process.
+See [How to Contribute][gh-contribute] for the contribution process. Maintainers release new versions as described in [RELEASING.md](RELEASING.md).
 
 [License][gh-license] · [Security policy](SECURITY.md) · [Code of conduct][gh-codeofconduct] · [Issues][gh-issues] · [Pull requests][gh-pulls]
 
