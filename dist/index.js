@@ -25393,14 +25393,16 @@ function parseConfig(yaml, source, cwd) {
 }
 /**
 * Reads a configuration file, which must be a regular file inside the
-* workspace.
+* workspace and outside Git metadata.
 * @param {string} path Absolute path of the file.
 * @param {string} cwd
 */
 async function readConfigFile(path, cwd) {
 	try {
 		const file = await realpath(path);
-		if (!isWithin(await realpath(cwd), file)) throw new Error("resolves outside the workspace");
+		const workspace = await realpath(cwd);
+		if (!isWithin(workspace, file)) throw new Error("resolves outside the workspace");
+		if (isGitMetadata(relative(workspace, file))) throw new Error("resolves inside Git metadata");
 		if (!(await stat$1(file)).isFile()) throw new Error("must be a regular file");
 		return await readFile$1(file, "utf8");
 	} catch (error) {
@@ -96183,7 +96185,7 @@ function createTargetRun(target, path) {
 		report,
 		/** @type {{files: string[], chapters: {directory: string, files: string[]}[]}|undefined} */
 		layout: void 0,
-		/** @type {{bookId: number, pages: object[], chapters: object[]}|undefined} */
+		/** @type {{bookId: number, slug: string, pages: object[], chapters: object[]}|undefined} */
 		inventory: void 0,
 		/** @type {Function|undefined} */
 		perform: void 0,
@@ -96294,7 +96296,7 @@ function repositoryLocation(env) {
 		ref
 	};
 }
-function isPageId(id) {
+function isEntityId(id) {
 	return Number.isSafeInteger(id) && id > 0;
 }
 function fragmentOf(url) {
@@ -96331,13 +96333,13 @@ function indexRuns(runs) {
 			directory
 		});
 		const root = run.target.resolvedPath;
-		if (root) directories.set(root, run.target.chapterId === void 0 ? {
-			kind: TARGET.book,
-			run
-		} : {
+		if (root) directories.set(root, isChapterTarget(run.target) ? {
 			kind: TARGET.chapter,
 			run,
 			directory: root
+		} : {
+			kind: TARGET.book,
+			run
 		});
 	}
 	return {
@@ -96472,14 +96474,14 @@ function createLinkIndex(options) {
 	}
 	async function pageUrl(from, target, fragment) {
 		const id = pageIdOf(target);
-		if (!isPageId(id)) return repositoryUrl(target.page.source, TARGET.file, fragment);
+		if (!isEntityId(id)) return repositoryUrl(target.page.source, TARGET.file, fragment);
 		const url = `${baseUrl}/link/${id}`;
 		const anchor = fragment && await anchorFor(from, target, id, fragment);
 		return anchor ? `${url}#${anchor}` : url;
 	}
 	async function chapterUrl(target) {
 		const id = chapterIdOf(target);
-		const chapter = isPageId(id) ? await chapterSlugsOf(id) : void 0;
+		const chapter = isEntityId(id) ? await chapterSlugsOf(id) : void 0;
 		if (!chapter) return repositoryUrl(sourceOf(target.directory), TARGET.directory);
 		return `${baseUrl}/books/${chapter.book_slug}/chapter/${chapter.slug}`;
 	}
@@ -96494,7 +96496,7 @@ function createLinkIndex(options) {
 	*/
 	async function ownAnchor(from, fragment) {
 		const id = pageIdOf(from);
-		if (!isPageId(id)) return;
+		if (!isEntityId(id)) return;
 		const anchor = await anchorFor(from, from, id, fragment);
 		return anchor ? `#${anchor}` : void 0;
 	}
@@ -96623,13 +96625,13 @@ function describe({ status, kind, source, upload }) {
 	return `${ICONS[status]} ${status} ${kind} ${item}`;
 }
 /**
-* Keeps a log message on one line. The runner reads log lines that start with
-* `::` as workflow commands, so a file name with a line break could otherwise
-* issue one. `core.info` writes its message unchanged.
+* Keeps a log message from issuing workflow commands, which `core.info` does
+* not. The runner reads `::` at the start of a line and `##[` anywhere in it
+* as a command, and a file name can hold both.
 * @param {string} text
 */
-function singleLine(text) {
-	return text.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
+function plainLine(text) {
+	return text.replaceAll("\r", "\\r").replaceAll("\n", "\\n").replaceAll("##[", "## [");
 }
 function allOperations(targets) {
 	return targets.flatMap(({ operations }) => operations);
@@ -96668,7 +96670,7 @@ async function logTarget(actions, target, dryRun) {
 	await actions.group(targetLabel(target), async () => {
 		for (const warning of target.warnings) actions.warning(warning, { file: target.path });
 		for (const operation of target.operations) {
-			actions.info(singleLine(`${prefix}${describe(operation)}`));
+			actions.info(plainLine(`${prefix}${describe(operation)}`));
 			if (operation.status === STATUS.failed) actions.error(operation.reason, { file: operation.source });
 		}
 	});
@@ -99039,13 +99041,14 @@ function hasFilters(target) {
 }
 /**
 * Resolves a target path and checks that it is a directory or regular file
-* inside the workspace.
+* inside the workspace and outside Git metadata.
 * @returns {Promise<TargetEntry>}
 */
 async function resolveTarget(target, label, workspace) {
 	const { path, info } = await accessTarget(target, label);
 	const quoted = `target path "${target.path}"`;
 	if (!isWithin(workspace, path)) throw new Error(`${label}: ${quoted} resolves outside the workspace`);
+	if (isGitMetadata(relative(workspace, path))) throw new Error(`${label}: ${quoted} resolves inside Git metadata`);
 	if (!info.isDirectory() && !info.isFile()) throw new Error(`${label}: ${quoted} must be a directory or regular file`);
 	if (info.isFile() && hasFilters(target)) throw new Error(`${label}: ${quoted} is a file, so include and exclude do not apply`);
 	return {
@@ -100843,14 +100846,6 @@ function fileBlob(local) {
 	return new Blob([local.bytes], { type: IMAGE_TYPES[local.extension] ?? DEFAULT_MEDIA_TYPE });
 }
 /**
-* Returns the only pending upload among the candidates, or fails when there
-* is more than one or it cannot be linked.
-*/
-function singlePending(kind, matches, isUsable) {
-	if (matches.length > 1 || matches[0] && !isUsable(matches[0])) throw new Error(`BookStack returned an ambiguous upload for a pending ${kind}`);
-	return matches[0];
-}
-/**
 * Images go to the gallery of their page. Their name holds the nonce of the
 * upload, so an interrupted upload can be found by its name.
 * @type {AssetType}
@@ -100890,13 +100885,14 @@ const IMAGE = Object.freeze({
 			...intent,
 			id: item.id
 		}, pageId));
-		return singlePending(KIND.image, matches, IMAGE.isUsable);
+		if (matches.length > 1 || matches[0] && !IMAGE.isUsable(matches[0])) throw new Error("BookStack returned an ambiguous upload for a pending image");
+		return matches[0];
 	}
 });
 /**
 * Attachments keep the file name, because readers see it. An interrupted
-* upload is found by its extension and its content instead, and every
-* attachment can be linked.
+* upload is found by its extension and its content instead. Attachments that
+* share both are interchangeable, and every attachment can be linked.
 * @type {AssetType}
 */
 const ATTACHMENT = Object.freeze({
@@ -100933,12 +100929,10 @@ const ATTACHMENT = Object.freeze({
 			...intent,
 			id: item.id
 		}, pageId));
-		const matches = [];
 		for (const item of candidates) {
 			const { content } = await client.request("GET", `${ENDPOINTS.attachment}/${item.id}`);
-			if (sha256(Buffer.from(content ?? "", "base64")) === intent.hash) matches.push(item);
+			if (sha256(Buffer.from(content ?? "", "base64")) === intent.hash) return item;
 		}
-		return singlePending(KIND.attachment, matches, ATTACHMENT.isUsable);
 	}
 });
 /**
@@ -101134,13 +101128,13 @@ async function sendAsset(context, local, record, previous) {
 	};
 }
 /**
-* Reads a page again and returns it only if this repository still tracks it
-* for `source`.
+* Reads a page again and returns it only if this repository still tracks it,
+* and for `source` when one is given.
 */
 async function reloadTrackedPage(client, pageId, source, repoTag) {
 	const page = await client.request("GET", `${ENDPOINTS.page}/${pageId}`);
 	const tracking = page ? readTracking(page) : {};
-	return page?.id === pageId && ownsTracking(tracking, repoTag) && tracking.source === source ? page : void 0;
+	return page?.id === pageId && ownsTracking(tracking, repoTag) && (source === void 0 || tracking.source === source) ? page : void 0;
 }
 /**
 * Reads the page again and fails unless this repository still tracks it for
@@ -101278,7 +101272,7 @@ async function forgetUploads({ client, pageId, source, perform }, page, deleted)
 async function deleteUnusedAssets(options) {
 	const { client, pageId, source, unusedAssets, repoTag, dryRun } = options;
 	if (!repoTag || unusedAssets.length === 0) return;
-	const page = await reloadTrackedPage(client, pageId, source, repoTag);
+	const page = await reloadTrackedPage(client, pageId, dryRun ? void 0 : source, repoTag);
 	const content = dryRun ? options.markdown : page?.markdown;
 	if (!page || typeof content !== "string") return;
 	const { baseUrl } = options;
@@ -106503,6 +106497,7 @@ new Set(extensions);
 new Set(mimeTypes);
 // src/sync/asset-files.js
 const MAX_FILE_KIB = 5e4;
+const ANIMATED_PNG = "image/apng";
 const MERMAID = "mermaid";
 const DIAGRAM_ALT = "Diagram";
 const OPEN_FLAGS = constants$1.O_RDONLY | constants$1.O_NOFOLLOW | constants$1.O_NONBLOCK;
@@ -106539,12 +106534,19 @@ async function repositorySource(path, workspace, kind) {
 	};
 }
 /**
+* Returns the media type of an image from its content.
+*/
+async function imageType(bytes) {
+	const mime = (await fileTypeFromBuffer(bytes))?.mime;
+	return mime === ANIMATED_PNG ? IMAGE_TYPES.png : mime;
+}
+/**
 * Checks that an image has the content its extension names, and that an
 * attachment has an extension its record can hold.
 */
 async function checkContent(kind, extension, bytes) {
 	if (kind === KIND.attachment && !isAttachmentExtension(extension)) throw new Error(`attachment extension must be at most 8 letters or digits`);
-	if (kind === KIND.image && (await fileTypeFromBuffer(bytes))?.mime !== IMAGE_TYPES[extension]) throw new Error("file contents do not match the image format");
+	if (kind === KIND.image && await imageType(bytes) !== IMAGE_TYPES[extension]) throw new Error("file contents do not match the image format");
 }
 /**
 * Reads and validates a file for upload.
@@ -106876,6 +106878,13 @@ function withoutPageRecords(perform) {
 	return (operation, write) => perform(operation.kind === KIND.page ? unreported(operation) : operation, write);
 }
 /**
+* Wraps a write hook so that no write is recorded.
+* @param {import("./content-sync.js").Perform} perform
+*/
+function withoutRecords(perform) {
+	return (operation, write) => perform(unreported(operation), write);
+}
+/**
 * Syncs files as pages at the book level, or inside `chapterId` when given,
 * together with the local images and attachments they link to.
 *
@@ -106918,12 +106927,12 @@ async function syncPages(context, run, files, chapterId) {
 * @param {SyncContext} context
 * @param {TargetRun} run
 * @param {{page: object, chapterId?: number|string, markdown: string}} entry
+* @param {import("./content-sync.js").Perform} [perform]
 */
-async function syncPageContent(context, run, { page, chapterId, markdown }) {
-	const options = syncOptions(context, run);
+async function syncPageContent(context, run, { page, chapterId, markdown }, perform = withoutPageRecords(run.perform)) {
 	const result = await syncPageWithAssets({
-		...options,
-		perform: withoutPageRecords(options.perform),
+		...syncOptions(context, run),
+		perform,
 		page: {
 			...page,
 			markdown
@@ -106952,7 +106961,8 @@ function combinedStatus(first, second) {
 *
 * A link to a page that the run creates later, or to a heading of a page that
 * the run changes later, is only known once all targets are synced. The
-* report keeps one entry per page.
+* report keeps one entry per page. A dry run plans the same uploads again, so
+* it does not report them here.
 * @param {SyncContext} context
 * @param {TargetRun[]} runs
 */
@@ -106963,7 +106973,7 @@ async function relinkPages(context, runs) {
 		const result = await syncPageContent(context, run, {
 			...entry,
 			markdown
-		});
+		}, context.dryRun ? withoutRecords(run.perform) : void 0);
 		entry.markdown = markdown;
 		entry.result = result;
 		entry.operation.status = combinedStatus(entry.operation.status, result.status);
@@ -106975,23 +106985,27 @@ async function relinkPages(context, runs) {
 * Deletes the uploads that the pages of a target no longer use.
 *
 * Like orphan cleanup, this needs `delete-orphans` and a target without
-* failures.
+* failures. A failed deletion fails only its page.
 * @param {SyncContext} context
 * @param {TargetRun} run
 */
 async function deleteUnusedUploads(context, run) {
 	if (!context.deleteOrphans || run.failed) return;
-	for (const { page, result } of run.syncedPages) await deleteUnusedAssets({
-		pageId: result.id,
-		source: page.source,
-		unusedAssets: result.unusedAssets ?? [],
-		markdown: result.markdown,
-		baseUrl: context.baseUrl,
-		client: context.client,
-		repoTag: context.repoTag,
-		perform: run.perform,
-		dryRun: context.dryRun
-	});
+	for (const { page, result } of run.syncedPages) try {
+		await deleteUnusedAssets({
+			pageId: result.id,
+			source: page.source,
+			unusedAssets: result.unusedAssets ?? [],
+			markdown: result.markdown,
+			baseUrl: context.baseUrl,
+			client: context.client,
+			repoTag: context.repoTag,
+			perform: run.perform,
+			dryRun: context.dryRun
+		});
+	} catch (error) {
+		run.fail(KIND.page, page.source, error);
+	}
 }
 // src/sync/writes.js
 /**

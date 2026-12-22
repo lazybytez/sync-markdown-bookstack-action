@@ -280,6 +280,25 @@ test("logs a file name with line breaks on one line", async () => {
     ]);
 });
 
+test("logs a file name that holds a command of the runner as plain text", async () => {
+    const actions = logger();
+    const source = "docs/##[stop-commands]x.md";
+
+    await reportRun(actions, {
+        targets: [
+            {
+                path: "docs",
+                bookId: 12,
+                warnings: [],
+                operations: [{ status: "created", kind: "page", source }],
+            },
+        ],
+    });
+    expect(actions.info.mock.calls[0]).toEqual([
+        "🆕 created page docs/## [stop-commands]x.md",
+    ]);
+});
+
 test("names a target by its slugs when they were not resolved", async () => {
     const actions = logger();
     const failure = {

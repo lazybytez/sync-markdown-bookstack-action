@@ -32,7 +32,7 @@ function hasFilters(target) {
 
 /**
  * Resolves a target path and checks that it is a directory or regular file
- * inside the workspace.
+ * inside the workspace and outside Git metadata.
  * @returns {Promise<TargetEntry>}
  */
 async function resolveTarget(target, label, workspace) {
@@ -40,6 +40,9 @@ async function resolveTarget(target, label, workspace) {
     const quoted = `target path "${target.path}"`;
     if (!isWithin(workspace, path)) {
         throw new Error(`${label}: ${quoted} resolves outside the workspace`);
+    }
+    if (isGitMetadata(relative(workspace, path))) {
+        throw new Error(`${label}: ${quoted} resolves inside Git metadata`);
     }
     if (!info.isDirectory() && !info.isFile()) {
         throw new Error(

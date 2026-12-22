@@ -60,13 +60,16 @@ function describe({ status, kind, source, upload }) {
 }
 
 /**
- * Keeps a log message on one line. The runner reads log lines that start with
- * `::` as workflow commands, so a file name with a line break could otherwise
- * issue one. `core.info` writes its message unchanged.
+ * Keeps a log message from issuing workflow commands, which `core.info` does
+ * not. The runner reads `::` at the start of a line and `##[` anywhere in it
+ * as a command, and a file name can hold both.
  * @param {string} text
  */
-function singleLine(text) {
-    return text.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
+function plainLine(text) {
+    return text
+        .replaceAll("\r", "\\r")
+        .replaceAll("\n", "\\n")
+        .replaceAll("##[", "## [");
 }
 
 function allOperations(targets) {
@@ -117,7 +120,7 @@ async function logTarget(actions, target, dryRun) {
         }
 
         for (const operation of target.operations) {
-            actions.info(singleLine(`${prefix}${describe(operation)}`));
+            actions.info(plainLine(`${prefix}${describe(operation)}`));
             if (operation.status === STATUS.failed) {
                 actions.error(operation.reason, { file: operation.source });
             }

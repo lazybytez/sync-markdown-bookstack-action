@@ -366,3 +366,13 @@ test("rejects a mermaid value that is not a boolean", async () => {
         loadTargets({ cwd, config: `mermaid: chrome\n${example}` }),
     ).rejects.toThrow("config input: mermaid must be true or false");
 });
+
+test("rejects a config file inside Git metadata without quoting it", async () => {
+    await mkdir(join(cwd, ".git"), { recursive: true });
+    await writeFile(join(cwd, ".git", "config"), "[core]\n\tsecret: [");
+    await symlink(join(cwd, ".git", "config"), join(cwd, "bookstack.yaml"));
+
+    const result = loadTargets({ cwd });
+    await expect(result).rejects.toThrow("resolves inside Git metadata");
+    await expect(result).rejects.not.toThrow("secret");
+});

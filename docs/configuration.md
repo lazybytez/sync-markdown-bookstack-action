@@ -131,7 +131,7 @@ Every selected Markdown file becomes one page. Its title and its position in the
 The action uses the first of these that exists.
 
 1. The `title` in the [frontmatter](#page-frontmatter).
-2. The first top-level heading, such as `# Getting started`. It is removed from the page content, so it does not appear twice. Only its plain text is used, so `# The *quick* fox` becomes **The quick fox**.
+2. The first top-level heading, such as `# Getting started`. It is removed from the page content, so it does not appear twice. Only its plain text is used, so `# The *quick* fox` becomes **The quick fox**. With a `title` in the frontmatter, the heading stays in the content.
 3. The file name, as described in [numbers in file and directory names](#numbers-in-file-and-directory-names).
 
 ### Order
@@ -178,7 +178,7 @@ The frontmatter follows these rules.
 
 A file or directory name can start with a number that sets its priority, such as `01-intro.md` or `02-operations`. The number must be followed by `-`, `_`, `.` or a space. A name without such a number gives priority `0`, unless the frontmatter or `chapter.yaml` sets one.
 
-Names of architecture decision records are an exception. Their number may come after `adr` and one of the same separators, such as `adr-007-caching.md`, in upper or lower case. No other word before the number is recognized.
+Names of architecture decision records are an exception. Their number may come after `adr` and a `-`, `_` or space, such as `adr-007-caching.md`, in upper or lower case. No other word before the number is recognized.
 
 When the title of a page or the name of a chapter comes from its file or directory name, the number and its separator are left out. Dashes and underscores become spaces, and the first letter becomes a capital.
 
@@ -218,10 +218,12 @@ targets:
 
 A file fails its page unless it meets these rules.
 
-- It is inside the repository and outside `.git`.
+- It is outside `.git`.
 - It is at most 50 MB, the default limit of BookStack.
 - An image has content that matches its extension.
 - An attachment has an extension of at most 8 letters or digits.
+
+A linked image that does not exist or is outside the repository fails its page as well. A link to such an attachment stays as written, and the action warns about it.
 
 Every page gets its own copy of a file, also when several pages link it. [Sync behavior](sync-behavior.md#images-and-attachments) explains when a file is uploaded again or deleted.
 
@@ -245,7 +247,7 @@ targets:
 
 The action brings Mermaid along and downloads the matching release of Chrome, about 135 MB, when a run has a new or changed diagram. This works on x64 and ARM64 runners. The Ubuntu runners of GitHub need no setup. Other runners may lack [system libraries](workflows.md#render-mermaid-diagrams) that Chrome needs.
 
-- Chrome is kept in the tool cache of the runner, so a self-hosted runner downloads it only once per release.
+- Chrome is kept in the tool cache of the runner, so a self-hosted runner downloads each Chrome release only once.
 - Set the environment variable `CHROME_PATH` to use an installed Chrome or Chromium instead of the download.
 - Chrome renders the diagrams without network access, so their content never leaves the runner.
 - Chrome runs in its sandbox. Where the runner does not allow the sandbox, such as in an unprivileged container, the action starts Chrome without it and says so in the log.

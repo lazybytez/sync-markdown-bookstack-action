@@ -8,10 +8,10 @@ A GitHub Action that publishes Markdown files from a repository to [BookStack](h
 
 ## Quick start
 
-1. In BookStack, create a role that may access the system API and create and update pages, chapters, images and attachments in the destination book. With `delete-orphans`, it also needs permission to delete them. Create a user with that role and an API token for the user.
+1. In BookStack, create a role that may access the system API, view the destination book, and create and update pages, chapters, images and attachments in it. With `delete-orphans`, it also needs permission to delete them. Create a user with that role and an API token for the user.
 2. In the GitHub repository, add the variable `BOOKSTACK_URL` and the secrets `BOOKSTACK_TOKEN_ID` and `BOOKSTACK_TOKEN_SECRET`.
 3. Open the destination book in BookStack and copy its slug from the URL. For `https://docs.example.com/books/handbook`, the slug is `handbook`.
-4. Add this workflow and replace `handbook` with the slug of your book.
+4. Add this workflow and replace `handbook` with the slug of your book. If the book already has pages, add `dry-run: "true"` for the first run, because the action takes over pages with the same name and replaces their content.
 
 ```yaml
 name: Publish documentation

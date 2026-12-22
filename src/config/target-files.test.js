@@ -371,3 +371,21 @@ test("selects a file once when a symlink inside the target points to it", async 
         { bookId: 12, files: [join("docs", "guide.md")] },
     ]);
 });
+
+test.each([
+    ["a file in Git metadata", ".git/config", undefined],
+    ["the Git directory", ".git", ["config"]],
+    ["a symlink into Git metadata", "README.md", undefined],
+])("rejects %s as a target", async (_label, path, include) => {
+    await mkdir(join(cwd, ".git"), { recursive: true });
+    await writeFile(join(cwd, ".git", "config"), "secret");
+    await symlink(join(cwd, ".git", "config"), join(cwd, "README.md"));
+
+    await expect(
+        selectTargetFiles({
+            targets: [{ path: join(cwd, path), bookId: 1, include }],
+            source: "config input",
+            cwd,
+        }),
+    ).rejects.toThrow("resolves inside Git metadata");
+});

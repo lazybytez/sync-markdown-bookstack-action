@@ -21,6 +21,8 @@ import { repoPath } from "./target-run.js";
 
 // The default upload limit of BookStack.
 const MAX_FILE_KIB = 50_000;
+// An animated PNG is a PNG file, but has a media type of its own.
+const ANIMATED_PNG = "image/apng";
 const MERMAID = "mermaid";
 const DIAGRAM_ALT = "Diagram";
 const OPEN_FLAGS =
@@ -64,6 +66,14 @@ async function repositorySource(path, workspace, kind) {
 }
 
 /**
+ * Returns the media type of an image from its content.
+ */
+async function imageType(bytes) {
+    const mime = (await fileTypeFromBuffer(bytes))?.mime;
+    return mime === ANIMATED_PNG ? IMAGE_TYPES.png : mime;
+}
+
+/**
  * Checks that an image has the content its extension names, and that an
  * attachment has an extension its record can hold.
  */
@@ -75,7 +85,7 @@ async function checkContent(kind, extension, bytes) {
     }
     if (
         kind === KIND.image &&
-        (await fileTypeFromBuffer(bytes))?.mime !== IMAGE_TYPES[extension]
+        (await imageType(bytes)) !== IMAGE_TYPES[extension]
     ) {
         throw new Error("file contents do not match the image format");
     }
