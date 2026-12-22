@@ -30830,7 +30830,7 @@ const HTML_ENTITIES = Object.freeze({
 *   is not part of the page content.
 */
 function normalizeText(text) {
-	return text.replace(/\s+/g, " ").trim();
+	return text.replaceAll("~~", "").replace(/\s+/g, " ").trim();
 }
 function decodeEntities(text) {
 	return text.replace(/&(#?\w+);/g, (entity, name) => Object.hasOwn(HTML_ENTITIES, name) ? HTML_ENTITIES[name] : entity);
@@ -52349,7 +52349,7 @@ const IMAGE = Object.freeze({
 		return body;
 	},
 	matches(item, record, pageId) {
-		return item?.id === record.id && item.uploaded_to === pageId && item.type === "gallery" && item.name === IMAGE.nameOf(record);
+		return item?.id === record.id && item.uploaded_to === pageId && item.type === GALLERY_TYPE && item.name === IMAGE.nameOf(record);
 	},
 	isUsable: hasLinkableUrl,
 	urlOf(item) {
@@ -52958,7 +52958,7 @@ async function localAssets(markdown, file, workspace, options = {}) {
 		try {
 			if (!assets.has(id)) assets.set(id, await readAsset(path, workspace, kind));
 		} catch (error) {
-			throw new Error(`Could not read ${kind} "${destination.url}": ${error.message}`);
+			throw new Error(`Could not read ${kind} "${destination.url}": ${error.code ?? error.message}`);
 		}
 		references.push({
 			...destination,

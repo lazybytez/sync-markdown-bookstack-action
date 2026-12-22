@@ -236,7 +236,7 @@ export async function localAssets(markdown, file, workspace, options = {}) {
             }
         } catch (error) {
             throw new Error(
-                `Could not read ${kind} "${destination.url}": ${error.message}`,
+                `Could not read ${kind} "${destination.url}": ${error.code ?? error.message}`,
             );
         }
         references.push({ ...destination, asset: assets.get(id) });

@@ -4,7 +4,7 @@ import { ENDPOINTS, KIND } from "./operations.js";
 /**
  * Gallery type of the images the sync uploads.
  */
-export const GALLERY_TYPE = "gallery";
+const GALLERY_TYPE = "gallery";
 
 const LINKABLE_PROTOCOLS = Object.freeze(["http:", "https:"]);
 const DEFAULT_MEDIA_TYPE = "application/octet-stream";
