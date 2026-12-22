@@ -62,6 +62,8 @@ A target maps a repository path to a book or a chapter.
 | `include` | No | Globs of the files to sync, relative to the target directory. Defaults to `["**/*.md"]`. |
 | `exclude` | No | Globs of the files to leave out. Defaults to none. |
 
+A target fails on its own when its path is missing, resolves outside the repository, or resolves to the same path as another target. The other targets still sync.
+
 ### Destination
 
 A target syncs into an existing book or chapter. Name it by its ID or by its slug.
@@ -84,11 +86,16 @@ targets:
 
 Renaming a book or chapter in BookStack changes its slug, and a target with the old slug then fails until the configuration is updated. IDs never change. To find an ID, open the book or chapter in the BookStack API, for example under `/api/books`. IDs are positive integers.
 
-In a directory target, `include` selects the files to sync and `exclude` leaves files out. Both take globs relative to the target directory. `include` defaults to `["**/*.md"]` and `exclude` to none. Globs also match hidden files and directories, so exclude directories such as `node_modules` with `"**/node_modules/**"` when a target is the repository root. Files in `.git` are never synced. A symlink is followed only when the file it points to is selected by the same target. A single-file target always syncs its file and does not accept `include` or `exclude`.
+### Files
 
-Targets may be nested. The most specific path owns each file, so `docs/decisions` in the example above is synced only to book 34. The exclusions of a nested target also keep its files out of the parent target.
+In a directory target, `include` selects the files to sync and `exclude` leaves files out. The following rules apply.
 
-A target fails on its own when its path is missing, resolves outside the repository, or resolves to the same path as another target. The other targets still sync.
+- Globs also match hidden files and directories. When a target is the repository root, exclude directories such as `node_modules` with `"**/node_modules/**"`.
+- Files in `.git` are never synced.
+- A symlink is followed only when the file it points to is selected by the same target.
+- A single-file target always syncs its file and does not accept `include` or `exclude`.
+
+Targets may be nested. The most specific path owns each file, so `docs/decisions` in the [first example](#where-the-configuration-lives) is synced only to book 34. The exclusions of a nested target also keep its files out of the parent target.
 
 ## Chapters
 
@@ -193,10 +200,12 @@ A page can show images and offer files from the repository. Link them with a rel
 
 | Link in the Markdown | Becomes |
 | --- | --- |
-| An image, such as `![Setup](img/setup.png)` | An image in the gallery of the page. The gallery accepts JPEG, PNG, GIF, WebP and AVIF. BookStack does not accept SVG. |
+| An image, such as `![Setup](img/setup.png)` | An image in the gallery of the page. The gallery accepts JPEG, PNG, GIF, WebP and AVIF. |
 | A link to a file that matches `attachments`, such as `[Specification](files/spec.pdf)` | An attachment of the page. It keeps its file name. |
 
-Images are always uploaded. Other files are uploaded only when they match one of the `attachments` globs.
+Images in these formats are always uploaded. Other files are uploaded only when they match one of the `attachments` globs.
+
+An image in another format, such as SVG, is not uploaded and does not show in BookStack. The same applies to an image in raw HTML, such as `<img src="img/setup.png">`.
 
 ```yaml
 attachments:
