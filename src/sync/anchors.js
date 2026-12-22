@@ -23,8 +23,9 @@ const HTML_ENTITIES = Object.freeze({
  *   is not part of the page content.
  */
 
+// The syntax tree keeps the tildes of strikethrough, which HTML does not have.
 function normalizeText(text) {
-    return text.replace(/\s+/g, " ").trim();
+    return text.replaceAll("~~", "").replace(/\s+/g, " ").trim();
 }
 
 function decodeEntities(text) {

@@ -64,3 +64,13 @@ test("ignores HTML tags in a heading, as GitHub and BookStack do", () => {
         id: "bkmrk-press-k",
     });
 });
+
+test("matches a heading with strikethrough", () => {
+    const page = parsePage("guide.md", "# Guide\n\n## ~~Old~~ way");
+    const pageHtml = '<h2 id="bkmrk-old-way"><del>Old</del> way</h2>';
+
+    expect(resolveAnchor(page.headings, pageHtml, "old-way")).toEqual({
+        found: true,
+        id: "bkmrk-old-way",
+    });
+});

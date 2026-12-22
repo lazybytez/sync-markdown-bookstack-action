@@ -86,3 +86,9 @@ test.each([
         localAssets(`![Image](${link})`, file, workspace),
     ).rejects.toThrow(message);
 });
+
+test("names the cause of a missing file without its absolute path", async () => {
+    await expect(
+        localAssets("![Gone](img/gone.png)", file, workspace),
+    ).rejects.toThrow(/^Could not read image "img\/gone\.png": ENOENT$/);
+});
