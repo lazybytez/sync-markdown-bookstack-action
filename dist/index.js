@@ -25168,7 +25168,8 @@ function parseYamlMapping(yaml, { keys, name }) {
 */
 const CONFIG_KEY = Object.freeze({
 	targets: "targets",
-	repoTag: "repo-tag"
+	repoTag: "repo-tag",
+	attachments: "attachments"
 });
 /**
 * Keys of one target.
@@ -25202,6 +25203,8 @@ const DEFAULT_CONFIG_FILE = "bookstack.yaml";
 * @property {string} source Where the configuration came from, for messages.
 * @property {string} cwd Directory that target paths are relative to.
 * @property {string|false} [repoTag]
+* @property {string[]} attachments Globs of the files that are uploaded as
+*   attachments, relative to `cwd`.
 */
 function isNonBlank(value) {
 	return typeof value === "string" && value.trim() !== "";
@@ -25332,11 +25335,13 @@ function parseConfig(yaml, source, cwd) {
 		throw new Error(`${source}: ${error.message}`);
 	}
 	const repoTag = readRepoTag(config, source);
+	const attachments = readGlobs(config, CONFIG_KEY.attachments, source) ?? [];
 	return {
 		targets: readTargets(config.targets, cwd, source),
 		source,
 		cwd,
-		repoTag
+		repoTag,
+		attachments
 	};
 }
 /**
@@ -25381,7 +25386,8 @@ const KIND = Object.freeze({
 	target: "target",
 	chapter: "chapter",
 	page: "page",
-	image: "image"
+	image: "image",
+	attachment: "attachment"
 });
 /**
 * Kinds that the outputs and the summary table count. Uploads are logged but
@@ -25410,7 +25416,8 @@ const ENDPOINTS = Object.freeze({
 	book: "/books",
 	[KIND.chapter]: "/chapters",
 	[KIND.page]: "/pages",
-	[KIND.image]: "/image-gallery"
+	[KIND.image]: "/image-gallery",
+	[KIND.attachment]: "/attachments"
 });
 const UNREPORTED = Symbol("unreported");
 /**
@@ -29556,11 +29563,41 @@ const IMAGE_TYPES = Object.freeze({
 	avif: "image/avif"
 });
 /**
+* Pattern of an attachment extension, for building the record patterns.
+*/
+const ATTACHMENT_EXTENSION_PATTERN = `[a-z0-9]{0,8}`;
+const ATTACHMENT_EXTENSION = new RegExp(`^${ATTACHMENT_EXTENSION_PATTERN}$`);
+/**
+* Checks whether an attachment can have this extension.
+* @param {string} extension Lowercase, without the dot.
+*/
+function isAttachmentExtension(extension) {
+	return ATTACHMENT_EXTENSION.test(extension);
+}
+/**
+* Checks whether a repository path matches one of the attachment globs.
+* @param {string} source
+* @param {string[]} globs
+*/
+function isAttachment(source, globs) {
+	return globs.some((glob) => R$1(source, glob, { dot: true }));
+}
+/**
 * Returns the SHA-256 hash of a text or file content as hex.
 * @param {string|Buffer} value
 */
 function sha256(value) {
 	return createHash("sha256").update(value).digest("hex");
+}
+/**
+* Checks whether a text links to a URL exactly. A longer URL that starts with
+* it, such as `/attachments/12` for `/attachments/1`, does not count.
+* @param {string} text
+* @param {string} url
+*/
+function mentionsUrl(text, url) {
+	const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	return new RegExp(`${escaped}(?![\\w-])`).test(text);
 }
 // src/sync/tracking.js
 /**
@@ -29672,14 +29709,20 @@ function trackedTags(item, content, repoTag) {
 /**
 * Letter that starts the tag values of each kind of upload.
 */
-const CODES = Object.freeze({ [KIND.image]: "i" });
+const CODES = Object.freeze({
+	[KIND.image]: "i",
+	[KIND.attachment]: "a"
+});
 /**
 * The kinds of upload that a page records.
 */
 const ASSET_KINDS = Object.freeze(Object.keys(CODES));
 const HASH = "[a-f0-9]{64}";
 const NONCE = "[a-f0-9]{32}";
-const EXTENSIONS = Object.freeze({ [KIND.image]: `(${Object.keys(IMAGE_TYPES).join("|")})` });
+const EXTENSIONS = Object.freeze({
+	[KIND.image]: `(${Object.keys(IMAGE_TYPES).join("|")})`,
+	[KIND.attachment]: `(${ATTACHMENT_EXTENSION_PATTERN})`
+});
 /**
 * Builds the tag value patterns of one kind. Each format carries its
 * version, which is `1` for all of them.
@@ -29701,8 +29744,8 @@ function positiveId(text) {
 /**
 * @typedef {object} AssetRecord An upload of a page, as its ledger records
 *   it.
-* @property {string} kind `KIND.image`.
-* @property {number} id ID of the image.
+* @property {string} kind `KIND.image` or `KIND.attachment`.
+* @property {number} id ID of the image or attachment.
 * @property {string} key Hash of the file's repository path.
 * @property {string} hash Hash of the file contents.
 * @property {string} extension
@@ -29823,10 +29866,11 @@ function assetTag({ kind, id, key, hash, extension, nonce }) {
 */
 const GALLERY_TYPE = "gallery";
 const LINKABLE_PROTOCOLS = Object.freeze(["http:", "https:"]);
+const DEFAULT_MEDIA_TYPE = "application/octet-stream";
 /**
 * @typedef {object} AssetType How one kind of upload is named, sent, matched
-*   and linked. `IMAGE` implements it.
-* @property {string} kind `KIND.image`.
+*   and linked. `IMAGE` and `ATTACHMENT` implement it.
+* @property {string} kind `KIND.image` or `KIND.attachment`.
 * @property {(record: object, local?: object) => string} nameOf The name of
 *   the upload in BookStack.
 * @property {(local: object, record: object, pageId: number, previous?: object) => FormData} form
@@ -29854,7 +29898,7 @@ function hasLinkableUrl(image) {
 	return url !== null && LINKABLE_PROTOCOLS.includes(url.protocol) && !url.username && !url.password;
 }
 function fileBlob(local) {
-	return new Blob([local.bytes], { type: IMAGE_TYPES[local.extension] });
+	return new Blob([local.bytes], { type: IMAGE_TYPES[local.extension] ?? DEFAULT_MEDIA_TYPE });
 }
 /**
 * Returns the only pending upload among the candidates, or fails when there
@@ -29908,10 +29952,61 @@ const IMAGE = Object.freeze({
 	}
 });
 /**
+* Attachments keep the file name, because readers see it. An interrupted
+* upload is found by its extension and its content instead, and every
+* attachment can be linked.
+* @type {AssetType}
+*/
+const ATTACHMENT = Object.freeze({
+	kind: KIND.attachment,
+	nameOf(_record, local) {
+		return local.name;
+	},
+	form(local, _record, pageId, previous) {
+		const body = new FormData();
+		body.set("name", local.name);
+		if (previous) body.set("_method", "PUT");
+		else body.set("uploaded_to", String(pageId));
+		body.set("file", fileBlob(local), local.name);
+		return body;
+	},
+	matches(item, record, pageId) {
+		return item?.id === record.id && item.uploaded_to === pageId && item.external === false && (item.extension ?? "").toLowerCase() === record.extension;
+	},
+	isUsable() {
+		return true;
+	},
+	urlOf(item, baseUrl) {
+		return `${baseUrl}/attachments/${item.id}`;
+	},
+	urlsOf(item, baseUrl) {
+		return [ATTACHMENT.urlOf(item, baseUrl)];
+	},
+	async read(client, id) {
+		const [item] = await client.list(`${ENDPOINTS.attachment}?filter%5Bid%5D=${id}`);
+		return item;
+	},
+	async findPending(client, items, intent, pageId) {
+		const candidates = items.filter((item) => Number.isSafeInteger(item.id) && ATTACHMENT.matches(item, {
+			...intent,
+			id: item.id
+		}, pageId));
+		const matches = [];
+		for (const item of candidates) {
+			const { content } = await client.request("GET", `${ENDPOINTS.attachment}/${item.id}`);
+			if (sha256(Buffer.from(content ?? "", "base64")) === intent.hash) matches.push(item);
+		}
+		return singlePending(KIND.attachment, matches, ATTACHMENT.isUsable);
+	}
+});
+/**
 * The upload types by kind.
 * @type {Readonly<Record<string, AssetType>>}
 */
-const ASSET_TYPES = Object.freeze({ [KIND.image]: IMAGE });
+const ASSET_TYPES = Object.freeze({
+	[KIND.image]: IMAGE,
+	[KIND.attachment]: ATTACHMENT
+});
 /**
 * Returns the API path that lists the uploads of one kind on a page.
 * @param {string} kind
@@ -29939,7 +30034,7 @@ function isStillRecorded(tags, record) {
 */
 function isReferenced(urls, texts) {
 	const linkable = urls.filter((url) => typeof url === "string" && url);
-	return texts.some((text) => typeof text === "string" && linkable.some((url) => text.includes(url)));
+	return texts.some((text) => typeof text === "string" && linkable.some((url) => mentionsUrl(text, url)));
 }
 /**
 * Removes the records of deleted uploads from the page tags, so the next run
@@ -29963,7 +30058,7 @@ async function forgetUploads({ client, pageId, source, perform }, page, deleted)
 	}), () => client.request("PUT", `${ENDPOINTS.page}/${pageId}`, { body: { tags } }));
 }
 /**
-* Deletes the images that a page no longer uses.
+* Deletes the images and attachments that a page no longer uses.
 *
 * An upload is only deleted while this repository still tracks the page, its
 * ledger still records the upload and no Markdown or HTML of the page links
@@ -50201,14 +50296,15 @@ function createTargetRun(target, path) {
 // src/sync/asset-files.js
 const MAX_FILE_KIB = 5e4;
 const OPEN_FLAGS = constants$1.O_RDONLY | constants$1.O_NOFOLLOW | constants$1.O_NONBLOCK;
+const MISSING_PATH_CODES = Object.freeze(["ENOENT", "ENOTDIR"]);
 function extensionOf(path) {
 	return extname(path).slice(1).toLowerCase();
 }
 /**
 * @typedef {object} LocalAsset A file that a page links and the sync uploads.
-* @property {string} kind `KIND.image`.
+* @property {string} kind `KIND.image` or `KIND.attachment`.
 * @property {string} source Repository-relative path of the file.
-* @property {string} name File name.
+* @property {string} name File name, which an attachment keeps.
 * @property {string} key Hash of the source path, which identifies the file.
 * @property {string} hash Hash of the file contents.
 * @property {string} extension Lowercase extension.
@@ -50232,9 +50328,11 @@ async function repositorySource(path, workspace, kind) {
 	};
 }
 /**
-* Checks that an image has the content its extension names.
+* Checks that an image has the content its extension names, and that an
+* attachment has an extension its record can hold.
 */
 async function checkContent(kind, extension, bytes) {
+	if (kind === KIND.attachment && !isAttachmentExtension(extension)) throw new Error(`attachment extension must be at most 8 letters or digits`);
 	if (kind === KIND.image && (await fileTypeFromBuffer(bytes))?.mime !== IMAGE_TYPES[extension]) throw new Error("file contents do not match the image format");
 }
 /**
@@ -50245,7 +50343,7 @@ async function checkContent(kind, extension, bytes) {
 * match their extension.
 * @param {string} path Absolute path of the file.
 * @param {string} workspace Real path of the workspace.
-* @param {string} kind `KIND.image`.
+* @param {string} kind `KIND.image` or `KIND.attachment`.
 * @returns {Promise<LocalAsset>}
 */
 async function readAsset(path, workspace, kind) {
@@ -50271,10 +50369,28 @@ async function readAsset(path, workspace, kind) {
 	}
 }
 /**
-* Lists the files a page uploads, as destinations with the kind of upload.
-* Images are relative image links in a supported format.
+* Returns the repository path of a linked regular file inside the workspace
+* that matches the attachment globs. A missing file or anything else is left
+* to the links.
 */
-function uploadDestinations(markdown, file) {
+async function attachmentSource(path, workspace, globs) {
+	let canonical;
+	try {
+		canonical = await realpath(path);
+	} catch (error) {
+		if (MISSING_PATH_CODES.includes(error.code)) return;
+		throw error;
+	}
+	if (!isWithin(workspace, canonical) || !(await stat$1(canonical)).isFile()) return;
+	const source = repoPath(workspace, canonical);
+	return isAttachment(source, globs) ? source : void 0;
+}
+/**
+* Lists the files a page uploads, as destinations with the kind of upload.
+* Images are relative image links in a supported format. Attachments are
+* relative links to files that match the attachment globs.
+*/
+async function uploadDestinations(markdown, file, workspace, globs) {
 	const found = [];
 	for (const image of markdownDestinations(markdown, DESTINATION.image)) {
 		const path = relativeDestination(file, image.url);
@@ -50284,21 +50400,32 @@ function uploadDestinations(markdown, file) {
 			kind: KIND.image
 		});
 	}
+	if (globs.length === 0) return found;
+	for (const link of markdownDestinations(markdown, DESTINATION.link)) {
+		const path = relativeDestination(file, link.url);
+		if (path && await attachmentSource(path, workspace, globs)) found.push({
+			destination: link,
+			path,
+			kind: KIND.attachment
+		});
+	}
 	return found;
 }
 /**
-* Reads the local images that a page uploads.
+* Reads the local files that a page uploads, as images or attachments.
 *
-* Each file is read once, however often the page links it.
+* Each file is read once per kind, however often the page links it.
 * @param {string} markdown
 * @param {string} file Absolute path of the Markdown file.
 * @param {string} workspace Real path of the workspace.
+* @param {string[]} [attachmentGlobs] Globs of the files uploaded as
+*   attachments, relative to the workspace.
 * @returns {Promise<(import("./markdown-links.js").Destination & {asset: LocalAsset})[]>}
 */
-async function localAssets(markdown, file, workspace) {
+async function localAssets(markdown, file, workspace, attachmentGlobs = []) {
 	const assets = /* @__PURE__ */ new Map();
 	const references = [];
-	const found = uploadDestinations(markdown, file);
+	const found = await uploadDestinations(markdown, file, workspace, attachmentGlobs);
 	for (const { destination, path, kind } of found) {
 		const id = `${kind}:${path}`;
 		try {
@@ -50812,7 +50939,7 @@ const DRY_RUN_URL = "https://bookstack.invalid/dry-run/";
 /**
 * @typedef {object} Upload
 * @property {AssetRecord} record
-* @property {object} item The image from BookStack.
+* @property {object} item The image or attachment from BookStack.
 * @property {string} url Where the page links to it.
 */
 /**
@@ -50833,7 +50960,7 @@ const DRY_RUN_URL = "https://bookstack.invalid/dry-run/";
 *   upload key, updated as files are uploaded or replaced.
 */
 /**
-* Returns the key of an upload, which holds its kind and ID.
+* Returns the key of an upload. Images and attachments have separate IDs.
 * @param {string} kind
 * @param {number} id
 */
@@ -51127,7 +51254,7 @@ function ledgerTags({ uploads, pending }, used) {
 * from the synced Markdown in another way.
 */
 function unusedUploads(uploads, used, markdown) {
-	return [...uploads].filter(([key, { url }]) => !used.has(key) && !markdown.includes(url)).map(([, { record }]) => record);
+	return [...uploads].filter(([key, { url }]) => !used.has(key) && !mentionsUrl(markdown, url)).map(([, { record }]) => record);
 }
 /**
 * Writes a new or adopted page before its files are uploaded, because
@@ -51161,7 +51288,7 @@ function createAssetContext(options, current, ledger) {
 	};
 }
 /**
-* Syncs a page and uploads the local images it links to.
+* Syncs a page and uploads the local images and attachments it links to.
 *
 * The page links to the uploads, and `sync-asset` tags record them. A page
 * without local files and without recorded uploads is synced as usual.
@@ -51170,6 +51297,8 @@ function createAssetContext(options, current, ledger) {
 * @param {string} options.workspace Real path of the workspace.
 * @param {string} options.baseUrl Base URL of the BookStack installation,
 *   without a trailing slash.
+* @param {string[]} [options.attachments] Globs of the files uploaded as
+*   attachments.
 * @param {boolean} options.dryRun
 * @returns {Promise<{status: string, id: number|string, markdown?: string, unusedAssets?: AssetRecord[]}>}
 *   The sync result, the synced Markdown and the records of the uploads that
@@ -51177,7 +51306,7 @@ function createAssetContext(options, current, ledger) {
 */
 async function syncPageWithAssets(options) {
 	const { page, file, workspace, repoTag } = options;
-	const references = await localAssets(page.markdown, file, workspace);
+	const references = await localAssets(page.markdown, file, workspace, options.attachments);
 	const match = await findPage(options);
 	const ledger = ownLedger(match.existing, repoTag);
 	if (references.length === 0 && !ledger.recorded.size && !ledger.pending.length) return syncPage({
@@ -52319,6 +52448,7 @@ function createWriteController({ dryRun = false, onOperation = () => {} } = {}) 
 * @property {string[]} targetPaths Real paths of all targets, for cleanup.
 * @property {string} baseUrl Base URL of the BookStack installation, without
 *   a trailing slash.
+* @property {string[]} attachments Globs of the files uploaded as attachments.
 */
 /**
 * Selects, plans and parses the files of every configured target.
@@ -52451,7 +52581,7 @@ function withoutPageRecords(perform) {
 }
 /**
 * Syncs files as pages at the book level, or inside `chapterId` when given,
-* together with the local images they link to.
+* together with the local images and attachments they link to.
 *
 * Uploads that a page no longer uses are kept for cleanup.
 * @param {SyncContext} context
@@ -52469,6 +52599,7 @@ async function syncPages(context, run, files, chapterId) {
 			file: page.path,
 			workspace: context.workspace,
 			baseUrl: context.baseUrl,
+			attachments: context.attachments,
 			dryRun: context.dryRun,
 			chapterId,
 			adoptWithin: run.target.chapterId
@@ -52613,7 +52744,7 @@ async function cleanupTargets(context, connected, runs) {
 * @param {{request: Function}} options.client
 * @param {Awaited<ReturnType<import("../config/targets.js").loadTargets>>} options.configuration
 * @param {string} options.baseUrl Base URL of the BookStack installation,
-*   for links to uploads.
+*   for links to attachments.
 * @param {string|false} options.repoTag
 * @param {boolean} options.deleteOrphans
 * @param {boolean} options.dryRun
@@ -52624,7 +52755,8 @@ async function syncRepository({ configuration, ...settings }) {
 	const context = {
 		...settings,
 		workspace: await realpath(configuration.cwd),
-		baseUrl: settings.baseUrl?.replace(/\/+$/, "")
+		baseUrl: settings.baseUrl?.replace(/\/+$/, ""),
+		attachments: configuration.attachments ?? []
 	};
 	const runs = await prepareTargets(context, configuration);
 	rejectDuplicateIds(runs);

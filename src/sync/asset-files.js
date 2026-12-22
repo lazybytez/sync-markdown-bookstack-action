@@ -1,9 +1,15 @@
 import { constants } from "node:fs";
-import { open, realpath } from "node:fs/promises";
+import { open, realpath, stat } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import { fileTypeFromBuffer } from "file-type";
 import { isGitMetadata, isWithin } from "../config/workspace.js";
-import { IMAGE_TYPES, sha256 } from "./asset-formats.js";
+import {
+    IMAGE_TYPES,
+    isAttachment,
+    isAttachmentExtension,
+    MAX_ATTACHMENT_EXTENSION,
+    sha256,
+} from "./asset-formats.js";
 import {
     DESTINATION,
     markdownDestinations,
@@ -16,6 +22,7 @@ import { repoPath } from "./target-run.js";
 const MAX_FILE_KIB = 50_000;
 const OPEN_FLAGS =
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+const MISSING_PATH_CODES = Object.freeze(["ENOENT", "ENOTDIR"]);
 
 function extensionOf(path) {
     return extname(path).slice(1).toLowerCase();
@@ -23,9 +30,9 @@ function extensionOf(path) {
 
 /**
  * @typedef {object} LocalAsset A file that a page links and the sync uploads.
- * @property {string} kind `KIND.image`.
+ * @property {string} kind `KIND.image` or `KIND.attachment`.
  * @property {string} source Repository-relative path of the file.
- * @property {string} name File name.
+ * @property {string} name File name, which an attachment keeps.
  * @property {string} key Hash of the source path, which identifies the file.
  * @property {string} hash Hash of the file contents.
  * @property {string} extension Lowercase extension.
@@ -53,9 +60,15 @@ async function repositorySource(path, workspace, kind) {
 }
 
 /**
- * Checks that an image has the content its extension names.
+ * Checks that an image has the content its extension names, and that an
+ * attachment has an extension its record can hold.
  */
 async function checkContent(kind, extension, bytes) {
+    if (kind === KIND.attachment && !isAttachmentExtension(extension)) {
+        throw new Error(
+            `attachment extension must be at most ${MAX_ATTACHMENT_EXTENSION} letters or digits`,
+        );
+    }
     if (
         kind === KIND.image &&
         (await fileTypeFromBuffer(bytes))?.mime !== IMAGE_TYPES[extension]
@@ -72,7 +85,7 @@ async function checkContent(kind, extension, bytes) {
  * match their extension.
  * @param {string} path Absolute path of the file.
  * @param {string} workspace Real path of the workspace.
- * @param {string} kind `KIND.image`.
+ * @param {string} kind `KIND.image` or `KIND.attachment`.
  * @returns {Promise<LocalAsset>}
  */
 async function readAsset(path, workspace, kind) {
@@ -104,10 +117,34 @@ async function readAsset(path, workspace, kind) {
 }
 
 /**
- * Lists the files a page uploads, as destinations with the kind of upload.
- * Images are relative image links in a supported format.
+ * Returns the repository path of a linked regular file inside the workspace
+ * that matches the attachment globs. A missing file or anything else is left
+ * to the links.
  */
-function uploadDestinations(markdown, file) {
+async function attachmentSource(path, workspace, globs) {
+    let canonical;
+    try {
+        canonical = await realpath(path);
+    } catch (error) {
+        if (MISSING_PATH_CODES.includes(error.code)) {
+            return undefined;
+        }
+        throw error;
+    }
+    if (!isWithin(workspace, canonical) || !(await stat(canonical)).isFile()) {
+        return undefined;
+    }
+
+    const source = repoPath(workspace, canonical);
+    return isAttachment(source, globs) ? source : undefined;
+}
+
+/**
+ * Lists the files a page uploads, as destinations with the kind of upload.
+ * Images are relative image links in a supported format. Attachments are
+ * relative links to files that match the attachment globs.
+ */
+async function uploadDestinations(markdown, file, workspace, globs) {
     const found = [];
     for (const image of markdownDestinations(markdown, DESTINATION.image)) {
         const path = relativeDestination(file, image.url);
@@ -115,22 +152,44 @@ function uploadDestinations(markdown, file) {
             found.push({ destination: image, path, kind: KIND.image });
         }
     }
+
+    if (globs.length === 0) {
+        return found;
+    }
+    for (const link of markdownDestinations(markdown, DESTINATION.link)) {
+        const path = relativeDestination(file, link.url);
+        if (path && (await attachmentSource(path, workspace, globs))) {
+            found.push({ destination: link, path, kind: KIND.attachment });
+        }
+    }
     return found;
 }
 
 /**
- * Reads the local images that a page uploads.
+ * Reads the local files that a page uploads, as images or attachments.
  *
- * Each file is read once, however often the page links it.
+ * Each file is read once per kind, however often the page links it.
  * @param {string} markdown
  * @param {string} file Absolute path of the Markdown file.
  * @param {string} workspace Real path of the workspace.
+ * @param {string[]} [attachmentGlobs] Globs of the files uploaded as
+ *   attachments, relative to the workspace.
  * @returns {Promise<(import("./markdown-links.js").Destination & {asset: LocalAsset})[]>}
  */
-export async function localAssets(markdown, file, workspace) {
+export async function localAssets(
+    markdown,
+    file,
+    workspace,
+    attachmentGlobs = [],
+) {
     const assets = new Map();
     const references = [];
-    const found = uploadDestinations(markdown, file);
+    const found = await uploadDestinations(
+        markdown,
+        file,
+        workspace,
+        attachmentGlobs,
+    );
     for (const { destination, path, kind } of found) {
         const id = `${kind}:${path}`;
         try {

@@ -1,4 +1,5 @@
 import { localAssets } from "./asset-files.js";
+import { mentionsUrl } from "./asset-formats.js";
 import {
     ASSET_KINDS,
     assetRecords,
@@ -25,7 +26,7 @@ const DRY_RUN_URL = "https://bookstack.invalid/dry-run/";
 /**
  * @typedef {object} Upload
  * @property {AssetRecord} record
- * @property {object} item The image from BookStack.
+ * @property {object} item The image or attachment from BookStack.
  * @property {string} url Where the page links to it.
  */
 
@@ -48,7 +49,7 @@ const DRY_RUN_URL = "https://bookstack.invalid/dry-run/";
  */
 
 /**
- * Returns the key of an upload, which holds its kind and ID.
+ * Returns the key of an upload. Images and attachments have separate IDs.
  * @param {string} kind
  * @param {number} id
  */
@@ -405,7 +406,9 @@ function ledgerTags({ uploads, pending }, used) {
  */
 function unusedUploads(uploads, used, markdown) {
     return [...uploads]
-        .filter(([key, { url }]) => !used.has(key) && !markdown.includes(url))
+        .filter(
+            ([key, { url }]) => !used.has(key) && !mentionsUrl(markdown, url),
+        )
         .map(([, { record }]) => record);
 }
 
@@ -441,7 +444,7 @@ function createAssetContext(options, current, ledger) {
 }
 
 /**
- * Syncs a page and uploads the local images it links to.
+ * Syncs a page and uploads the local images and attachments it links to.
  *
  * The page links to the uploads, and `sync-asset` tags record them. A page
  * without local files and without recorded uploads is synced as usual.
@@ -450,6 +453,8 @@ function createAssetContext(options, current, ledger) {
  * @param {string} options.workspace Real path of the workspace.
  * @param {string} options.baseUrl Base URL of the BookStack installation,
  *   without a trailing slash.
+ * @param {string[]} [options.attachments] Globs of the files uploaded as
+ *   attachments.
  * @param {boolean} options.dryRun
  * @returns {Promise<{status: string, id: number|string, markdown?: string, unusedAssets?: AssetRecord[]}>}
  *   The sync result, the synced Markdown and the records of the uploads that
@@ -457,7 +462,12 @@ function createAssetContext(options, current, ledger) {
  */
 export async function syncPageWithAssets(options) {
     const { page, file, workspace, repoTag } = options;
-    const references = await localAssets(page.markdown, file, workspace);
+    const references = await localAssets(
+        page.markdown,
+        file,
+        workspace,
+        options.attachments,
+    );
     const match = await findPage(options);
     const ledger = ownLedger(match.existing, repoTag);
     if (

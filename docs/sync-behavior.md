@@ -12,7 +12,7 @@ Every page and chapter that the action writes gets these tags.
 | `sync-hash` | Hash of the synced content. An unchanged page is skipped without a write. |
 | `sync-repo` | The `repo-tag` of the configuration, which names the repository that owns the page. Left out when `repo-tag` is `false`. |
 | `sync-id` | The `id` from the frontmatter, if the file has one. |
-| `sync-asset` | One per upload of the page, see [images](#images). |
+| `sync-asset` | One per upload of the page, see [images and attachments](#images-and-attachments). |
 | `sync-asset-pending` | An upload that was started but not finished yet. |
 
 ### How a file finds its page
@@ -52,15 +52,15 @@ When a file has no tracked page yet, the action looks for an existing page it ca
 
 Chapters are taken over by name in the same way. Run the first sync with `dry-run` to see which pages will be taken over.
 
-## Images
+## Images and attachments
 
-The action uploads the images that a page links, see [images](configuration.md#images). BookStack cannot tag uploads, so the page keeps the list. Each upload gets a `sync-asset` tag on the page with a hash of the image's path and a hash of its content.
+The action uploads the images and attachments that a page links, see [images and attachments](configuration.md#images-and-attachments). BookStack cannot tag uploads, so the page keeps the list. Each upload gets a `sync-asset` tag on the page with a hash of the file's path and a hash of its content.
 
-- An unchanged image is not uploaded again.
-- A changed image replaces its upload. The upload keeps its ID and URL.
-- Images are named `sync-<random>.<extension>` in the gallery.
-- A `sync-asset-pending` tag marks an upload before the image is sent. If a run stops halfway, the next run finds the upload by its name and records it. It does not upload a second copy.
-- When the action takes over a page, it does not trust the upload tags already on it. It uploads the images of the page again and leaves the existing ones alone.
+- An unchanged file is not uploaded again.
+- A changed file replaces its upload. The upload keeps its ID and URL.
+- Images are named `sync-<random>.<extension>` in the gallery. Attachments keep their file name.
+- A `sync-asset-pending` tag marks an upload before the file is sent. If a run stops halfway, the next run finds the upload and records it. It does not upload a second copy. It finds an image by its name and an attachment by its extension and content.
+- When the action takes over a page, it does not trust the upload tags already on it. It uploads the files of the page again and leaves the existing ones alone.
 
 ## Cleanup
 
@@ -68,9 +68,9 @@ Cleanup is off by default. With `delete-orphans: "true"`, the action deletes the
 
 - Tracked pages whose file is gone.
 - For book targets, tracked chapters whose directory is gone, once they contain no pages.
-- Images that a page recorded but no longer links. Their records are removed from the page.
+- Images and attachments that a page recorded but no longer links. Their records are removed from the page.
 
-BookStack moves deleted pages and chapters to its recycle bin, where they can be restored. Deleted images are removed from the gallery. Books are never deleted.
+BookStack moves deleted pages, chapters and attachments to its recycle bin, where they can be restored. Deleted images are removed from the gallery. Books are never deleted.
 
 ### What is never deleted
 
@@ -79,8 +79,8 @@ BookStack moves deleted pages and chapters to its recycle bin, where they can be
 - A page whose `id` is still used by a file in another target of the same book.
 - A tracked chapter that still contains other pages. The action warns about these pages.
 - A page or chapter that was moved or retagged since the run started. The action reads it again right before deleting it.
-- Images that the page does not record, such as uploads made by hand.
-- An image that the page still links, also in its HTML.
+- Images and attachments that the page does not record, such as uploads made by hand.
+- An image or attachment that the page still links, also in its HTML.
 
 ### When cleanup is skipped
 
@@ -94,7 +94,9 @@ Cleanup is skipped with a warning in these cases.
 
 The BookStack API shows only what the user of the token can see. A chapter that looks empty to the action can still contain pages hidden from that user, and they go to the recycle bin together with the chapter.
 
-The action recognizes its pages by their tracking tags. A BookStack user who can edit the tags of a page in a synced book can therefore make the action treat it as one of its own pages. Give tag editing rights in synced books only to people who may also delete there.
+The action recognizes its pages by their tracking tags. A BookStack user who can edit the tags of a page in a synced book can therefore make the action treat it as one of its own pages, and the attachments of that page as its own uploads. Give tag editing rights in synced books only to people who may also delete there.
+
+An interrupted attachment upload is recognized by its extension and content. An attachment added by hand to the same page with the same extension and content in that moment would be taken over as well.
 
 ## Dry runs
 

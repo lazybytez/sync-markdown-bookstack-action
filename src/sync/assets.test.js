@@ -982,3 +982,143 @@ test("plans no intent update in a dry run", async () => {
             .filter((operation) => operation.endsWith(" page")),
     ).toEqual(["created page", "updated page"]);
 });
+
+/**
+ * Simulates a page with the attachment API of BookStack.
+ */
+function attachmentSetup(markdown, firstId = 70) {
+    const fixture = setup(markdown);
+    const attachments = [];
+    const pageRequest = fixture.read.getMockImplementation();
+    fixture.read.mockImplementation(async (method, path, options) => {
+        const replaced = /^\/attachments\/(\d+)$/.exec(path);
+        if (method === "POST" && path === "/attachments") {
+            const { body } = options;
+            const attachment = {
+                id: firstId + attachments.length,
+                name: body.get("name"),
+                extension: body.get("name").split(".").pop(),
+                uploaded_to: Number(body.get("uploaded_to")),
+                external: false,
+                bytes: Buffer.from(await body.get("file").arrayBuffer()),
+            };
+            attachments.push(attachment);
+            return attachment;
+        }
+        if (method === "POST" && replaced) {
+            const attachment = attachments.find(
+                ({ id }) => id === Number(replaced[1]),
+            );
+            expect(options.body.get("_method")).toBe("PUT");
+            attachment.bytes = Buffer.from(
+                await options.body.get("file").arrayBuffer(),
+            );
+            return attachment;
+        }
+        if (method === "DELETE" && replaced) {
+            attachments.splice(
+                attachments.findIndex(({ id }) => id === Number(replaced[1])),
+                1,
+            );
+            return undefined;
+        }
+        return pageRequest(method, path, options);
+    });
+    fixture.list.mockImplementation(async (path) =>
+        path.startsWith("/attachments") ? attachments : fixture.gallery,
+    );
+    return {
+        ...fixture,
+        attachments: ["**/*.pdf"],
+        uploaded: attachments,
+    };
+}
+
+test("uploads a linked file that matches the attachment globs and links the attachment", async () => {
+    await writeFile(join(workspace, "docs", "setup.pdf"), "PDF one");
+    const fixture = attachmentSetup(
+        "[Setup](setup.pdf) and [again](./setup.pdf) and [code](img/setup.png)",
+    );
+
+    await expect(syncPageWithAssets(fixture)).resolves.toMatchObject({
+        status: "created",
+    });
+    expect(fixture.uploaded).toHaveLength(1);
+    expect(fixture.uploaded[0]).toMatchObject({
+        name: "setup.pdf",
+        uploaded_to: 42,
+        bytes: Buffer.from("PDF one"),
+    });
+    const { markdown, tags } = fixture.read.mock.calls.at(-1)[2].body;
+    expect(markdown).toBe(
+        "[Setup](https://bookstack.example/attachments/70) and [again](https://bookstack.example/attachments/70) and [code](img/setup.png)",
+    );
+    expect(tags).toContainEqual(
+        expect.objectContaining({
+            name: "sync-asset",
+            value: expect.stringMatching(/^a1:70:/),
+        }),
+    );
+
+    fixture.read.mockClear();
+    await expect(syncPageWithAssets(fixture)).resolves.toMatchObject({
+        status: "skipped",
+    });
+    expect(fixture.read).not.toHaveBeenCalled();
+});
+
+test("replaces a changed attachment in place and reports one that is no longer linked", async () => {
+    await writeFile(join(workspace, "docs", "setup.pdf"), "PDF one");
+    const fixture = attachmentSetup("[Setup](setup.pdf)");
+    await syncPageWithAssets(fixture);
+
+    await writeFile(join(workspace, "docs", "setup.pdf"), "PDF two");
+    await syncPageWithAssets(fixture);
+    expect(fixture.uploaded).toHaveLength(1);
+    expect(fixture.uploaded[0].bytes).toEqual(Buffer.from("PDF two"));
+
+    fixture.page.markdown = "No attachment";
+    const result = await syncPageWithAssets(fixture);
+    expect(result.unusedAssets).toEqual([
+        expect.objectContaining({ kind: "attachment", id: 70 }),
+    ]);
+});
+
+test("does not upload files outside the attachment globs", async () => {
+    await writeFile(join(workspace, "docs", "notes.txt"), "Notes");
+    const fixture = attachmentSetup("[Notes](notes.txt)");
+
+    await syncPageWithAssets(fixture);
+    expect(fixture.uploaded).toEqual([]);
+});
+
+test("keeps an image and an attachment apart when they have the same ID", async () => {
+    await writeFile(join(workspace, "docs", "setup.pdf"), "PDF one");
+    const fixture = attachmentSetup(
+        "![Setup](img/setup.png) [Setup](setup.pdf)",
+        39,
+    );
+    await syncPageWithAssets(fixture);
+    expect(fixture.gallery[0].id).toBe(fixture.uploaded[0].id);
+
+    fixture.read.mockClear();
+    await expect(syncPageWithAssets(fixture)).resolves.toMatchObject({
+        status: "skipped",
+    });
+    expect(fixture.read).not.toHaveBeenCalled();
+});
+
+test("uploads an image inside an attachment link and rewrites both", async () => {
+    await writeFile(join(workspace, "docs", "setup.pdf"), "PDF one");
+    const fixture = attachmentSetup("[![Preview](img/setup.png)](setup.pdf)");
+
+    await syncPageWithAssets(fixture);
+    expect(fixture.read.mock.calls.at(-1)[2].body.markdown).toBe(
+        "[![Preview](https://bookstack.example/setup.png)](https://bookstack.example/attachments/70)",
+    );
+
+    fixture.read.mockClear();
+    await expect(syncPageWithAssets(fixture)).resolves.toMatchObject({
+        status: "skipped",
+    });
+});

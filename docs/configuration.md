@@ -46,6 +46,7 @@ The same configuration can be passed inline. The `|` keeps it as one multi-line 
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `targets` | Yes | Non-empty list of targets. |
+| `attachments` | No | Globs of the files that are uploaded as attachments when a page links them, relative to the repository root. See [images and attachments](#images-and-attachments). |
 | `repo-tag` | No | Value that marks the pages of this repository. Defaults to the repository name, such as `owner/repository`. `false` disables the marker and orphan cleanup. Set it explicitly if the repository may be renamed or moved, because a new value creates a second copy of every page. See [several repositories in one book](sync-behavior.md#several-repositories-in-one-book). |
 
 ## Targets
@@ -185,16 +186,31 @@ When the title of a page or the name of a chapter comes from its file or directo
 
 The frontmatter, or `chapter.yaml` for a chapter, overrides both. To keep the number in a title, set the title there, such as `title: "ADR 7: Caching"`. The priority still comes from the name.
 
-## Images
+## Images and attachments
 
-A page can show images from the repository. Link an image with a relative path, such as `![Setup](img/setup.png)`. The action uploads the image to the gallery of the page and points the link to the upload.
+A page can show images and offer files from the repository. Link them with a relative path. The action uploads each file to the page and points the link to the upload.
 
-The gallery accepts JPEG, PNG, GIF, WebP and AVIF. BookStack does not accept SVG.
+| Link in the Markdown | Becomes |
+| --- | --- |
+| An image, such as `![Setup](img/setup.png)` | An image in the gallery of the page. The gallery accepts JPEG, PNG, GIF, WebP and AVIF. BookStack does not accept SVG. |
+| A link to a file that matches `attachments`, such as `[Specification](files/spec.pdf)` | An attachment of the page. It keeps its file name. |
 
-An image fails its page unless it meets these rules.
+Images are always uploaded. Other files are uploaded only when they match one of the `attachments` globs.
+
+```yaml
+attachments:
+    - "files/**"
+    - "**/*.pdf"
+targets:
+    - path: docs
+      book-slug: handbook
+```
+
+A file fails its page unless it meets these rules.
 
 - It is inside the repository and outside `.git`.
 - It is at most 50 MB, the default limit of BookStack.
-- Its content matches its extension.
+- An image has content that matches its extension.
+- An attachment has an extension of at most 8 letters or digits.
 
-Every page gets its own copy of an image, also when several pages link the same file. [Sync behavior](sync-behavior.md#images) explains when an image is uploaded again or deleted.
+Every page gets its own copy of a file, also when several pages link it. [Sync behavior](sync-behavior.md#images-and-attachments) explains when a file is uploaded again or deleted.

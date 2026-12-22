@@ -12,6 +12,7 @@ const image = {
     extension: "png",
     nonce: NONCE,
 };
+const attachment = { ...image, kind: "attachment", id: 1, extension: "pdf" };
 const tracking = [
     { name: "sync-source", value: "docs/guide.md" },
     { name: "sync-hash", value: "hash" },
@@ -34,6 +35,13 @@ function setup({ page = {}, records = [image] } = {}) {
         url: "https://bookstack.example/uploads/sync.png",
         thumbs: { gallery: "https://bookstack.example/uploads/thumb.png" },
     };
+    const file = {
+        id: 1,
+        name: "spec.pdf",
+        extension: "pdf",
+        uploaded_to: 42,
+        external: false,
+    };
     const request = vi.fn(async (method, path) => {
         if (method === "GET" && path === "/pages/42") {
             return current;
@@ -43,9 +51,10 @@ function setup({ page = {}, records = [image] } = {}) {
         }
         return undefined;
     });
+    const list = vi.fn(async () => [file]);
     return {
         options: {
-            client: { request },
+            client: { request, list },
             baseUrl: "https://bookstack.example",
             pageId: 42,
             source: "docs/guide.md",
@@ -73,6 +82,18 @@ test("deletes an unused upload and removes its record from the page", async () =
         ["DELETE", "/image-gallery/39", undefined],
         ["PUT", "/pages/42", { tags: tracking }],
     ]);
+});
+
+test("deletes an attachment whose URL only starts the URL of another one", async () => {
+    const { options, request } = setup({
+        records: [attachment],
+        page: {
+            html: '<a href="https://bookstack.example/attachments/12">x</a>',
+        },
+    });
+
+    await deleteUnusedAssets(options);
+    expect(writes(request)[0]).toEqual(["DELETE", "/attachments/1", undefined]);
 });
 
 test.each([

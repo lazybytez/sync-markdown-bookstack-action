@@ -7,6 +7,7 @@ export const KIND = Object.freeze({
     chapter: "chapter",
     page: "page",
     image: "image",
+    attachment: "attachment",
 });
 
 /**
@@ -39,6 +40,7 @@ export const ENDPOINTS = Object.freeze({
     [KIND.chapter]: "/chapters",
     [KIND.page]: "/pages",
     [KIND.image]: "/image-gallery",
+    [KIND.attachment]: "/attachments",
 });
 
 const UNREPORTED = Symbol("unreported");

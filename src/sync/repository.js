@@ -27,6 +27,7 @@ import { createWriteController } from "./writes.js";
  * @property {string[]} targetPaths Real paths of all targets, for cleanup.
  * @property {string} baseUrl Base URL of the BookStack installation, without
  *   a trailing slash.
+ * @property {string[]} attachments Globs of the files uploaded as attachments.
  */
 
 /**
@@ -191,7 +192,7 @@ function withoutPageRecords(perform) {
 
 /**
  * Syncs files as pages at the book level, or inside `chapterId` when given,
- * together with the local images they link to.
+ * together with the local images and attachments they link to.
  *
  * Uploads that a page no longer uses are kept for cleanup.
  * @param {SyncContext} context
@@ -210,6 +211,7 @@ async function syncPages(context, run, files, chapterId) {
                 file: page.path,
                 workspace: context.workspace,
                 baseUrl: context.baseUrl,
+                attachments: context.attachments,
                 dryRun: context.dryRun,
                 chapterId,
                 adoptWithin: run.target.chapterId,
@@ -379,7 +381,7 @@ async function cleanupTargets(context, connected, runs) {
  * @param {{request: Function}} options.client
  * @param {Awaited<ReturnType<import("../config/targets.js").loadTargets>>} options.configuration
  * @param {string} options.baseUrl Base URL of the BookStack installation,
- *   for links to uploads.
+ *   for links to attachments.
  * @param {string|false} options.repoTag
  * @param {boolean} options.deleteOrphans
  * @param {boolean} options.dryRun
@@ -391,6 +393,7 @@ export async function syncRepository({ configuration, ...settings }) {
         ...settings,
         workspace: await realpath(configuration.cwd),
         baseUrl: settings.baseUrl?.replace(/\/+$/, ""),
+        attachments: configuration.attachments ?? [],
     };
     const runs = await prepareTargets(context, configuration);
     rejectDuplicateIds(runs);

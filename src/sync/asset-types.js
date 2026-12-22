@@ -1,4 +1,4 @@
-import { IMAGE_TYPES } from "./asset-formats.js";
+import { IMAGE_TYPES, sha256 } from "./asset-formats.js";
 import { ENDPOINTS, KIND } from "./operations.js";
 
 /**
@@ -7,11 +7,12 @@ import { ENDPOINTS, KIND } from "./operations.js";
 export const GALLERY_TYPE = "gallery";
 
 const LINKABLE_PROTOCOLS = Object.freeze(["http:", "https:"]);
+const DEFAULT_MEDIA_TYPE = "application/octet-stream";
 
 /**
  * @typedef {object} AssetType How one kind of upload is named, sent, matched
- *   and linked. `IMAGE` implements it.
- * @property {string} kind `KIND.image`.
+ *   and linked. `IMAGE` and `ATTACHMENT` implement it.
+ * @property {string} kind `KIND.image` or `KIND.attachment`.
  * @property {(record: object, local?: object) => string} nameOf The name of
  *   the upload in BookStack.
  * @property {(local: object, record: object, pageId: number, previous?: object) => FormData} form
@@ -47,7 +48,7 @@ export function hasLinkableUrl(image) {
 
 function fileBlob(local) {
     return new Blob([local.bytes], {
-        type: IMAGE_TYPES[local.extension],
+        type: IMAGE_TYPES[local.extension] ?? DEFAULT_MEDIA_TYPE,
     });
 }
 
@@ -124,11 +125,85 @@ const IMAGE = Object.freeze({
 });
 
 /**
+ * Attachments keep the file name, because readers see it. An interrupted
+ * upload is found by its extension and its content instead, and every
+ * attachment can be linked.
+ * @type {AssetType}
+ */
+const ATTACHMENT = Object.freeze({
+    kind: KIND.attachment,
+
+    nameOf(_record, local) {
+        return local.name;
+    },
+
+    form(local, _record, pageId, previous) {
+        const body = new FormData();
+        body.set("name", local.name);
+        if (previous) {
+            body.set("_method", "PUT");
+        } else {
+            body.set("uploaded_to", String(pageId));
+        }
+        body.set("file", fileBlob(local), local.name);
+        return body;
+    },
+
+    matches(item, record, pageId) {
+        return (
+            item?.id === record.id &&
+            item.uploaded_to === pageId &&
+            item.external === false &&
+            (item.extension ?? "").toLowerCase() === record.extension
+        );
+    },
+
+    isUsable() {
+        return true;
+    },
+
+    urlOf(item, baseUrl) {
+        return `${baseUrl}/attachments/${item.id}`;
+    },
+
+    urlsOf(item, baseUrl) {
+        return [ATTACHMENT.urlOf(item, baseUrl)];
+    },
+
+    async read(client, id) {
+        const [item] = await client.list(
+            `${ENDPOINTS.attachment}?filter%5Bid%5D=${id}`,
+        );
+        return item;
+    },
+
+    async findPending(client, items, intent, pageId) {
+        const candidates = items.filter(
+            (item) =>
+                Number.isSafeInteger(item.id) &&
+                ATTACHMENT.matches(item, { ...intent, id: item.id }, pageId),
+        );
+        const matches = [];
+        for (const item of candidates) {
+            const { content } = await client.request(
+                "GET",
+                `${ENDPOINTS.attachment}/${item.id}`,
+            );
+            if (sha256(Buffer.from(content ?? "", "base64")) === intent.hash) {
+                matches.push(item);
+            }
+        }
+        return singlePending(KIND.attachment, matches, ATTACHMENT.isUsable);
+    },
+});
+
+/**
  * The upload types by kind.
  * @type {Readonly<Record<string, AssetType>>}
  */
 export const ASSET_TYPES = Object.freeze({
     [KIND.image]: IMAGE,
+    [KIND.attachment]: ATTACHMENT,
 });
 
 /**
