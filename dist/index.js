@@ -79059,6 +79059,7 @@ init_main();
 const CHROME = Browser$2.CHROMEHEADLESSSHELL;
 const CACHE_DIRECTORY = "sync-markdown-bookstack-action";
 const MISSING_LIBRARY = /error while loading shared libraries: ([^:\s]+)/;
+const SANDBOX_BLOCKED = /sandbox|namespace/i;
 const TIMEOUT = 6e4;
 const CHROME_ARGS = Object.freeze(["--disable-dev-shm-usage"]);
 const NO_SANDBOX = "--no-sandbox";
@@ -79096,16 +79097,16 @@ async function provideChrome(env, download) {
 }
 function startError(error) {
 	const library = MISSING_LIBRARY.exec(error.message)?.[1];
-	return /* @__PURE__ */ new Error(library ? `Chrome needs the system library ${library}, which the runner does not have` : `Chrome could not start: ${firstLine(error)}`);
+	return new Error(library ? `Chrome needs the system library ${library}, which the runner does not have` : `Chrome could not start: ${firstLine(error)}`, { cause: error });
 }
 /**
 * Starts Chrome with an environment that holds none of the action's inputs,
 * since those include the API token.
 *
 * Some runners do not allow the sandbox of Chrome, such as containers. Chrome
-* is started without it there.
+* is started without it there, and the log says so.
 */
-async function startChrome({ env, download, launch }) {
+async function startChrome({ env, log, download, launch }) {
 	const options = {
 		executablePath: await provideChrome(env, download),
 		protocolTimeout: TIMEOUT,
@@ -79115,33 +79116,33 @@ async function startChrome({ env, download, launch }) {
 			HOME: tmpdir()
 		}
 	};
+	const start = (args) => launch({
+		...options,
+		args
+	}).catch((error) => {
+		throw startError(error);
+	});
 	try {
-		return await launch({
-			...options,
-			args: [...CHROME_ARGS]
-		});
-	} catch {
-		const args = [...CHROME_ARGS, NO_SANDBOX];
-		return launch({
-			...options,
-			args
-		}).catch((error) => {
-			throw startError(error);
-		});
+		return await start([...CHROME_ARGS]);
+	} catch (error) {
+		if (!SANDBOX_BLOCKED.test(error.cause.message)) throw error;
 	}
+	log("Chrome runs without its sandbox, because the runner does not allow it");
+	return start([...CHROME_ARGS, NO_SANDBOX]);
 }
 /**
 * Creates a renderer that draws Mermaid diagrams with Chrome.
 *
-* Chrome is downloaded and started for the first diagram. Every diagram gets its own page
-* without network access.
+* Chrome is downloaded and started for the first diagram. Every diagram gets
+* its own page without network access.
 * @param {object} options
 * @param {string} options.script The script built from `page.js`.
+* @param {(message: string) => void} options.log
 * @param {Record<string, string|undefined>} [options.env]
 * @param {typeof install} [options.download]
 * @param {typeof puppeteer.launch} [options.launch]
 */
-function createMermaidRenderer({ script, env = process.env, download = install, launch = (options) => puppeteer.launch(options) }) {
+function createMermaidRenderer({ script, log, env = process.env, download = install, launch = (options) => puppeteer.launch(options) }) {
 	let browser;
 	async function draw(page, source) {
 		await page.setOfflineMode(true);
@@ -79164,6 +79165,7 @@ function createMermaidRenderer({ script, env = process.env, download = install, 
 		async render(source) {
 			browser ??= startChrome({
 				env,
+				log,
 				download,
 				launch
 			});
@@ -107318,7 +107320,10 @@ async function runSync(actions, { fetch, cwd, repository, mermaidScript, ...sett
 		tokenSecret,
 		fetch
 	});
-	const diagrams = configuration.mermaid ? createMermaidRenderer({ script: mermaidScript }) : void 0;
+	const diagrams = configuration.mermaid ? createMermaidRenderer({
+		script: mermaidScript,
+		log: actions.info
+	}) : void 0;
 	try {
 		return await syncRepository({
 			client,

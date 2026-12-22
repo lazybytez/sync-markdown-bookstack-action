@@ -66,7 +66,7 @@ async function runSync(
     });
 
     const diagrams = configuration.mermaid
-        ? createMermaidRenderer({ script: mermaidScript })
+        ? createMermaidRenderer({ script: mermaidScript, log: actions.info })
         : undefined;
     try {
         return await syncRepository({
