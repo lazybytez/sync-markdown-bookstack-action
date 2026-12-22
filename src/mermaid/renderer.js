@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, install } from "@puppeteer/browsers";
-import puppeteer, { PUPPETEER_REVISIONS } from "puppeteer-core";
+import puppeteer, { ProtocolError, PUPPETEER_REVISIONS } from "puppeteer-core";
 
 const CHROME = Browser.CHROMEHEADLESSSHELL;
 const CACHE_DIRECTORY = "sync-markdown-bookstack-action";
@@ -87,6 +87,17 @@ async function startChrome({ env, log, download, launch }) {
     return start([...CHROME_ARGS, NO_SANDBOX]);
 }
 
+function drawError(error) {
+    if (error instanceof ProtocolError && error.message.includes("timed out")) {
+        return new Error(
+            `Mermaid did not finish the diagram within ${TIMEOUT / 1000} seconds`,
+        );
+    }
+    return new Error(
+        `Mermaid could not render the diagram: ${firstLine(error)}`,
+    );
+}
+
 /**
  * Creates a renderer that draws Mermaid diagrams with Chrome.
  *
@@ -115,9 +126,7 @@ export function createMermaidRenderer({
         try {
             await page.evaluate((text) => globalThis.drawDiagram(text), source);
         } catch (error) {
-            throw new Error(
-                `Mermaid could not render the diagram: ${firstLine(error)}`,
-            );
+            throw drawError(error);
         }
         const diagram = await page.$("svg");
         return Buffer.from(await diagram.screenshot({ type: "png" }));
