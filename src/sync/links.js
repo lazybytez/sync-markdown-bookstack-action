@@ -1,4 +1,5 @@
 import { lstat, realpath } from "node:fs/promises";
+import { isChapterTarget } from "../config/targets.js";
 import { isGitMetadata, isMissingPath, isWithin } from "../config/workspace.js";
 import { hasAnchor, resolveAnchor } from "./anchors.js";
 import { isAttachment } from "./asset-formats.js";
@@ -60,7 +61,7 @@ export function repositoryLocation(env) {
     };
 }
 
-function isPageId(id) {
+function isEntityId(id) {
     return Number.isSafeInteger(id) && id > 0;
 }
 
@@ -108,9 +109,9 @@ function indexRuns(runs) {
         if (root) {
             directories.set(
                 root,
-                run.target.chapterId === undefined
-                    ? { kind: TARGET.book, run }
-                    : { kind: TARGET.chapter, run, directory: root },
+                isChapterTarget(run.target)
+                    ? { kind: TARGET.chapter, run, directory: root }
+                    : { kind: TARGET.book, run },
             );
         }
     }
@@ -289,7 +290,7 @@ export function createLinkIndex(options) {
 
     async function pageUrl(from, target, fragment) {
         const id = pageIdOf(target);
-        if (!isPageId(id)) {
+        if (!isEntityId(id)) {
             return repositoryUrl(target.page.source, TARGET.file, fragment);
         }
         const url = `${baseUrl}/link/${id}`;
@@ -300,7 +301,7 @@ export function createLinkIndex(options) {
 
     async function chapterUrl(target) {
         const id = chapterIdOf(target);
-        const chapter = isPageId(id) ? await chapterSlugsOf(id) : undefined;
+        const chapter = isEntityId(id) ? await chapterSlugsOf(id) : undefined;
         if (!chapter) {
             return repositoryUrl(sourceOf(target.directory), TARGET.directory);
         }
@@ -324,7 +325,7 @@ export function createLinkIndex(options) {
      */
     async function ownAnchor(from, fragment) {
         const id = pageIdOf(from);
-        if (!isPageId(id)) {
+        if (!isEntityId(id)) {
             return undefined;
         }
         const anchor = await anchorFor(from, from, id, fragment);

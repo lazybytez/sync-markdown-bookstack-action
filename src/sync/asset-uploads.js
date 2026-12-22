@@ -213,8 +213,8 @@ async function sendAsset(context, local, record, previous) {
 }
 
 /**
- * Reads a page again and returns it only if this repository still tracks it
- * for `source`.
+ * Reads a page again and returns it only if this repository still tracks it,
+ * and for `source` when one is given.
  */
 export async function reloadTrackedPage(client, pageId, source, repoTag) {
     const page = await client.request("GET", `${ENDPOINTS.page}/${pageId}`);
@@ -222,7 +222,7 @@ export async function reloadTrackedPage(client, pageId, source, repoTag) {
     const tracked =
         page?.id === pageId &&
         ownsTracking(tracking, repoTag) &&
-        tracking.source === source;
+        (source === undefined || tracking.source === source);
     return tracked ? page : undefined;
 }
 

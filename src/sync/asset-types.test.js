@@ -96,14 +96,20 @@ test("finds a pending attachment by its content", async () => {
     await expect(
         ATTACHMENT.findPending({ request }, [attachment, other], intent, 42),
     ).resolves.toBe(attachment);
+});
+
+test("takes any of several pending attachments with the same content", async () => {
+    const bytes = Buffer.from("License");
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    const request = vi.fn(async () => ({ content: bytes.toString("base64") }));
+    const copy = { ...attachment, id: 40 };
+
     await expect(
         ATTACHMENT.findPending(
             { request },
-            [attachment, { ...attachment, id: 39 }],
-            intent,
+            [attachment, copy],
+            { ...record, extension: "pdf", hash },
             42,
         ),
-    ).rejects.toThrow(
-        "BookStack returned an ambiguous upload for a pending attachment",
-    );
+    ).resolves.toBe(attachment);
 });

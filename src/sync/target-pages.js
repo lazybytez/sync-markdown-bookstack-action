@@ -38,6 +38,14 @@ function withoutPageRecords(perform) {
 }
 
 /**
+ * Wraps a write hook so that no write is recorded.
+ * @param {import("./content-sync.js").Perform} perform
+ */
+function withoutRecords(perform) {
+    return (operation, write) => perform(unreported(operation), write);
+}
+
+/**
  * Syncs files as pages at the book level, or inside `chapterId` when given,
  * together with the local images and attachments they link to.
  *
@@ -83,12 +91,17 @@ export async function syncPages(context, run, files, chapterId) {
  * @param {SyncContext} context
  * @param {TargetRun} run
  * @param {{page: object, chapterId?: number|string, markdown: string}} entry
+ * @param {import("./content-sync.js").Perform} [perform]
  */
-async function syncPageContent(context, run, { page, chapterId, markdown }) {
-    const options = syncOptions(context, run);
+async function syncPageContent(
+    context,
+    run,
+    { page, chapterId, markdown },
+    perform = withoutPageRecords(run.perform),
+) {
     const result = await syncPageWithAssets({
-        ...options,
-        perform: withoutPageRecords(options.perform),
+        ...syncOptions(context, run),
+        perform,
         page: { ...page, markdown },
         file: page.path,
         workspace: context.workspace,
@@ -118,7 +131,8 @@ function combinedStatus(first, second) {
  *
  * A link to a page that the run creates later, or to a heading of a page that
  * the run changes later, is only known once all targets are synced. The
- * report keeps one entry per page.
+ * report keeps one entry per page. A dry run plans the same uploads again, so
+ * it does not report them here.
  * @param {SyncContext} context
  * @param {TargetRun[]} runs
  */
@@ -133,10 +147,12 @@ export async function relinkPages(context, runs) {
                     continue;
                 }
 
-                const result = await syncPageContent(context, run, {
-                    ...entry,
-                    markdown,
-                });
+                const result = await syncPageContent(
+                    context,
+                    run,
+                    { ...entry, markdown },
+                    context.dryRun ? withoutRecords(run.perform) : undefined,
+                );
                 entry.markdown = markdown;
                 entry.result = result;
                 entry.operation.status = combinedStatus(
@@ -154,7 +170,7 @@ export async function relinkPages(context, runs) {
  * Deletes the uploads that the pages of a target no longer use.
  *
  * Like orphan cleanup, this needs `delete-orphans` and a target without
- * failures.
+ * failures. A failed deletion fails only its page.
  * @param {SyncContext} context
  * @param {TargetRun} run
  */
@@ -163,16 +179,20 @@ export async function deleteUnusedUploads(context, run) {
         return;
     }
     for (const { page, result } of run.syncedPages) {
-        await deleteUnusedAssets({
-            pageId: result.id,
-            source: page.source,
-            unusedAssets: result.unusedAssets ?? [],
-            markdown: result.markdown,
-            baseUrl: context.baseUrl,
-            client: context.client,
-            repoTag: context.repoTag,
-            perform: run.perform,
-            dryRun: context.dryRun,
-        });
+        try {
+            await deleteUnusedAssets({
+                pageId: result.id,
+                source: page.source,
+                unusedAssets: result.unusedAssets ?? [],
+                markdown: result.markdown,
+                baseUrl: context.baseUrl,
+                client: context.client,
+                repoTag: context.repoTag,
+                perform: run.perform,
+                dryRun: context.dryRun,
+            });
+        } catch (error) {
+            run.fail(KIND.page, page.source, error);
+        }
     }
 }

@@ -25,12 +25,13 @@ async function file(path, contents) {
  * Book contents carry no tags, an update only changes the fields it sends,
  * the search pages through its results and unknown IDs fail with HTTP 404.
  * Pages render their headings with `bkmrk-` IDs, and books and chapters have
- * slugs. Routes in `failures` throw their message, and routes in `responses`
+ * slugs. Images and attachments belong to a page. Routes in `failures` throw their message, and routes in `responses`
  * return the given body instead.
  * @param {{books?: number[], failures?: object, responses?: object}} [options]
  */
 function fakeBookStack({ books = [12], failures = {}, responses = {} } = {}) {
     const items = [];
+    const uploads = { "image-gallery": [], attachments: [] };
     let nextId = 100;
     const slug = (text) => text.toLowerCase().replaceAll(" ", "-");
     const render = (markdown = "") =>
@@ -173,6 +174,35 @@ function fakeBookStack({ books = [12], failures = {}, responses = {} } = {}) {
         return structuredClone(item);
     }
 
+    function upload(collection, body) {
+        const name = body.get("name");
+        const details =
+            collection === "attachments"
+                ? { external: false, extension: name.split(".").at(-1) }
+                : {
+                      type: "gallery",
+                      url: `https://bookstack.example/uploads/${name}`,
+                  };
+        const item = {
+            id: nextId++,
+            name,
+            uploaded_to: Number(body.get("uploaded_to")),
+            ...details,
+        };
+        uploads[collection].push(item);
+        return item;
+    }
+
+    /** Lists uploads with a filter such as `filter[uploaded_to]=100`. */
+    const list = vi.fn(async (path) => {
+        const { pathname, searchParams } = new URL(path, "http://localhost");
+        const [[filter, value]] = searchParams;
+        const field = /^filter\[(.+)\]$/.exec(filter)[1];
+        return uploads[pathname.slice(1)].filter(
+            (item) => item[field] === Number(value),
+        );
+    });
+
     const request = vi.fn(async (method, path, { body, query } = {}) => {
         const route = `${method} ${path}`;
         if (failures[route]) {
@@ -187,13 +217,23 @@ function fakeBookStack({ books = [12], failures = {}, responses = {} } = {}) {
         if (route === "GET /books" || route === "GET /chapters") {
             return listBySlug(path, query);
         }
-        const [, collection, rawId] = /^\/([a-z]+)(?:\/(\d+))?$/.exec(path);
+        const [, collection, rawId] = /^\/([a-z-]+)(?:\/(\d+))?$/.exec(path);
         const id = Number(rawId);
         if (collection === "books") {
             if (!books.includes(id)) {
                 throw notFound(route);
             }
             return bookContents(id);
+        }
+        if (Object.hasOwn(uploads, collection)) {
+            const stored = uploads[collection];
+            if (method === "POST") {
+                return upload(collection, body);
+            }
+            const index = stored.findIndex((item) => item.id === id);
+            return method === "DELETE"
+                ? void stored.splice(index, 1)
+                : stored[index];
         }
         const type = collection === "pages" ? "page" : "chapter";
         if (method === "POST") {
@@ -212,11 +252,12 @@ function fakeBookStack({ books = [12], failures = {}, responses = {} } = {}) {
         items.splice(items.indexOf(item), 1);
         return undefined;
     });
-    return { items, failures, request, client: { request } };
+    return { items, uploads, failures, request, client: { request, list } };
 }
 
-function configuration(targets) {
+function configuration(targets, attachments) {
     return {
+        attachments,
         targets: targets.map(({ path, ...target }) => ({
             path: join(cwd, path),
             ...target,
@@ -227,10 +268,10 @@ function configuration(targets) {
     };
 }
 
-function sync(bookStack, targets, options = {}) {
+function sync(bookStack, targets, { attachments, ...options } = {}) {
     return syncRepository({
         client: bookStack.client,
-        configuration: configuration(targets),
+        configuration: configuration(targets, attachments),
         repoTag: "org/repo",
         baseUrl: "https://bookstack.example",
         deleteOrphans: false,
@@ -849,4 +890,103 @@ test("links the root of a chapter target to its chapter", async () => {
     expect(markdownOf(bookStack, "Guide")).toBe(
         "[all of ops](https://bookstack.example/books/book-12/chapter/ops)",
     );
+});
+
+const PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XzWQAAAAASUVORK5CYII=",
+    "base64",
+);
+
+test("uploads the files of a page once, although its links are only known later", async () => {
+    await file("docs/setup.png", PNG);
+    await file("docs/spec.txt", "Specification");
+    await file(
+        "docs/intro.md",
+        "# Intro\n\n![Setup](setup.png) [spec](spec.txt) [new](ops/new.md)",
+    );
+    await file("docs/ops/new.md", "# New");
+    const bookStack = fakeBookStack();
+    const targets = [{ path: "docs", bookId: 12 }];
+    const options = { attachments: ["**/*.txt"] };
+
+    const reports = await sync(bookStack, targets, options);
+    const { "image-gallery": images, attachments } = bookStack.uploads;
+    expect(images).toHaveLength(1);
+    expect(attachments).toHaveLength(1);
+    expect(markdownOf(bookStack, "Intro")).toBe(
+        `![Setup](${images[0].url}) [spec](https://bookstack.example/attachments/${attachments[0].id}) [new](https://bookstack.example/link/${bookStack.items.at(-1).id})`,
+    );
+    expect(statuses(reports)).toEqual([
+        "created image docs/setup.png",
+        "created attachment docs/spec.txt",
+        "created page docs/intro.md",
+        "created chapter docs/ops",
+        "created page docs/ops/new.md",
+    ]);
+
+    bookStack.request.mockClear();
+    await sync(bookStack, targets, options);
+    expect(requests(bookStack, "POST")).toEqual([]);
+    expect(requests(bookStack, "PUT")).toEqual([]);
+});
+
+test("plans the upload of a page once in a dry run that links it twice", async () => {
+    await file("docs/setup.png", PNG);
+    await file("docs/intro.md", "# Intro\n\n![Setup](setup.png) [b](z.md)");
+    await file("docs/z.md", "# Zed");
+    const bookStack = fakeBookStack();
+    await bookStack.client.request("POST", "/pages", {
+        body: { name: "Zed", book_id: 12, markdown: "Old" },
+    });
+
+    const reports = await sync(bookStack, [{ path: "docs", bookId: 12 }], {
+        dryRun: true,
+    });
+    expect(statuses(reports)).toEqual([
+        "created image docs/setup.png",
+        "created page docs/intro.md",
+        "adopted page docs/z.md",
+    ]);
+});
+
+test("plans the deletion of an unused upload for a moved page in a dry run", async () => {
+    await file("docs/setup.png", PNG);
+    await file("docs/old.md", "---\nid: a\n---\n# A\n\n![Setup](setup.png)");
+    const bookStack = fakeBookStack();
+    const targets = [{ path: "docs", bookId: 12 }];
+    await sync(bookStack, targets);
+    await rm(join(cwd, "docs", "old.md"));
+    await file("docs/new.md", "---\nid: a\n---\n# A\n\nNo image");
+
+    const reports = await sync(bookStack, targets, {
+        deleteOrphans: true,
+        dryRun: true,
+    });
+    expect(statuses(reports)).toEqual([
+        "updated page docs/new.md",
+        "deleted image docs/new.md",
+    ]);
+    expect(bookStack.uploads["image-gallery"]).toHaveLength(1);
+});
+
+test("fails only the page whose unused upload cannot be deleted", async () => {
+    await file("docs/setup.png", PNG);
+    await file("docs/a.md", "# A\n\n![Setup](setup.png)");
+    await file("docs/b.md", "# B\n\n![Setup](setup.png)");
+    const bookStack = fakeBookStack();
+    const targets = [{ path: "docs", bookId: 12 }];
+    await sync(bookStack, targets);
+    const [first] = bookStack.uploads["image-gallery"];
+    await file("docs/a.md", "# A\n\nText");
+    await file("docs/b.md", "# B\n\nText");
+    bookStack.failures[`DELETE /image-gallery/${first.id}`] = "Forbidden";
+
+    const [report] = await sync(bookStack, targets, { deleteOrphans: true });
+    expect(statuses([report])).toEqual([
+        "updated page docs/a.md",
+        "updated page docs/b.md",
+        "failed page docs/a.md",
+        "deleted image docs/b.md",
+    ]);
+    expect(bookStack.uploads["image-gallery"]).toEqual([first]);
 });

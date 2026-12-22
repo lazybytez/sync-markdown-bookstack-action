@@ -36,7 +36,7 @@ const DEFAULT_MEDIA_TYPE = "application/octet-stream";
  * Markdown can link to.
  * @param {object} image
  */
-export function hasLinkableUrl(image) {
+function hasLinkableUrl(image) {
     const url = URL.parse(image?.url ?? "");
     return (
         url !== null &&
@@ -50,19 +50,6 @@ function fileBlob(local) {
     return new Blob([local.bytes], {
         type: IMAGE_TYPES[local.extension] ?? DEFAULT_MEDIA_TYPE,
     });
-}
-
-/**
- * Returns the only pending upload among the candidates, or fails when there
- * is more than one or it cannot be linked.
- */
-function singlePending(kind, matches, isUsable) {
-    if (matches.length > 1 || (matches[0] && !isUsable(matches[0]))) {
-        throw new Error(
-            `BookStack returned an ambiguous upload for a pending ${kind}`,
-        );
-    }
-    return matches[0];
 }
 
 /**
@@ -120,14 +107,19 @@ const IMAGE = Object.freeze({
                 Number.isSafeInteger(item.id) &&
                 IMAGE.matches(item, { ...intent, id: item.id }, pageId),
         );
-        return singlePending(KIND.image, matches, IMAGE.isUsable);
+        if (matches.length > 1 || (matches[0] && !IMAGE.isUsable(matches[0]))) {
+            throw new Error(
+                "BookStack returned an ambiguous upload for a pending image",
+            );
+        }
+        return matches[0];
     },
 });
 
 /**
  * Attachments keep the file name, because readers see it. An interrupted
- * upload is found by its extension and its content instead, and every
- * attachment can be linked.
+ * upload is found by its extension and its content instead. Attachments that
+ * share both are interchangeable, and every attachment can be linked.
  * @type {AssetType}
  */
 const ATTACHMENT = Object.freeze({
@@ -183,17 +175,16 @@ const ATTACHMENT = Object.freeze({
                 Number.isSafeInteger(item.id) &&
                 ATTACHMENT.matches(item, { ...intent, id: item.id }, pageId),
         );
-        const matches = [];
         for (const item of candidates) {
             const { content } = await client.request(
                 "GET",
                 `${ENDPOINTS.attachment}/${item.id}`,
             );
             if (sha256(Buffer.from(content ?? "", "base64")) === intent.hash) {
-                matches.push(item);
+                return item;
             }
         }
-        return singlePending(KIND.attachment, matches, ATTACHMENT.isUsable);
+        return undefined;
     },
 });
 

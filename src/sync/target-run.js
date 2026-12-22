@@ -93,7 +93,7 @@ export function createTargetRun(target, path) {
         report,
         /** @type {{files: string[], chapters: {directory: string, files: string[]}[]}|undefined} */
         layout: undefined,
-        /** @type {{bookId: number, pages: object[], chapters: object[]}|undefined} */
+        /** @type {{bookId: number, slug: string, pages: object[], chapters: object[]}|undefined} */
         inventory: undefined,
         /** @type {Function|undefined} */
         perform: undefined,

@@ -74,7 +74,13 @@ export async function deleteUnusedAssets(options) {
         return;
     }
 
-    const page = await reloadTrackedPage(client, pageId, source, repoTag);
+    // A dry run does not write the new source of a moved page.
+    const page = await reloadTrackedPage(
+        client,
+        pageId,
+        dryRun ? undefined : source,
+        repoTag,
+    );
     const content = dryRun ? options.markdown : page?.markdown;
     if (!page || typeof content !== "string") {
         return;

@@ -92,3 +92,15 @@ test("names the cause of a missing file without its absolute path", async () => 
         localAssets("![Gone](img/gone.png)", file, workspace),
     ).rejects.toThrow(/^Could not read image "img\/gone\.png": ENOENT$/);
 });
+
+test("accepts an animated PNG", async () => {
+    const animated = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAABAAAAAQAAAAAAAAAAAAEACgAAWn8w0AAAAAxJREFUeJxj+M/AAAADAQEAyf6S7wAAABpmY1RMAAAAAQAAAAEAAAABAAAAAAAAAAAAAQAKAADBDNoEAAAAEGZkQVQAAAACeJxj+M/AAAADAQEAqci99wAAAABJRU5ErkJggg==",
+        "base64",
+    );
+    await writeFile(join(workspace, "docs", "img", "setup.png"), animated);
+
+    await expect(
+        localAssets("![Setup](img/setup.png)", file, workspace),
+    ).resolves.toHaveLength(1);
+});
