@@ -1,16 +1,20 @@
 import { readFile, realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { selectTargetFiles } from "../config/target-files.js";
-import { deleteUnusedAssets } from "./asset-cleanup.js";
-import { syncPageWithAssets } from "./assets.js";
 import { planTargetLayout, readChapterMetadata } from "./chapters.js";
 import { cleanupTarget } from "./cleanup.js";
 import { syncChapter } from "./content-sync.js";
 import { resolveDestination } from "./destinations.js";
 import { findTrackedContent, loadBookInventory } from "./inventory.js";
 import { createLinkIndex } from "./links.js";
-import { isReported, KIND, STATUS, unreported } from "./operations.js";
+import { isReported, KIND, STATUS } from "./operations.js";
 import { parsePage, validatePageIds } from "./page.js";
+import {
+    deleteUnusedUploads,
+    relinkPages,
+    syncOptions,
+    syncPages,
+} from "./target-pages.js";
 import { createTargetRun, repoPath } from "./target-run.js";
 import { createWriteController } from "./writes.js";
 
@@ -166,149 +170,6 @@ async function connectTargets({ client, dryRun }, runs) {
 }
 
 /**
- * Returns the options shared by all sync and cleanup calls of a target.
- * @param {SyncContext} context
- * @param {TargetRun} run
- */
-function syncOptions(context, run) {
-    return {
-        client: context.client,
-        repoTag: context.repoTag,
-        inventory: run.inventory,
-        perform: run.perform,
-        warn: run.warn,
-    };
-}
-
-/**
- * Wraps a write hook so that page writes are not recorded.
- *
- * A page with images can be written several times, so syncPages records only
- * its final result.
- * @param {import("./content-sync.js").Perform} perform
- */
-function withoutPageRecords(perform) {
-    return (operation, write) =>
-        perform(
-            operation.kind === KIND.page ? unreported(operation) : operation,
-            write,
-        );
-}
-
-/**
- * Syncs files as pages at the book level, or inside `chapterId` when given,
- * together with the local images and attachments they link to.
- *
- * Uploads that a page no longer uses are kept for cleanup.
- * @param {SyncContext} context
- * @param {TargetRun} run
- * @param {string[]} files Absolute paths.
- * @param {number|string} [chapterId]
- */
-async function syncPages(context, run, files, chapterId) {
-    for (const page of run.syncablePages(files)) {
-        try {
-            const markdown = await context.links.rewrite(page, run);
-            const result = await syncPageContent(context, run, {
-                page,
-                chapterId,
-                markdown,
-            });
-            const operation = {
-                status: result.status,
-                kind: KIND.page,
-                source: page.source,
-                name: page.name,
-                id: result.id,
-            };
-            run.record(operation);
-            run.syncedPages.push({
-                page,
-                chapterId,
-                markdown,
-                operation,
-                result,
-            });
-        } catch (error) {
-            run.fail(KIND.page, page.source, error);
-        }
-    }
-}
-
-/**
- * Syncs a page with the given Markdown and its uploads, and notes its ID
- * for links from other pages.
- * @param {SyncContext} context
- * @param {TargetRun} run
- * @param {{page: object, chapterId?: number|string, markdown: string}} entry
- */
-async function syncPageContent(context, run, { page, chapterId, markdown }) {
-    const options = syncOptions(context, run);
-    const result = await syncPageWithAssets({
-        ...options,
-        perform: withoutPageRecords(options.perform),
-        page: { ...page, markdown },
-        file: page.path,
-        workspace: context.workspace,
-        baseUrl: context.baseUrl,
-        attachments: context.attachments,
-        kroki: context.kroki,
-        dryRun: context.dryRun,
-        chapterId,
-        adoptWithin: run.target.chapterId,
-    });
-    context.links.notePage(page.path, result, result.status !== STATUS.skipped);
-    return result;
-}
-
-/**
- * Returns the status of a page that was synced twice in one run.
- */
-function combinedStatus(first, second) {
-    if (first !== STATUS.skipped || second === STATUS.skipped) {
-        return first;
-    }
-    return STATUS.updated;
-}
-
-/**
- * Syncs the pages again whose links changed after they were written.
- *
- * A link to a page that the run creates later, or to a heading of a page that
- * the run changes later, is only known once all targets are synced. The
- * report keeps one entry per page.
- * @param {SyncContext} context
- * @param {TargetRun[]} runs
- */
-async function relinkPages(context, runs) {
-    for (const run of runs) {
-        for (const entry of run.syncedPages) {
-            try {
-                const markdown = await context.links.rewrite(entry.page, run, {
-                    report: true,
-                });
-                if (markdown === entry.markdown) {
-                    continue;
-                }
-
-                const result = await syncPageContent(context, run, {
-                    ...entry,
-                    markdown,
-                });
-                entry.markdown = markdown;
-                entry.result = result;
-                entry.operation.status = combinedStatus(
-                    entry.operation.status,
-                    result.status,
-                );
-            } catch (error) {
-                run.fail(KIND.page, entry.page.source, error);
-            }
-        }
-    }
-}
-
-/**
  * Syncs the chapter of a first-level directory, then its pages.
  *
  * If the chapter fails, its pages are skipped and fail with the same reason.
@@ -392,33 +253,6 @@ function bookFailures(runs) {
         failed.map((run) => run.inventory?.bookId ?? run.target.bookId),
     );
     return (bookId) => bookIds.has(undefined) || bookIds.has(bookId);
-}
-
-/**
- * Deletes the uploads that the pages of a target no longer use.
- *
- * Like orphan cleanup, this needs `delete-orphans` and a target without
- * failures.
- * @param {SyncContext} context
- * @param {TargetRun} run
- */
-async function deleteUnusedUploads(context, run) {
-    if (!context.deleteOrphans || run.failed) {
-        return;
-    }
-    for (const { page, result } of run.syncedPages) {
-        await deleteUnusedAssets({
-            pageId: result.id,
-            source: page.source,
-            unusedAssets: result.unusedAssets ?? [],
-            markdown: result.markdown,
-            baseUrl: context.baseUrl,
-            client: context.client,
-            repoTag: context.repoTag,
-            perform: run.perform,
-            dryRun: context.dryRun,
-        });
-    }
 }
 
 /**

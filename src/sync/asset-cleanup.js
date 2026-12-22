@@ -1,30 +1,9 @@
 import { mentionsUrl } from "./asset-formats.js";
-import { assetRecords, assetTag } from "./asset-ledger.js";
+import { assetTag, isRecorded } from "./asset-ledger.js";
 import { ASSET_TYPES } from "./asset-types.js";
+import { reloadTrackedPage } from "./asset-uploads.js";
 import { ENDPOINTS, KIND, STATUS, unreported } from "./operations.js";
-import { ASSET_TAGS, ownsTracking, readTracking } from "./tracking.js";
-
-/**
- * Reads a page again and returns it only if this repository still tracks it
- * for `source`.
- */
-async function reloadTrackedPage(client, pageId, source, repoTag) {
-    const page = await client.request("GET", `${ENDPOINTS.page}/${pageId}`);
-    const tracking = page ? readTracking(page) : {};
-    const tracked =
-        page?.id === pageId &&
-        ownsTracking(tracking, repoTag) &&
-        tracking.source === source;
-    return tracked ? page : undefined;
-}
-
-function isStillRecorded(tags, record) {
-    const current = assetRecords(record.kind, tags).get(record.id);
-    return (
-        current !== undefined &&
-        assetTag(current).value === assetTag(record).value
-    );
-}
+import { ASSET_TAGS } from "./tracking.js";
 
 /**
  * Checks whether any of the texts links to one of the URLs of an upload.
@@ -105,7 +84,7 @@ export async function deleteUnusedAssets(options) {
     const texts = dryRun ? [content] : [content, page.html, page.raw_html];
     const deleted = [];
     for (const record of unusedAssets) {
-        if (!isStillRecorded(page.tags, record)) {
+        if (!isRecorded(page.tags, record)) {
             continue;
         }
 

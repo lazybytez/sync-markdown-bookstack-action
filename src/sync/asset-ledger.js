@@ -171,3 +171,16 @@ export function assetTag({ kind, id, key, hash, extension, nonce }) {
         value: `${CODES[kind]}1:${id}:${key}:${hash}:${extension}:${nonce}`,
     };
 }
+
+/**
+ * Checks whether the tags of a page still hold exactly this upload record.
+ * @param {{name: string, value: string}[]|undefined} tags
+ * @param {AssetRecord} record
+ */
+export function isRecorded(tags, record) {
+    const current = assetRecords(record.kind, tags).get(record.id);
+    return (
+        current !== undefined &&
+        assetTag(current).value === assetTag(record).value
+    );
+}

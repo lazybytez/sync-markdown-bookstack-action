@@ -1,5 +1,5 @@
 import { lstat, realpath } from "node:fs/promises";
-import { isGitMetadata, isWithin } from "../config/workspace.js";
+import { isGitMetadata, isMissingPath, isWithin } from "../config/workspace.js";
 import { hasAnchor, resolveAnchor } from "./anchors.js";
 import { isAttachment } from "./asset-formats.js";
 import {
@@ -26,8 +26,6 @@ const TARGET = Object.freeze({
 
 /** Kinds of Git ref that GitHub Actions names in `GITHUB_REF_NAME`. */
 const NAMED_REFS = ["branch", "tag"];
-
-const MISSING_PATH_CODES = ["ENOENT", "ENOTDIR"];
 
 /**
  * @typedef {object} RepositoryLocation Where the files of the repository can
@@ -234,7 +232,7 @@ export function createLinkIndex(options) {
         try {
             canonical = await realpath(path);
         } catch (error) {
-            if (MISSING_PATH_CODES.includes(error.code)) {
+            if (isMissingPath(error)) {
                 return { kind: TARGET.missing };
             }
             throw error;
