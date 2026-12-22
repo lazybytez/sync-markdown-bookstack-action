@@ -14,9 +14,9 @@ import { lstat as lstat$1, open as open$1, readFile, readdir as readdir$2, readl
 import * as child from "child_process";
 import { basename, dirname, extname, isAbsolute, join as join$1, posix, relative, resolve, sep, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash, randomUUID } from "node:crypto";
 import * as c from "node:fs";
 import { constants as constants$1 } from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
 // \0rolldown/runtime.js
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -25470,8 +25470,8 @@ function targetLabel({ path, bookId, bookSlug, chapterId, chapterSlug }) {
 /**
 * Describes an operation in one line, such as `created page docs/guide.md`.
 */
-function describe({ status, kind, source }) {
-	return `${status} ${kind} ${source}`;
+function describe({ status, kind, source, upload }) {
+	return upload ? `${status} ${kind} ${upload} of ${source}` : `${status} ${kind} ${source}`;
 }
 /**
 * Keeps a log message on one line. The runner reads log lines that start with
@@ -29541,6 +29541,474 @@ async function selectTargetFiles({ targets, source, cwd }, { continueOnError = f
 	const failed = results.find(({ error }) => error);
 	if (failed && !continueOnError) throw failed.error;
 	return results;
+}
+// src/sync/asset-formats.js
+/**
+* Image formats the sync uploads, by file extension, with their media type.
+* These are the formats that the BookStack gallery accepts.
+*/
+const IMAGE_TYPES = Object.freeze({
+	jpg: "image/jpeg",
+	jpeg: "image/jpeg",
+	png: "image/png",
+	gif: "image/gif",
+	webp: "image/webp",
+	avif: "image/avif"
+});
+/**
+* Returns the SHA-256 hash of a text or file content as hex.
+* @param {string|Buffer} value
+*/
+function sha256(value) {
+	return createHash("sha256").update(value).digest("hex");
+}
+// src/sync/tracking.js
+/**
+* BookStack tag names that link a page or chapter to its repository source.
+*/
+const TRACKING_TAGS = Object.freeze({
+	source: "sync-source",
+	hash: "sync-hash",
+	repo: "sync-repo",
+	id: "sync-id"
+});
+/**
+* BookStack tag names that record the uploads of a page. Images cannot carry
+* tags, so their page does.
+*/
+const ASSET_TAGS = Object.freeze({
+	record: "sync-asset",
+	pending: "sync-asset-pending"
+});
+const RESERVED_TAGS = [...Object.values(TRACKING_TAGS), ...Object.values(ASSET_TAGS)];
+const trackingFields = new Map(Object.entries(TRACKING_TAGS).map(([field, name]) => [name, field]));
+const tagList = new Intl.ListFormat("en", { type: "conjunction" });
+/**
+* Reads the tracking tags of a page or chapter into `source`, `hash`, `repo`
+* and `id`.
+*
+* Tag names are compared case-insensitively, as BookStack does. A field that
+* appears twice sets `ambiguous`, because its owner is unclear.
+* @param {{tags?: {name: string, value: string}[]}} entity
+* @returns {{source?: string, hash?: string, repo?: string, id?: string, ambiguous?: true}}
+*/
+function readTracking(entity) {
+	const tracking = {};
+	for (const tag of entity.tags ?? []) {
+		const field = trackingFields.get(tag.name.toLowerCase());
+		if (!field) continue;
+		if (Object.hasOwn(tracking, field)) tracking.ambiguous = true;
+		tracking[field] = tag.value;
+	}
+	return tracking;
+}
+/**
+* Checks whether tracking names this repository. With repo tags disabled
+* (`false`), only tracking without a repository matches. Ambiguous tracking
+* never matches.
+* @param {ReturnType<typeof readTracking>} tracking
+* @param {string|false} repoTag
+*/
+function hasRepository(tracking, repoTag) {
+	return !tracking.ambiguous && (repoTag === false ? tracking.repo === void 0 : tracking.repo === repoTag);
+}
+/**
+* Checks whether tracking is complete and belongs to this repository, which
+* makes the entity safe to update or delete.
+* @param {ReturnType<typeof readTracking>} tracking
+* @param {string|false} repoTag
+*/
+function ownsTracking(tracking, repoTag) {
+	return Boolean(tracking.source && tracking.hash && hasRepository(tracking, repoTag));
+}
+/**
+* Rejects a source path, stable ID or user tags that would corrupt the
+* tracking tags.
+* @param {{source: string, id?: string, tags: {name: string}[]}} item
+*/
+function checkTrackingInputs(item) {
+	if (item.source !== item.source.trim()) throw new Error("A sync source cannot begin or end with whitespace");
+	if (exceedsTagLength(item.source)) throw new Error(`A sync source can have at most 191 characters`);
+	if (item.id !== void 0 && exceedsTagLength(item.id)) throw new Error(`A page id can have at most 191 characters`);
+	if (item.tags.some(({ name }) => RESERVED_TAGS.includes(name.toLowerCase()))) throw new Error(`Tags named ${tagList.format(RESERVED_TAGS)} are reserved`);
+}
+function contentHash(content) {
+	return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+/**
+* Builds the complete tag list for a page or chapter.
+*
+* It holds the user's tags plus the source, a hash of the content, the
+* repository, the stable ID and the upload records of the page. The hash
+* changes with the content, so comparing tags detects every change.
+* @param {{source: string, id?: string, tags: {name: string, value: string}[], assetTags?: {name: string, value: string}[]}} item
+* @param {object} content The fields sent to BookStack.
+* @param {string|false} repoTag
+*/
+function trackedTags(item, content, repoTag) {
+	checkTrackingInputs(item);
+	const tags = [
+		...item.tags,
+		{
+			name: TRACKING_TAGS.source,
+			value: item.source
+		},
+		{
+			name: TRACKING_TAGS.hash,
+			value: contentHash(content)
+		}
+	];
+	if (repoTag !== false) tags.push({
+		name: TRACKING_TAGS.repo,
+		value: repoTag
+	});
+	if (item.id !== void 0) tags.push({
+		name: TRACKING_TAGS.id,
+		value: item.id
+	});
+	return [...tags, ...item.assetTags ?? []];
+}
+// src/sync/asset-ledger.js
+/**
+* Letter that starts the tag values of each kind of upload.
+*/
+const CODES = Object.freeze({ [KIND.image]: "i" });
+/**
+* The kinds of upload that a page records.
+*/
+const ASSET_KINDS = Object.freeze(Object.keys(CODES));
+const HASH = "[a-f0-9]{64}";
+const NONCE = "[a-f0-9]{32}";
+const EXTENSIONS = Object.freeze({ [KIND.image]: `(${Object.keys(IMAGE_TYPES).join("|")})` });
+/**
+* Builds the tag value patterns of one kind. Each format carries its
+* version, which is `1` for all of them.
+*/
+function patternsOf(kind) {
+	const code = CODES[kind];
+	const extension = EXTENSIONS[kind];
+	return {
+		record: new RegExp(`^${code}1:(\\d+):(${HASH}):(${HASH}):${extension}:(${NONCE})$`),
+		upload: new RegExp(`^${code}u1:(${HASH}):(${HASH}):${extension}:(${NONCE})$`),
+		replacement: new RegExp(`^${code}r1:(\\d+)$`)
+	};
+}
+const PATTERNS = Object.freeze(Object.fromEntries(ASSET_KINDS.map((kind) => [kind, patternsOf(kind)])));
+function positiveId(text) {
+	const id = Number(text);
+	return Number.isSafeInteger(id) && id > 0 ? id : void 0;
+}
+/**
+* @typedef {object} AssetRecord An upload of a page, as its ledger records
+*   it.
+* @property {string} kind `KIND.image`.
+* @property {number} id ID of the image.
+* @property {string} key Hash of the file's repository path.
+* @property {string} hash Hash of the file contents.
+* @property {string} extension
+* @property {string} nonce Unique part of the upload, which names images.
+*/
+/**
+* Reads the upload records of one kind from the `sync-asset` tags of a page.
+*
+* Malformed tags are ignored. An ID that appears twice is dropped, because
+* its record is ambiguous.
+* @param {string} kind
+* @param {{name: string, value: string}[]} [tags]
+* @returns {Map<number, AssetRecord>}
+*/
+function assetRecords(kind, tags = []) {
+	const records = /* @__PURE__ */ new Map();
+	const ambiguous = /* @__PURE__ */ new Set();
+	for (const { name, value } of tags) {
+		const match = name === ASSET_TAGS.record ? PATTERNS[kind].record.exec(value) : null;
+		const id = match ? positiveId(match[1]) : void 0;
+		if (id === void 0) continue;
+		if (records.has(id)) ambiguous.add(id);
+		const [, , key, hash, extension, nonce] = match;
+		records.set(id, {
+			kind,
+			id,
+			key,
+			hash,
+			extension,
+			nonce
+		});
+	}
+	for (const id of ambiguous) records.delete(id);
+	return records;
+}
+/**
+* @typedef {object} AssetIntent A pending new upload, or a pending
+*   replacement of the upload `replacementId`.
+* @property {string} kind
+* @property {string} [key] Source key of a new upload.
+* @property {string} [hash] Content hash of a new upload.
+* @property {string} [extension] Extension of a new upload.
+* @property {string} [nonce] Unique part of a new upload.
+* @property {number} [replacementId] ID of a replaced upload.
+*/
+/**
+* Reads the pending uploads and replacements of one kind from the
+* `sync-asset-pending` tags of a page.
+* @param {string} kind
+* @param {{name: string, value: string}[]} [tags]
+* @returns {AssetIntent[]}
+*/
+function pendingAssets(kind, tags = []) {
+	const patterns = PATTERNS[kind];
+	const pending = /* @__PURE__ */ new Map();
+	for (const { name, value } of tags) {
+		if (name !== ASSET_TAGS.pending) continue;
+		const replacement = patterns.replacement.exec(value);
+		const replacementId = replacement && positiveId(replacement[1]);
+		if (replacementId) pending.set(replacementId, {
+			kind,
+			replacementId
+		});
+		const upload = patterns.upload.exec(value);
+		if (upload) {
+			const [, key, hash, extension, nonce] = upload;
+			pending.set(nonce, {
+				kind,
+				key,
+				hash,
+				extension,
+				nonce
+			});
+		}
+	}
+	return [...pending.values()];
+}
+/**
+* Creates the intent of a new upload with a unique nonce.
+* @param {{kind: string, key: string, hash: string, extension: string}} asset
+* @returns {AssetIntent}
+*/
+function newAssetIntent({ kind, key, hash, extension }) {
+	return {
+		kind,
+		key,
+		hash,
+		extension,
+		nonce: randomUUID().replaceAll("-", "")
+	};
+}
+/**
+* Builds the `sync-asset-pending` tag of an intent.
+* @param {AssetIntent} intent
+*/
+function pendingAssetTag(intent) {
+	const { kind, key, hash, extension, nonce, replacementId } = intent;
+	const code = CODES[kind];
+	const value = replacementId === void 0 ? `${code}u1:${key}:${hash}:${extension}:${nonce}` : `${code}r1:${replacementId}`;
+	return {
+		name: ASSET_TAGS.pending,
+		value
+	};
+}
+/**
+* Builds the `sync-asset` tag that records an upload.
+* @param {AssetRecord} record
+*/
+function assetTag({ kind, id, key, hash, extension, nonce }) {
+	return {
+		name: ASSET_TAGS.record,
+		value: `${CODES[kind]}1:${id}:${key}:${hash}:${extension}:${nonce}`
+	};
+}
+// src/sync/asset-types.js
+/**
+* Gallery type of the images the sync uploads.
+*/
+const GALLERY_TYPE = "gallery";
+const LINKABLE_PROTOCOLS = Object.freeze(["http:", "https:"]);
+/**
+* @typedef {object} AssetType How one kind of upload is named, sent, matched
+*   and linked. `IMAGE` implements it.
+* @property {string} kind `KIND.image`.
+* @property {(record: object, local?: object) => string} nameOf The name of
+*   the upload in BookStack.
+* @property {(local: object, record: object, pageId: number, previous?: object) => FormData} form
+*   The request body that uploads a file or replaces `previous`.
+* @property {(item: object, record: object, pageId: number) => boolean} matches
+*   Whether an item from BookStack is the upload a record describes.
+* @property {(item: object) => boolean} isUsable Whether the page can link
+*   to the item.
+* @property {(item: object, baseUrl: string) => string} urlOf The URL the
+*   page links to.
+* @property {(item: object, baseUrl: string) => string[]} urlsOf Every URL
+*   that can show the item on a page, which cleanup checks before deleting.
+* @property {(client: object, id: number) => Promise<object|undefined>} read
+*   Reads one upload again.
+* @property {(client: object, items: object[], intent: object, pageId: number) => Promise<object|undefined>} findPending
+*   Finds the upload an interrupted run made for an intent.
+*/
+/**
+* Checks whether an image has an HTTP(S) URL without credentials, which
+* Markdown can link to.
+* @param {object} image
+*/
+function hasLinkableUrl(image) {
+	const url = URL.parse(image?.url ?? "");
+	return url !== null && LINKABLE_PROTOCOLS.includes(url.protocol) && !url.username && !url.password;
+}
+function fileBlob(local) {
+	return new Blob([local.bytes], { type: IMAGE_TYPES[local.extension] });
+}
+/**
+* Returns the only pending upload among the candidates, or fails when there
+* is more than one or it cannot be linked.
+*/
+function singlePending(kind, matches, isUsable) {
+	if (matches.length > 1 || matches[0] && !isUsable(matches[0])) throw new Error(`BookStack returned an ambiguous upload for a pending ${kind}`);
+	return matches[0];
+}
+/**
+* Images go to the gallery of their page. Their name holds the nonce of the
+* upload, so an interrupted upload can be found by its name.
+* @type {AssetType}
+*/
+const IMAGE = Object.freeze({
+	kind: KIND.image,
+	nameOf({ extension, nonce }) {
+		return `sync-${nonce}.${extension}`;
+	},
+	form(local, record, pageId, previous) {
+		const name = IMAGE.nameOf(record);
+		const body = new FormData();
+		body.set("name", name);
+		if (previous) body.set("_method", "PUT");
+		else {
+			body.set("type", GALLERY_TYPE);
+			body.set("uploaded_to", String(pageId));
+		}
+		body.set("image", fileBlob(local), name);
+		return body;
+	},
+	matches(item, record, pageId) {
+		return item?.id === record.id && item.uploaded_to === pageId && item.type === "gallery" && item.name === IMAGE.nameOf(record);
+	},
+	isUsable: hasLinkableUrl,
+	urlOf(item) {
+		return item.url;
+	},
+	urlsOf(item) {
+		return [item?.url, ...Object.values(item?.thumbs ?? {})];
+	},
+	read(client, id) {
+		return client.request("GET", `${ENDPOINTS.image}/${id}`);
+	},
+	async findPending(_client, items, intent, pageId) {
+		const matches = items.filter((item) => Number.isSafeInteger(item.id) && IMAGE.matches(item, {
+			...intent,
+			id: item.id
+		}, pageId));
+		return singlePending(KIND.image, matches, IMAGE.isUsable);
+	}
+});
+/**
+* The upload types by kind.
+* @type {Readonly<Record<string, AssetType>>}
+*/
+const ASSET_TYPES = Object.freeze({ [KIND.image]: IMAGE });
+/**
+* Returns the API path that lists the uploads of one kind on a page.
+* @param {string} kind
+* @param {number} pageId
+*/
+function uploadsPath(kind, pageId) {
+	return `${ENDPOINTS[kind]}?filter%5Buploaded_to%5D=${pageId}`;
+}
+// src/sync/asset-cleanup.js
+/**
+* Reads a page again and returns it only if this repository still tracks it
+* for `source`.
+*/
+async function reloadTrackedPage(client, pageId, source, repoTag) {
+	const page = await client.request("GET", `${ENDPOINTS.page}/${pageId}`);
+	const tracking = page ? readTracking(page) : {};
+	return page?.id === pageId && ownsTracking(tracking, repoTag) && tracking.source === source ? page : void 0;
+}
+function isStillRecorded(tags, record) {
+	const current = assetRecords(record.kind, tags).get(record.id);
+	return current !== void 0 && assetTag(current).value === assetTag(record).value;
+}
+/**
+* Checks whether any of the texts links to one of the URLs of an upload.
+*/
+function isReferenced(urls, texts) {
+	const linkable = urls.filter((url) => typeof url === "string" && url);
+	return texts.some((text) => typeof text === "string" && linkable.some((url) => text.includes(url)));
+}
+/**
+* Removes the records of deleted uploads from the page tags, so the next run
+* finds the page unchanged. The write is not reported, because it only
+* follows up on the deletions.
+* @param {{client: {request: Function}, pageId: number, source: string, perform: Function}} options
+* @param {object} page The page as read before the deletions.
+* @param {import("./asset-ledger.js").AssetRecord[]} deleted
+*/
+async function forgetUploads({ client, pageId, source, perform }, page, deleted) {
+	const gone = new Set(deleted.map((record) => assetTag(record).value));
+	const tags = page.tags.filter(({ name, value }) => !(name === ASSET_TAGS.record && gone.has(value))).map(({ name, value }) => ({
+		name,
+		value
+	}));
+	await perform(unreported({
+		status: STATUS.updated,
+		kind: KIND.page,
+		source,
+		id: pageId
+	}), () => client.request("PUT", `${ENDPOINTS.page}/${pageId}`, { body: { tags } }));
+}
+/**
+* Deletes the images that a page no longer uses.
+*
+* An upload is only deleted while this repository still tracks the page, its
+* ledger still records the upload and no Markdown or HTML of the page links
+* to it. A dry run checks the planned Markdown instead.
+* @param {object} options
+* @param {{request: Function, list: Function}} options.client
+* @param {string} options.baseUrl
+* @param {number} options.pageId
+* @param {string} options.source
+* @param {import("./asset-ledger.js").AssetRecord[]} options.unusedAssets
+*   Records from syncPageWithAssets.
+* @param {string|false} options.repoTag
+* @param {import("./content-sync.js").Perform} options.perform
+* @param {boolean} options.dryRun
+* @param {string} options.markdown The synced Markdown of the page.
+*/
+async function deleteUnusedAssets(options) {
+	const { client, pageId, source, unusedAssets, repoTag, dryRun } = options;
+	if (!repoTag || unusedAssets.length === 0) return;
+	const page = await reloadTrackedPage(client, pageId, source, repoTag);
+	const content = dryRun ? options.markdown : page?.markdown;
+	if (!page || typeof content !== "string") return;
+	const { baseUrl } = options;
+	const texts = dryRun ? [content] : [
+		content,
+		page.html,
+		page.raw_html
+	];
+	const deleted = [];
+	for (const record of unusedAssets) {
+		if (!isStillRecorded(page.tags, record)) continue;
+		const type = ASSET_TYPES[record.kind];
+		const item = await type.read(client, record.id);
+		if (!type.matches(item, record, pageId) || isReferenced(type.urlsOf(item, baseUrl), texts)) continue;
+		const operation = {
+			status: STATUS.deleted,
+			kind: record.kind,
+			source,
+			upload: item.name,
+			id: item.id
+		};
+		await options.perform(operation, () => client.request("DELETE", `${ENDPOINTS[record.kind]}/${item.id}`));
+		deleted.push(record);
+	}
+	if (deleted.length > 0) await forgetUploads(options, page, deleted);
 }
 // node_modules/@borewit/text-codec/lib/index.js
 const WINDOWS_1252_EXTRA = {
@@ -34738,26 +35206,6 @@ var FileTypeParser = class FileTypeParser {
 };
 new Set(extensions);
 new Set(mimeTypes);
-// src/sync/asset-formats.js
-/**
-* Image formats the sync uploads, by file extension, with their media type.
-* These are the formats that the BookStack gallery accepts.
-*/
-const IMAGE_TYPES = Object.freeze({
-	jpg: "image/jpeg",
-	jpeg: "image/jpeg",
-	png: "image/png",
-	gif: "image/gif",
-	webp: "image/webp",
-	avif: "image/avif"
-});
-/**
-* Returns the SHA-256 hash of a text or file content as hex.
-* @param {string|Buffer} value
-*/
-function sha256(value) {
-	return createHash("sha256").update(value).digest("hex");
-}
 // node_modules/mdast-util-to-string/lib/index.js
 /**
 * @typedef {import('mdast').Nodes} Nodes
@@ -49684,6 +50132,11 @@ function createTargetRun(target, path) {
 		inventory: void 0,
 		/** @type {Function|undefined} */
 		perform: void 0,
+		/**
+		* Uploads that synced pages no longer use, deleted during cleanup.
+		* @type {{pageId: number, source: string, unusedAssets: object[], markdown: string}[]}
+		*/
+		unusedUploads: [],
 		/** Whether the files are parsed and the layout is planned. */
 		get ready() {
 			return run.layout !== void 0;
@@ -49859,359 +50312,6 @@ async function localAssets(markdown, file, workspace) {
 		});
 	}
 	return references;
-}
-// src/sync/tracking.js
-/**
-* BookStack tag names that link a page or chapter to its repository source.
-*/
-const TRACKING_TAGS = Object.freeze({
-	source: "sync-source",
-	hash: "sync-hash",
-	repo: "sync-repo",
-	id: "sync-id"
-});
-/**
-* BookStack tag names that record the uploads of a page. Images cannot carry
-* tags, so their page does.
-*/
-const ASSET_TAGS = Object.freeze({
-	record: "sync-asset",
-	pending: "sync-asset-pending"
-});
-const RESERVED_TAGS = [...Object.values(TRACKING_TAGS), ...Object.values(ASSET_TAGS)];
-const trackingFields = new Map(Object.entries(TRACKING_TAGS).map(([field, name]) => [name, field]));
-const tagList = new Intl.ListFormat("en", { type: "conjunction" });
-/**
-* Reads the tracking tags of a page or chapter into `source`, `hash`, `repo`
-* and `id`.
-*
-* Tag names are compared case-insensitively, as BookStack does. A field that
-* appears twice sets `ambiguous`, because its owner is unclear.
-* @param {{tags?: {name: string, value: string}[]}} entity
-* @returns {{source?: string, hash?: string, repo?: string, id?: string, ambiguous?: true}}
-*/
-function readTracking(entity) {
-	const tracking = {};
-	for (const tag of entity.tags ?? []) {
-		const field = trackingFields.get(tag.name.toLowerCase());
-		if (!field) continue;
-		if (Object.hasOwn(tracking, field)) tracking.ambiguous = true;
-		tracking[field] = tag.value;
-	}
-	return tracking;
-}
-/**
-* Checks whether tracking names this repository. With repo tags disabled
-* (`false`), only tracking without a repository matches. Ambiguous tracking
-* never matches.
-* @param {ReturnType<typeof readTracking>} tracking
-* @param {string|false} repoTag
-*/
-function hasRepository(tracking, repoTag) {
-	return !tracking.ambiguous && (repoTag === false ? tracking.repo === void 0 : tracking.repo === repoTag);
-}
-/**
-* Checks whether tracking is complete and belongs to this repository, which
-* makes the entity safe to update or delete.
-* @param {ReturnType<typeof readTracking>} tracking
-* @param {string|false} repoTag
-*/
-function ownsTracking(tracking, repoTag) {
-	return Boolean(tracking.source && tracking.hash && hasRepository(tracking, repoTag));
-}
-/**
-* Rejects a source path, stable ID or user tags that would corrupt the
-* tracking tags.
-* @param {{source: string, id?: string, tags: {name: string}[]}} item
-*/
-function checkTrackingInputs(item) {
-	if (item.source !== item.source.trim()) throw new Error("A sync source cannot begin or end with whitespace");
-	if (exceedsTagLength(item.source)) throw new Error(`A sync source can have at most 191 characters`);
-	if (item.id !== void 0 && exceedsTagLength(item.id)) throw new Error(`A page id can have at most 191 characters`);
-	if (item.tags.some(({ name }) => RESERVED_TAGS.includes(name.toLowerCase()))) throw new Error(`Tags named ${tagList.format(RESERVED_TAGS)} are reserved`);
-}
-function contentHash(content) {
-	return createHash("sha256").update(JSON.stringify(content)).digest("hex");
-}
-/**
-* Builds the complete tag list for a page or chapter.
-*
-* It holds the user's tags plus the source, a hash of the content, the
-* repository, the stable ID and the upload records of the page. The hash
-* changes with the content, so comparing tags detects every change.
-* @param {{source: string, id?: string, tags: {name: string, value: string}[], assetTags?: {name: string, value: string}[]}} item
-* @param {object} content The fields sent to BookStack.
-* @param {string|false} repoTag
-*/
-function trackedTags(item, content, repoTag) {
-	checkTrackingInputs(item);
-	const tags = [
-		...item.tags,
-		{
-			name: TRACKING_TAGS.source,
-			value: item.source
-		},
-		{
-			name: TRACKING_TAGS.hash,
-			value: contentHash(content)
-		}
-	];
-	if (repoTag !== false) tags.push({
-		name: TRACKING_TAGS.repo,
-		value: repoTag
-	});
-	if (item.id !== void 0) tags.push({
-		name: TRACKING_TAGS.id,
-		value: item.id
-	});
-	return [...tags, ...item.assetTags ?? []];
-}
-// src/sync/asset-ledger.js
-/**
-* Letter that starts the tag values of each kind of upload.
-*/
-const CODES = Object.freeze({ [KIND.image]: "i" });
-/**
-* The kinds of upload that a page records.
-*/
-const ASSET_KINDS = Object.freeze(Object.keys(CODES));
-const HASH = "[a-f0-9]{64}";
-const NONCE = "[a-f0-9]{32}";
-const EXTENSIONS = Object.freeze({ [KIND.image]: `(${Object.keys(IMAGE_TYPES).join("|")})` });
-/**
-* Builds the tag value patterns of one kind. Each format carries its
-* version, which is `1` for all of them.
-*/
-function patternsOf(kind) {
-	const code = CODES[kind];
-	const extension = EXTENSIONS[kind];
-	return {
-		record: new RegExp(`^${code}1:(\\d+):(${HASH}):(${HASH}):${extension}:(${NONCE})$`),
-		upload: new RegExp(`^${code}u1:(${HASH}):(${HASH}):${extension}:(${NONCE})$`),
-		replacement: new RegExp(`^${code}r1:(\\d+)$`)
-	};
-}
-const PATTERNS = Object.freeze(Object.fromEntries(ASSET_KINDS.map((kind) => [kind, patternsOf(kind)])));
-function positiveId(text) {
-	const id = Number(text);
-	return Number.isSafeInteger(id) && id > 0 ? id : void 0;
-}
-/**
-* @typedef {object} AssetRecord An upload of a page, as its ledger records
-*   it.
-* @property {string} kind `KIND.image`.
-* @property {number} id ID of the image.
-* @property {string} key Hash of the file's repository path.
-* @property {string} hash Hash of the file contents.
-* @property {string} extension
-* @property {string} nonce Unique part of the upload, which names images.
-*/
-/**
-* Reads the upload records of one kind from the `sync-asset` tags of a page.
-*
-* Malformed tags are ignored. An ID that appears twice is dropped, because
-* its record is ambiguous.
-* @param {string} kind
-* @param {{name: string, value: string}[]} [tags]
-* @returns {Map<number, AssetRecord>}
-*/
-function assetRecords(kind, tags = []) {
-	const records = /* @__PURE__ */ new Map();
-	const ambiguous = /* @__PURE__ */ new Set();
-	for (const { name, value } of tags) {
-		const match = name === ASSET_TAGS.record ? PATTERNS[kind].record.exec(value) : null;
-		const id = match ? positiveId(match[1]) : void 0;
-		if (id === void 0) continue;
-		if (records.has(id)) ambiguous.add(id);
-		const [, , key, hash, extension, nonce] = match;
-		records.set(id, {
-			kind,
-			id,
-			key,
-			hash,
-			extension,
-			nonce
-		});
-	}
-	for (const id of ambiguous) records.delete(id);
-	return records;
-}
-/**
-* @typedef {object} AssetIntent A pending new upload, or a pending
-*   replacement of the upload `replacementId`.
-* @property {string} kind
-* @property {string} [key] Source key of a new upload.
-* @property {string} [hash] Content hash of a new upload.
-* @property {string} [extension] Extension of a new upload.
-* @property {string} [nonce] Unique part of a new upload.
-* @property {number} [replacementId] ID of a replaced upload.
-*/
-/**
-* Reads the pending uploads and replacements of one kind from the
-* `sync-asset-pending` tags of a page.
-* @param {string} kind
-* @param {{name: string, value: string}[]} [tags]
-* @returns {AssetIntent[]}
-*/
-function pendingAssets(kind, tags = []) {
-	const patterns = PATTERNS[kind];
-	const pending = /* @__PURE__ */ new Map();
-	for (const { name, value } of tags) {
-		if (name !== ASSET_TAGS.pending) continue;
-		const replacement = patterns.replacement.exec(value);
-		const replacementId = replacement && positiveId(replacement[1]);
-		if (replacementId) pending.set(replacementId, {
-			kind,
-			replacementId
-		});
-		const upload = patterns.upload.exec(value);
-		if (upload) {
-			const [, key, hash, extension, nonce] = upload;
-			pending.set(nonce, {
-				kind,
-				key,
-				hash,
-				extension,
-				nonce
-			});
-		}
-	}
-	return [...pending.values()];
-}
-/**
-* Creates the intent of a new upload with a unique nonce.
-* @param {{kind: string, key: string, hash: string, extension: string}} asset
-* @returns {AssetIntent}
-*/
-function newAssetIntent({ kind, key, hash, extension }) {
-	return {
-		kind,
-		key,
-		hash,
-		extension,
-		nonce: randomUUID().replaceAll("-", "")
-	};
-}
-/**
-* Builds the `sync-asset-pending` tag of an intent.
-* @param {AssetIntent} intent
-*/
-function pendingAssetTag(intent) {
-	const { kind, key, hash, extension, nonce, replacementId } = intent;
-	const code = CODES[kind];
-	const value = replacementId === void 0 ? `${code}u1:${key}:${hash}:${extension}:${nonce}` : `${code}r1:${replacementId}`;
-	return {
-		name: ASSET_TAGS.pending,
-		value
-	};
-}
-/**
-* Builds the `sync-asset` tag that records an upload.
-* @param {AssetRecord} record
-*/
-function assetTag({ kind, id, key, hash, extension, nonce }) {
-	return {
-		name: ASSET_TAGS.record,
-		value: `${CODES[kind]}1:${id}:${key}:${hash}:${extension}:${nonce}`
-	};
-}
-// src/sync/asset-types.js
-/**
-* Gallery type of the images the sync uploads.
-*/
-const GALLERY_TYPE = "gallery";
-const LINKABLE_PROTOCOLS = Object.freeze(["http:", "https:"]);
-/**
-* @typedef {object} AssetType How one kind of upload is named, sent, matched
-*   and linked. `IMAGE` implements it.
-* @property {string} kind `KIND.image`.
-* @property {(record: object, local?: object) => string} nameOf The name of
-*   the upload in BookStack.
-* @property {(local: object, record: object, pageId: number, previous?: object) => FormData} form
-*   The request body that uploads a file or replaces `previous`.
-* @property {(item: object, record: object, pageId: number) => boolean} matches
-*   Whether an item from BookStack is the upload a record describes.
-* @property {(item: object) => boolean} isUsable Whether the page can link
-*   to the item.
-* @property {(item: object, baseUrl: string) => string} urlOf The URL the
-*   page links to.
-* @property {(client: object, id: number) => Promise<object|undefined>} read
-*   Reads one upload again.
-* @property {(client: object, items: object[], intent: object, pageId: number) => Promise<object|undefined>} findPending
-*   Finds the upload an interrupted run made for an intent.
-*/
-/**
-* Checks whether an image has an HTTP(S) URL without credentials, which
-* Markdown can link to.
-* @param {object} image
-*/
-function hasLinkableUrl(image) {
-	const url = URL.parse(image?.url ?? "");
-	return url !== null && LINKABLE_PROTOCOLS.includes(url.protocol) && !url.username && !url.password;
-}
-function fileBlob(local) {
-	return new Blob([local.bytes], { type: IMAGE_TYPES[local.extension] });
-}
-/**
-* Returns the only pending upload among the candidates, or fails when there
-* is more than one or it cannot be linked.
-*/
-function singlePending(kind, matches, isUsable) {
-	if (matches.length > 1 || matches[0] && !isUsable(matches[0])) throw new Error(`BookStack returned an ambiguous upload for a pending ${kind}`);
-	return matches[0];
-}
-/**
-* Images go to the gallery of their page. Their name holds the nonce of the
-* upload, so an interrupted upload can be found by its name.
-* @type {AssetType}
-*/
-const IMAGE = Object.freeze({
-	kind: KIND.image,
-	nameOf({ extension, nonce }) {
-		return `sync-${nonce}.${extension}`;
-	},
-	form(local, record, pageId, previous) {
-		const name = IMAGE.nameOf(record);
-		const body = new FormData();
-		body.set("name", name);
-		if (previous) body.set("_method", "PUT");
-		else {
-			body.set("type", GALLERY_TYPE);
-			body.set("uploaded_to", String(pageId));
-		}
-		body.set("image", fileBlob(local), name);
-		return body;
-	},
-	matches(item, record, pageId) {
-		return item?.id === record.id && item.uploaded_to === pageId && item.type === "gallery" && item.name === IMAGE.nameOf(record);
-	},
-	isUsable: hasLinkableUrl,
-	urlOf(item) {
-		return item.url;
-	},
-	read(client, id) {
-		return client.request("GET", `${ENDPOINTS.image}/${id}`);
-	},
-	async findPending(_client, items, intent, pageId) {
-		const matches = items.filter((item) => Number.isSafeInteger(item.id) && IMAGE.matches(item, {
-			...intent,
-			id: item.id
-		}, pageId));
-		return singlePending(KIND.image, matches, IMAGE.isUsable);
-	}
-});
-/**
-* The upload types by kind.
-* @type {Readonly<Record<string, AssetType>>}
-*/
-const ASSET_TYPES = Object.freeze({ [KIND.image]: IMAGE });
-/**
-* Returns the API path that lists the uploads of one kind on a page.
-* @param {string} kind
-* @param {number} pageId
-*/
-function uploadsPath(kind, pageId) {
-	return `${ENDPOINTS[kind]}?filter%5Buploaded_to%5D=${pageId}`;
 }
 // src/sync/metadata.js
 const NUMBER_PREFIX = /^(?:adr[-_ ])?(\d+)[-_. ]+/i;
@@ -51023,6 +51123,13 @@ function ledgerTags({ uploads, pending }, used) {
 	return [...[...uploads.values()].map(({ record }) => assetTag(record)), ...unfinished.map(pendingAssetTag)];
 }
 /**
+* Returns the records of the uploads that are neither in `used` nor linked
+* from the synced Markdown in another way.
+*/
+function unusedUploads(uploads, used, markdown) {
+	return [...uploads].filter(([key, { url }]) => !used.has(key) && !markdown.includes(url)).map(([, { record }]) => record);
+}
+/**
 * Writes a new or adopted page before its files are uploaded, because
 * uploads must belong to a page this repository tracks. Returns a match like
 * findPage does, for the page as it is now.
@@ -51064,8 +51171,9 @@ function createAssetContext(options, current, ledger) {
 * @param {string} options.baseUrl Base URL of the BookStack installation,
 *   without a trailing slash.
 * @param {boolean} options.dryRun
-* @returns {Promise<{status: string, id: number|string, markdown?: string}>}
-*   The sync result and the synced Markdown.
+* @returns {Promise<{status: string, id: number|string, markdown?: string, unusedAssets?: AssetRecord[]}>}
+*   The sync result, the synced Markdown and the records of the uploads that
+*   the page no longer uses.
 */
 async function syncPageWithAssets(options) {
 	const { page, file, workspace, repoTag } = options;
@@ -51092,6 +51200,7 @@ async function syncPageWithAssets(options) {
 	return {
 		...result,
 		status: pageStatus(match, result),
+		unusedAssets: unusedUploads(context.uploads, used, markdown),
 		markdown
 	};
 }
@@ -52343,6 +52452,8 @@ function withoutPageRecords(perform) {
 /**
 * Syncs files as pages at the book level, or inside `chapterId` when given,
 * together with the local images they link to.
+*
+* Uploads that a page no longer uses are kept for cleanup.
 * @param {SyncContext} context
 * @param {TargetRun} run
 * @param {string[]} files Absolute paths.
@@ -52368,6 +52479,12 @@ async function syncPages(context, run, files, chapterId) {
 			source: page.source,
 			name: page.name,
 			id: result.id
+		});
+		if (result.unusedAssets?.length) run.unusedUploads.push({
+			pageId: result.id,
+			source: page.source,
+			unusedAssets: result.unusedAssets,
+			markdown: result.markdown
 		});
 	} catch (error) {
 		run.fail(KIND.page, page.source, error);
@@ -52442,7 +52559,26 @@ function bookFailures(runs) {
 	return (bookId) => bookIds.has(void 0) || bookIds.has(bookId);
 }
 /**
-* Deletes the orphans of every synced target.
+* Deletes the uploads that the pages of a target no longer use.
+*
+* Like orphan cleanup, this needs `delete-orphans` and a target without
+* failures.
+* @param {SyncContext} context
+* @param {TargetRun} run
+*/
+async function deleteUnusedUploads(context, run) {
+	if (!context.deleteOrphans || run.failed) return;
+	for (const unused of run.unusedUploads) await deleteUnusedAssets({
+		...unused,
+		client: context.client,
+		baseUrl: context.baseUrl,
+		repoTag: context.repoTag,
+		perform: run.perform,
+		dryRun: context.dryRun
+	});
+}
+/**
+* Deletes the unused uploads and the orphans of every synced target.
 * @param {SyncContext} context
 * @param {TargetRun[]} connected The targets that were synced.
 * @param {TargetRun[]} runs All targets.
@@ -52451,6 +52587,7 @@ async function cleanupTargets(context, connected, runs) {
 	const activeIds = activeIdsByBook(connected);
 	const bookHasFailures = bookFailures(runs);
 	for (const run of connected) try {
+		await deleteUnusedUploads(context, run);
 		await cleanupTarget({
 			...syncOptions(context, run),
 			workspace: context.workspace,

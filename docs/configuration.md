@@ -197,4 +197,4 @@ An image fails its page unless it meets these rules.
 - It is at most 50 MB, the default limit of BookStack.
 - Its content matches its extension.
 
-Every page gets its own copy of an image, also when several pages link the same file. [Sync behavior](sync-behavior.md#images) explains when an image is uploaded again.
+Every page gets its own copy of an image, also when several pages link the same file. [Sync behavior](sync-behavior.md#images) explains when an image is uploaded again or deleted.

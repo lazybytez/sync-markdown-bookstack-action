@@ -46,8 +46,10 @@ function targetLabel({ path, bookId, bookSlug, chapterId, chapterSlug }) {
 /**
  * Describes an operation in one line, such as `created page docs/guide.md`.
  */
-function describe({ status, kind, source }) {
-    return `${status} ${kind} ${source}`;
+function describe({ status, kind, source, upload }) {
+    return upload
+        ? `${status} ${kind} ${upload} of ${source}`
+        : `${status} ${kind} ${source}`;
 }
 
 /**

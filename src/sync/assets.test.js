@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, open, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { deleteUnusedAssets } from "./asset-cleanup.js";
 import { syncPageWithAssets } from "./assets.js";
 import { createWriteController } from "./writes.js";
 
@@ -172,6 +173,80 @@ test("rejects mislabeled image content before any BookStack request", async () =
     expect(fixture.read).not.toHaveBeenCalled();
 });
 
+test("deletes only ledger-owned uploads no longer referenced by the owning page", async () => {
+    const fixture = setup("![Setup](img/setup.png)");
+    await syncPageWithAssets(fixture);
+    fixture.gallery.push({
+        id: 99,
+        name: "manual.png",
+        type: "gallery",
+        uploaded_to: 42,
+        url: "https://bookstack.example/manual.png",
+    });
+    fixture.page.markdown = "No image";
+    const result = await syncPageWithAssets(fixture);
+    expect(result.unusedAssets.map(({ id }) => id)).toEqual([39]);
+    fixture.read.mockImplementation(
+        async (method, path) =>
+            ({
+                "GET /pages/42": {
+                    ...fixture.inventory.pages[0],
+                    markdown: "No image",
+                },
+                "GET /image-gallery/39": fixture.gallery[0],
+            })[`${method} ${path}`],
+    );
+    fixture.read.mockClear();
+    await deleteUnusedAssets({
+        ...fixture,
+        pageId: 42,
+        source: fixture.page.source,
+        unusedAssets: result.unusedAssets,
+    });
+    expect(
+        fixture.read.mock.calls.map(([method, path]) => [method, path]),
+    ).toEqual([
+        ["GET", "/pages/42"],
+        ["GET", "/image-gallery/39"],
+        ["DELETE", "/image-gallery/39"],
+        ["PUT", "/pages/42"],
+    ]);
+    const { tags } = fixture.read.mock.calls[3][2].body;
+    expect(tags.map(({ name }) => name)).not.toContain("sync-asset");
+    expect(tags).toContainEqual({
+        name: "sync-source",
+        value: "docs/guide.md",
+    });
+});
+
+test("keeps the records of uploads that a dry run would delete", async () => {
+    const fixture = setup("![Setup](img/setup.png)");
+    await syncPageWithAssets(fixture);
+    fixture.page.markdown = "No image";
+    const result = await syncPageWithAssets(fixture);
+    fixture.read.mockImplementation(
+        async (method, path) =>
+            ({
+                "GET /pages/42": fixture.inventory.pages[0],
+                "GET /image-gallery/39": fixture.gallery[0],
+            })[`${method} ${path}`],
+    );
+    fixture.read.mockClear();
+    await deleteUnusedAssets({
+        ...fixture,
+        pageId: 42,
+        source: fixture.page.source,
+        unusedAssets: result.unusedAssets,
+        markdown: result.markdown,
+        dryRun: true,
+        perform: createWriteController({ dryRun: true }),
+    });
+    expect(fixture.read.mock.calls.map(([method]) => method)).toEqual([
+        "GET",
+        "GET",
+    ]);
+});
+
 test("dry run plans a page and image without sending either write", async () => {
     const fixture = setup("![Setup](img/setup.png)");
     const onOperation = vi.fn();
@@ -253,6 +328,138 @@ test("does not trust an upload ledger on a page it adopts", async () => {
     expect(uploads(fixture)).toHaveLength(1);
 });
 
+async function unusedUpload(current, options = {}) {
+    const fixture = setup("![Setup](img/setup.png)");
+    await syncPageWithAssets(fixture);
+    fixture.page.markdown = "No image";
+    const result = await syncPageWithAssets(fixture);
+    const page = { ...fixture.inventory.pages[0], markdown: "No image" };
+    const responses = {
+        "GET /pages/42": page,
+        "GET /image-gallery/39": fixture.gallery[0],
+        ...current(page, fixture.gallery[0]),
+    };
+    fixture.read.mockReset();
+    fixture.read.mockImplementation(
+        async (method, path) => responses[`${method} ${path}`],
+    );
+    await deleteUnusedAssets({
+        ...fixture,
+        pageId: 42,
+        source: fixture.page.source,
+        unusedAssets: result.unusedAssets,
+        ...options,
+    });
+    return fixture.read.mock.calls.map(([method, path]) => `${method} ${path}`);
+}
+
+test.each([
+    [
+        "was uploaded by hand under another name",
+        (_page, image) => ({
+            "GET /image-gallery/39": { ...image, name: "manual.png" },
+        }),
+    ],
+    [
+        "is still referenced by the page HTML",
+        (page, image) => ({
+            "GET /pages/42": { ...page, html: `<img src="${image.url}">` },
+        }),
+    ],
+    [
+        "belongs to a page retagged by another repository",
+        (page) => ({
+            "GET /pages/42": {
+                ...page,
+                tags: page.tags.map((tag) =>
+                    tag.name === "sync-repo"
+                        ? { ...tag, value: "other/repo" }
+                        : tag,
+                ),
+            },
+        }),
+    ],
+    [
+        "belongs to a page that BookStack returns with another ID",
+        (page) => ({ "GET /pages/42": { ...page, id: 43 } }),
+    ],
+    [
+        "belongs to a page that now tracks another source",
+        (page) => ({
+            "GET /pages/42": {
+                ...page,
+                tags: page.tags.map((tag) =>
+                    tag.name === "sync-source"
+                        ? { ...tag, value: "docs/other.md" }
+                        : tag,
+                ),
+            },
+        }),
+    ],
+    [
+        "is no longer in the ledger of the page",
+        (page) => ({
+            "GET /pages/42": {
+                ...page,
+                tags: page.tags.filter(({ name }) => name !== "sync-asset"),
+            },
+        }),
+    ],
+    [
+        "has another ledger entry on the page",
+        (page) => ({
+            "GET /pages/42": {
+                ...page,
+                tags: page.tags.map((tag) =>
+                    tag.name === "sync-asset"
+                        ? {
+                              ...tag,
+                              value: tag.value
+                                  .split(":")
+                                  .with(3, "c".repeat(64))
+                                  .join(":"),
+                          }
+                        : tag,
+                ),
+            },
+        }),
+    ],
+    [
+        "is shown as a thumbnail in the page HTML",
+        (page, image) => ({
+            "GET /image-gallery/39": {
+                ...image,
+                thumbs: {
+                    display: "https://bookstack.example/thumbs/setup.png",
+                },
+            },
+            "GET /pages/42": {
+                ...page,
+                html: '<img src="https://bookstack.example/thumbs/setup.png">',
+            },
+        }),
+    ],
+])("keeps an unused upload that %s", async (_label, current) => {
+    const calls = await unusedUpload(current);
+
+    expect(calls).not.toContain("DELETE /image-gallery/39");
+});
+
+test("checks the planned Markdown instead of the page in a dry run", async () => {
+    const calls = await unusedUpload(() => ({}), {
+        dryRun: true,
+        markdown: "![Kept](https://bookstack.example/setup.png)",
+    });
+
+    expect(calls).not.toContain("DELETE /image-gallery/39");
+});
+
+test("deletes nothing without repository tracking", async () => {
+    const calls = await unusedUpload(() => ({}), { repoTag: false });
+
+    expect(calls).toEqual([]);
+});
+
 test("uploads again when the recorded upload no longer matches its gallery image", async () => {
     const fixture = setup("![Setup](img/setup.png)");
     await syncPageWithAssets(fixture);
@@ -270,6 +477,15 @@ test("uploads an image linked twice once and rewrites both links", async () => {
     expect(result.markdown).toBe(
         "![One](https://bookstack.example/setup.png)\n\n![Two](https://bookstack.example/setup.png)",
     );
+});
+
+test("keeps an old upload that the Markdown now links by its URL", async () => {
+    const fixture = setup("![Setup](img/setup.png)");
+    await syncPageWithAssets(fixture);
+    fixture.page.markdown = "![Setup](https://bookstack.example/setup.png)";
+
+    const result = await syncPageWithAssets(fixture);
+    expect(result.unusedAssets).toEqual([]);
 });
 
 test.each([
@@ -712,6 +928,14 @@ test("fails when the gallery image of a pending upload cannot be linked", async 
     await expect(syncPageWithAssets(fixture)).rejects.toThrow(
         "BookStack returned an ambiguous upload for a pending image",
     );
+});
+
+test("records a pending upload as unused once the page no longer links it", async () => {
+    const fixture = await pageWithPendingUpload([50]);
+    fixture.page.markdown = "No image";
+
+    const result = await syncPageWithAssets(fixture);
+    expect(result.unusedAssets.map(({ id }) => id)).toEqual([50]);
 });
 
 test("does not resume an intent for older content of the file", async () => {

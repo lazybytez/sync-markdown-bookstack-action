@@ -22,6 +22,8 @@ const LINKABLE_PROTOCOLS = Object.freeze(["http:", "https:"]);
  *   to the item.
  * @property {(item: object, baseUrl: string) => string} urlOf The URL the
  *   page links to.
+ * @property {(item: object, baseUrl: string) => string[]} urlsOf Every URL
+ *   that can show the item on a page, which cleanup checks before deleting.
  * @property {(client: object, id: number) => Promise<object|undefined>} read
  *   Reads one upload again.
  * @property {(client: object, items: object[], intent: object, pageId: number) => Promise<object|undefined>} findPending
@@ -101,6 +103,10 @@ const IMAGE = Object.freeze({
 
     urlOf(item) {
         return item.url;
+    },
+
+    urlsOf(item) {
+        return [item?.url, ...Object.values(item?.thumbs ?? {})];
     },
 
     read(client, id) {
