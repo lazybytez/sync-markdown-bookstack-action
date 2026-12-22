@@ -65,9 +65,9 @@ Relative links work in the repository, on GitHub and in BookStack. The action re
 | Any other file or directory in the repository | The file or directory on GitHub, see below. |
 | A file that matches `attachments` | The attachment, see [images and attachments](#images-and-attachments). |
 
-Links to GitHub use the branch or tag of the run, so they do not change with every commit. A run for a pull request uses its base branch, which the sync after the merge uses as well. A run for another event uses its commit. Outside GitHub Actions, links to other files stay as written.
+Links to GitHub use the branch or tag of the run, so they do not change with every commit. A run for a pull request uses its base branch, which the sync after the merge uses as well. A run without a branch or tag uses its commit. Outside GitHub Actions, links to other files stay as written.
 
-- A link to a file that does not exist, or to `.git`, stays as written, and the action warns about it.
+- A link to a file that does not exist, is outside the repository or is in `.git` stays as written, and the action warns about it.
 - A link to a heading that the file does not have opens the page, and the action warns about it.
 - A link to a page that is not synced yet, for example because it failed, goes to the file on GitHub until a later run syncs the page.
 - A link with a scheme, such as `https:` or `mailto:`, and a link that starts with `/` stay as written.
@@ -104,6 +104,8 @@ BookStack moves deleted pages and chapters to its recycle bin, where they can be
 - A page whose `id` is still used by a file in another target of the same book.
 - A tracked chapter that still contains other pages. The action warns about these pages.
 - A page or chapter that was moved or retagged since the run started. The action reads it again right before deleting it.
+- The pages of a target that was removed from the configuration.
+- The pages of a target whose path no longer exists, because the target fails. This includes a directory whose last file was removed, since Git does not keep empty directories. Delete these pages in BookStack and remove the target.
 - Images and attachments that the page does not record, such as uploads made by hand.
 - An image or attachment that the page still links, also in its HTML.
 
@@ -112,7 +114,7 @@ BookStack moves deleted pages and chapters to its recycle bin, where they can be
 Cleanup is skipped with a warning in these cases.
 
 - Anything in the target failed.
-- Another target of the same book failed, because its files may still use a page that cleanup would delete.
+- Another target of the same book failed, because its files may still use a page that cleanup would delete. A failed target whose book is not known yet, such as one with `book-slug` or `chapter-id`, counts for every book.
 - `repo-tag` is `false`, because then the action cannot tell its pages from others.
 
 ### Permissions in BookStack

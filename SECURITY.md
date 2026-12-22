@@ -32,7 +32,7 @@ The action runs in GitHub Actions with a BookStack API token and writes to BookS
 
 - The API token never appears in logs, the job summary or error messages, and is never sent to another host than the configured BookStack installation.
 - Only files inside the workspace are read. Paths, globs and symlinks cannot reach files outside it or in `.git`.
-- The action changes and deletes only pages and chapters that carry the tracking tags of its own repository, and only uploads that such a page records. Content of other repositories and content written by hand stay untouched.
+- The action changes and deletes only pages and chapters that carry the tracking tags of its own repository, and only uploads that such a page records. The one exception is an untracked page or chapter with the name of a synced one, which the action [takes over](docs/sync-behavior.md#taking-over-existing-pages). Content of other repositories stays untouched.
 - A dry run never writes to BookStack.
 - A Mermaid diagram cannot reach the network, the files of the runner or the API token while it is rendered.
 - File names and content from the repository cannot inject workflow commands into the log or HTML into the job summary.

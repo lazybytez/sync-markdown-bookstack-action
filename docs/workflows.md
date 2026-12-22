@@ -1,10 +1,10 @@
 # Workflows
 
-Ready-to-use workflow setups. They all expect the variable `BOOKSTACK_URL` and the secrets `BOOKSTACK_TOKEN_ID` and `BOOKSTACK_TOKEN_SECRET` from the [quick start](../README.md#quick-start), and a `bookstack.yaml` in the repository root.
+Ready-to-use workflow setups. They all expect the variable `BOOKSTACK_URL` and the secrets `BOOKSTACK_TOKEN_ID` and `BOOKSTACK_TOKEN_SECRET` from the [quick start](../README.md#quick-start). An example without `config` or `config-file` reads the [configuration](configuration.md) from `bookstack.yaml` in the repository root.
 
 ## Publish on every push to main
 
-The `paths` filter skips runs that cannot change the documentation. The `concurrency` group makes runs wait for each other, so two runs never create the same page at the same time.
+The `paths` filter skips runs that cannot change the documentation. Add every other directory whose images or attachments the pages link. The `concurrency` group makes runs wait for each other, so two runs never create the same page at the same time.
 
 ```yaml
 name: Publish documentation
@@ -81,7 +81,7 @@ jobs:
 
 Set `mermaid: true` in the configuration. The action downloads Chrome when it has a diagram to render. See [Mermaid diagrams](configuration.md#mermaid-diagrams).
 
-The Ubuntu runners of GitHub need no further setup. A minimal self-hosted runner or job container may lack libraries that Chrome needs. Install them in a step before the sync, or add them to the image of the runner. The package names are those of Ubuntu 24.04 and Debian 13.
+The Ubuntu runners of GitHub need no further setup. A minimal self-hosted runner or job container may lack libraries that Chrome needs. Install them in a step before the sync, or add them to the image of the runner. Leave out `sudo` in a container that runs as root. The package names are those of Ubuntu 24.04 and Debian 13.
 
 ```yaml
 steps:
