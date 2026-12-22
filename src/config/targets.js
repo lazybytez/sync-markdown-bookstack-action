@@ -1,7 +1,7 @@
 import { readFile, realpath, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { exceedsTagLength, MAX_TAG_LENGTH } from "../bookstack/limits.js";
-import { isWithin } from "./workspace.js";
+import { isGitMetadata, isWithin } from "./workspace.js";
 import { isMapping, parseYamlMapping, rejectUnknownKeys } from "./yaml.js";
 
 /**
@@ -273,15 +273,19 @@ function parseConfig(yaml, source, cwd) {
 
 /**
  * Reads a configuration file, which must be a regular file inside the
- * workspace.
+ * workspace and outside Git metadata.
  * @param {string} path Absolute path of the file.
  * @param {string} cwd
  */
 async function readConfigFile(path, cwd) {
     try {
         const file = await realpath(path);
-        if (!isWithin(await realpath(cwd), file)) {
+        const workspace = await realpath(cwd);
+        if (!isWithin(workspace, file)) {
             throw new Error("resolves outside the workspace");
+        }
+        if (isGitMetadata(relative(workspace, file))) {
+            throw new Error("resolves inside Git metadata");
         }
         if (!(await stat(file)).isFile()) {
             throw new Error("must be a regular file");
