@@ -79,21 +79,43 @@ jobs:
 
 ## Render Mermaid diagrams
 
-Kroki and its Mermaid renderer run as service containers of the job, so diagram sources never leave the runner. The `curl` step waits until Kroki is ready. See [Mermaid diagrams](configuration.md#mermaid-diagrams).
+Set `mermaid: true` in the configuration. The action downloads Chrome when it has a diagram to render. See [Mermaid diagrams](configuration.md#mermaid-diagrams).
+
+The Ubuntu runners of GitHub need no further setup. A minimal self-hosted runner or job container may lack libraries that Chrome needs. Install them in a step before the sync, or add them to the image of the runner. The package names are those of Ubuntu 24.04 and Debian 13.
+
+```yaml
+steps:
+    - uses: actions/checkout@v7
+    - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+              fonts-liberation libasound2t64 libatk-bridge2.0-0 libgbm1 libnss3 \
+              libxcomposite1 libxdamage1 libxfixes3 libxkbcommon0 libxrandr2
+    - uses: lazybytez/sync-markdown-bookstack-action@v2
+      with:
+          url: ${{ vars.BOOKSTACK_URL }}
+          token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
+          token-secret: ${{ secrets.BOOKSTACK_TOKEN_SECRET }}
+          config: |
+              mermaid: true
+              targets:
+                  - path: docs
+                    book-slug: handbook
+```
+
+## Render Mermaid diagrams with Kroki
+
+Use this only when Chrome cannot run on the runner. The Mermaid container of Kroki is a download of about 500 MB, on every run of a runner that does not keep its images. The `curl` step waits until the container is ready.
 
 ```yaml
 jobs:
     publish:
         runs-on: ubuntu-latest
         services:
-            kroki:
-                image: yuzutech/kroki:0.38.0
-                env:
-                    KROKI_MERMAID_HOST: mermaid
-                ports:
-                    - 8000:8000
             mermaid:
                 image: yuzutech/kroki-mermaid:0.38.0
+                ports:
+                    - 8000:8002
         steps:
             - uses: actions/checkout@v7
             - run: curl --retry 30 --retry-all-errors --retry-delay 1 --silent --fail --output /dev/null http://localhost:8000/health
@@ -108,8 +130,6 @@ jobs:
                           - path: docs
                             book-slug: handbook
 ```
-
-`KROKI_MERMAID_HOST` names the `mermaid` service, which Kroki reaches by that name. Pin both images to the same version.
 
 ## Use the counts in later steps
 

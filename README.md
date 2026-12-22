@@ -51,7 +51,7 @@ jobs:
 | Relative link to a synced file or directory | A link to its page, chapter or book. Links to other files go to GitHub. |
 | Image linked with a relative path | An image in the gallery of the page. |
 | Linked file that matches `attachments` | An attachment of the page. |
-| Mermaid code block, with `kroki-url` set | An image of the diagram. |
+| Mermaid code block, with `mermaid: true` | An image of the diagram. |
 
 The configuration can be inline in the `config` input as above, or in a `bookstack.yaml` file in the repository root. See the [configuration reference](docs/configuration.md) for all keys.
 

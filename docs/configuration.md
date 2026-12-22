@@ -47,7 +47,8 @@ The same configuration can be passed inline. The `|` keeps it as one multi-line 
 | --- | --- | --- |
 | `targets` | Yes | Non-empty list of targets. |
 | `attachments` | No | Globs of the files that are uploaded as attachments when a page links them, relative to the repository root. See [images and attachments](#images-and-attachments). |
-| `kroki-url` | No | URL of a Kroki server that renders Mermaid diagrams as images. Without it, diagrams stay code blocks. See [Mermaid diagrams](#mermaid-diagrams). |
+| `mermaid` | No | `true` renders Mermaid diagrams as images with Chrome. Defaults to `false`, which keeps them as code blocks. See [Mermaid diagrams](#mermaid-diagrams). |
+| `kroki-url` | No | URL of a Kroki server that renders the diagrams instead of Chrome. See [render with Kroki](#render-with-kroki). |
 | `repo-tag` | No | Value that marks the pages of this repository. Defaults to the repository name, such as `owner/repository`. `false` disables the marker and orphan cleanup. Set it explicitly if the repository may be renamed or moved, because a new value creates a second copy of every page. See [several repositories in one book](sync-behavior.md#several-repositories-in-one-book). |
 
 ## Targets
@@ -227,10 +228,7 @@ Every page gets its own copy of a file, also when several pages link it. [Sync b
 
 ## Mermaid diagrams
 
-BookStack does not render Mermaid. When `kroki-url` is set, the action sends each Mermaid code block to a [Kroki](https://kroki.io) server and replaces the block with the rendered PNG image. The Markdown file keeps the code block, so GitHub and editors still show the diagram.
-
-> [!WARNING]
-> **Do not send private documentation to the public server at `kroki.io`.** Kroki receives the full source of every diagram. Run your own Kroki server as a service container next to the job, as shown in [workflows](workflows.md#render-mermaid-diagrams).
+BookStack does not render Mermaid. With `mermaid: true`, the action renders each Mermaid code block and replaces it with a PNG image. The Markdown file keeps the code block, so GitHub and editors still show the diagram.
 
 ````markdown
 ```mermaid
@@ -240,12 +238,33 @@ graph LR
 ````
 
 ```yaml
-kroki-url: http://localhost:8000
+mermaid: true
 targets:
     - path: docs
       book-slug: handbook
 ```
 
-Diagrams are uploaded like other [images](#images-and-attachments). An unchanged diagram is not rendered again, and a changed one replaces its image. A diagram that Kroki cannot render fails its page.
+The action brings Mermaid along and downloads the matching release of Chrome, about 135 MB, when a run has a new or changed diagram. This works on x64 and ARM64 runners. The Ubuntu runners of GitHub need no setup. Other runners may lack [system libraries](workflows.md#render-mermaid-diagrams) that Chrome needs.
+
+- Chrome is kept in the tool cache of the runner, so a self-hosted runner downloads it only once per release.
+- Set the environment variable `CHROME_PATH` to use an installed Chrome or Chromium instead of the download.
+- Chrome renders the diagrams without network access, so their content never leaves the runner.
+- Chrome runs in its sandbox. Where the runner does not allow the sandbox, such as in an unprivileged container, the action starts Chrome without it.
+- Diagrams are uploaded like other [images](#images-and-attachments). An unchanged diagram is not rendered again, and a changed one replaces its image.
+- A diagram that cannot be rendered fails its page.
+
+### Render with Kroki
+
+A runner that cannot run Chrome can use a [Kroki](https://kroki.io) server instead. Set `kroki-url` in place of `mermaid`.
+
+> [!WARNING]
+> **Do not send private documentation to the public server at `kroki.io`.** Kroki receives the full source of every diagram. Run your own Kroki server, for example as a [service container](workflows.md#render-mermaid-diagrams-with-kroki) next to the job.
+
+```yaml
+kroki-url: http://localhost:8000
+targets:
+    - path: docs
+      book-slug: handbook
+```
 
 `kroki-url` must be an `http` or `https` URL without credentials, a query or a fragment.
