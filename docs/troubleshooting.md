@@ -12,7 +12,7 @@ These errors stop the run before anything is written.
 | --- | --- |
 | `Set either config or config-file, not both` | Remove one of the two inputs. |
 | `Could not read config file "<path>": ENOENT` | No configuration was given and `bookstack.yaml` does not exist, or the `config-file` path is wrong. The path is relative to the repository root. Check that the workflow runs `actions/checkout` first. |
-| `Could not read config file "<path>": resolves outside the workspace` or `... resolves inside Git metadata` | The config file is a symlink that leads outside the repository or into `.git`, or its path does. Use a file in the repository. |
+| `Could not read config file "<path>": resolves outside the workspace` or `... resolves inside Git metadata` | The path of the config file, or a symlink in it, leads outside the repository or into `.git`. |
 | `invalid YAML: <details>` | The YAML does not parse. Duplicate keys count as invalid. For the `config` input, check that the block starts with `config: \|` and that its lines are indented the same way. |
 | `unknown key "<key>"` | A key is misspelled or not supported. See the [configuration reference](configuration.md). |
 | `targets must be a non-empty list` | Add at least one target. |
@@ -72,6 +72,7 @@ These errors fail the page that links the file. See [images and attachments](con
 | `image ownership changed during sync` or `image changed during sync` | Someone changed the page or the upload in BookStack while the action replaced it. The next run tries again. |
 | `BookStack returned an ambiguous upload for a pending image` | Two images on the page have the name of an upload that an interrupted run started. Delete the extra one in BookStack. |
 | `Could not render diagram <n>: Mermaid could not render the diagram: <details>` | The Mermaid source has an error. The details name it. Diagrams are numbered from the top of the page. |
+| `Could not render diagram <n>: Mermaid did not finish the diagram within 60 seconds` | The diagram is too large or complex. Split it into smaller ones. |
 | `Could not render diagram <n>: Chrome could not be downloaded: <details>` | The details name the cause. The runner needs access to `storage.googleapis.com` and a writable tool cache. Otherwise install Chrome and set `CHROME_PATH`. |
 | `Could not render diagram <n>: Chrome needs the system library <name>, which the runner does not have` | Install the packages listed in [render Mermaid diagrams](workflows.md#render-mermaid-diagrams). |
 | `Could not render diagram <n>: Chrome could not start: <details>` | `CHROME_PATH` is wrong, or the runner does not allow Chrome to run. |

@@ -79132,6 +79132,10 @@ async function startChrome({ env, log, download, launch }) {
 	log("Chrome runs without its sandbox, because the runner does not allow it");
 	return start([...CHROME_ARGS, NO_SANDBOX]);
 }
+function drawError(error) {
+	if (error instanceof ProtocolError && error.message.includes("timed out")) return /* @__PURE__ */ new Error(`Mermaid did not finish the diagram within ${TIMEOUT / 1e3} seconds`);
+	return /* @__PURE__ */ new Error(`Mermaid could not render the diagram: ${firstLine(error)}`);
+}
 /**
 * Creates a renderer that draws Mermaid diagrams with Chrome.
 *
@@ -79153,7 +79157,7 @@ function createMermaidRenderer({ script, log, env = process.env, download = inst
 		try {
 			await page.evaluate((text) => globalThis.drawDiagram(text), source);
 		} catch (error) {
-			throw new Error(`Mermaid could not render the diagram: ${firstLine(error)}`);
+			throw drawError(error);
 		}
 		const diagram = await page.$("svg");
 		return Buffer.from(await diagram.screenshot({ type: "png" }));

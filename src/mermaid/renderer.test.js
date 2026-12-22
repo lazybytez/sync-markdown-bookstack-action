@@ -1,4 +1,5 @@
 import { tmpdir } from "node:os";
+import { ProtocolError } from "puppeteer-core";
 import { expect, test, vi } from "vitest";
 import { createMermaidRenderer } from "./renderer.js";
 
@@ -163,6 +164,18 @@ test("reports the first line of a diagram error and closes the page", async () =
         /^Mermaid could not render the diagram: Parse error on line 2:$/,
     );
     expect(page.close).toHaveBeenCalledTimes(1);
+});
+
+test("reports a diagram that does not finish", async () => {
+    const { renderer } = setup({
+        drawError: new ProtocolError(
+            "Runtime.callFunctionOn timed out. Increase the 'protocolTimeout' setting",
+        ),
+    });
+
+    await expect(renderer.render("graph TD")).rejects.toThrow(
+        /^Mermaid did not finish the diagram within 60 seconds$/,
+    );
 });
 
 test("does nothing on close when no diagram was rendered", async () => {
