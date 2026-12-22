@@ -70,7 +70,7 @@ These errors fail the page that links the file. See [images and attachments](con
 | `image ownership changed during sync` or `image changed during sync` | Someone changed the page or the upload in BookStack while the action replaced it. The next run tries again. |
 | `BookStack returned an ambiguous upload for a pending image` | Two uploads on the page fit an upload that an interrupted run started. Delete the extra one in BookStack. |
 | `Could not render diagram <n>: Mermaid could not render the diagram: <details>` | The Mermaid source has an error. The details name it. Diagrams are numbered from the top of the page. |
-| `Could not render diagram <n>: Chrome could not be downloaded: <details>` | The runner cannot reach `storage.googleapis.com`. Allow it, or install Chrome and set `CHROME_PATH`. |
+| `Could not render diagram <n>: Chrome could not be downloaded: <details>` | The details name the cause. The runner needs access to `storage.googleapis.com` and a writable tool cache. Otherwise install Chrome and set `CHROME_PATH`. |
 | `Could not render diagram <n>: Chrome needs the system library <name>, which the runner does not have` | Install the packages listed in [render Mermaid diagrams](workflows.md#render-mermaid-diagrams). |
 | `Could not render diagram <n>: Chrome could not start: <details>` | `CHROME_PATH` is wrong, or the runner does not allow Chrome to run. |
 
