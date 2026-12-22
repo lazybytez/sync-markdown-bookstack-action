@@ -66,6 +66,7 @@ These errors fail the page that links the image. See [images](configuration.md#i
 | `file contents do not match the image format` | The content of the image does not fit its extension, such as a JPEG named `.png`. Rename or convert it. |
 | `BookStack did not return a valid image for "<path>"` | BookStack answered the upload with something unexpected, for example after a plugin changed the upload. The next run tries again. |
 | `image ownership changed during sync` or `image changed during sync` | Someone changed the page or the upload in BookStack while the action replaced it. The next run tries again. |
+| `BookStack returned an ambiguous upload for a pending image` | Two uploads on the page fit an upload that an interrupted run started. Delete the extra one in BookStack. |
 
 ## BookStack requests
 

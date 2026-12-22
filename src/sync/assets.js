@@ -4,11 +4,13 @@ import {
     assetRecords,
     assetTag,
     newAssetIntent,
+    pendingAssets,
+    pendingAssetTag,
 } from "./asset-ledger.js";
 import { ASSET_TYPES, uploadsPath } from "./asset-types.js";
 import { findPage, syncPage } from "./content-sync.js";
 import { rewriteDestinations } from "./markdown-links.js";
-import { ENDPOINTS, STATUS } from "./operations.js";
+import { ENDPOINTS, KIND, STATUS } from "./operations.js";
 import { ownsTracking, readTracking } from "./tracking.js";
 
 // A dry run uploads nothing, so planned uploads link to this placeholder.
@@ -40,6 +42,7 @@ const DRY_RUN_URL = "https://bookstack.invalid/dry-run/";
  * @property {boolean} dryRun
  * @property {Map<string, AssetRecord>} recorded The ledger of the page when
  *   the sync started, by upload key.
+ * @property {AssetIntent[]} pending
  * @property {Map<string, Upload>} uploads The uploads the page has, by
  *   upload key, updated as files are uploaded or replaced.
  */
@@ -54,19 +57,27 @@ function uploadKey(kind, id) {
 }
 
 /**
- * Returns the upload records of a page that this repository tracks. The
- * ledger of any other page is not trusted.
+ * Returns the upload records and pending intents of a page that this
+ * repository tracks. The ledger of any other page is not trusted.
  */
 function ownLedger(existing, repoTag) {
     const owned = existing && ownsTracking(readTracking(existing), repoTag);
     const tags = owned ? existing.tags : [];
     const recorded = new Map();
+    const pending = [];
     for (const kind of ASSET_KINDS) {
         for (const [id, record] of assetRecords(kind, tags)) {
             recorded.set(uploadKey(kind, id), record);
         }
+        pending.push(...pendingAssets(kind, tags));
     }
-    return { recorded };
+    return { recorded, pending };
+}
+
+function isPendingReplacement(pending, { kind, id }) {
+    return pending.some(
+        (intent) => intent.kind === kind && intent.replacementId === id,
+    );
 }
 
 /**
@@ -93,21 +104,77 @@ function addRecordedUploads(context, kind, items, uploads) {
 }
 
 /**
+ * Adds the uploads of one kind that an interrupted run announced in a
+ * pending intent but never recorded.
+ * @param {AssetContext} context
+ * @param {string} kind
+ * @param {object[]} items The uploads of that kind on the page.
+ * @param {Map<string, Upload>} uploads Collects the uploads.
+ */
+async function addRecoveredUploads(context, kind, items, uploads) {
+    const { client, baseUrl, pageId, pending } = context;
+    const type = ASSET_TYPES[kind];
+    const newUploads = pending.filter(
+        (intent) => intent.kind === kind && intent.replacementId === undefined,
+    );
+    for (const intent of newUploads) {
+        const unrecorded = items.filter(
+            (item) => !uploads.has(uploadKey(kind, item.id)),
+        );
+        const item = await type.findPending(client, unrecorded, intent, pageId);
+        if (item) {
+            const record = { ...intent, id: item.id };
+            const url = type.urlOf(item, baseUrl);
+            uploads.set(uploadKey(kind, item.id), { record, item, url });
+        }
+    }
+}
+
+/**
  * Loads the uploads of the page for every kind its ledger mentions.
  * @param {AssetContext} context
  * @returns {Promise<Map<string, Upload>>}
  */
 async function loadUploads(context) {
     const uploads = new Map();
-    const kinds = new Set(
-        [...context.recorded.values()].map(({ kind }) => kind),
-    );
+    const kinds = new Set([
+        ...[...context.recorded.values()].map(({ kind }) => kind),
+        ...context.pending.map(({ kind }) => kind),
+    ]);
     for (const kind of kinds) {
         const path = uploadsPath(kind, context.pageId);
         const items = await context.client.list(path);
         addRecordedUploads(context, kind, items, uploads);
+        await addRecoveredUploads(context, kind, items, uploads);
     }
     return uploads;
+}
+
+/**
+ * Saves an intent in the page tags before any file is sent, so an
+ * interrupted run can finish it. A dry run writes nothing.
+ * @param {AssetContext} context
+ * @param {AssetIntent} intent
+ */
+async function persistIntent(context, intent) {
+    const { client, existing, page, perform, dryRun } = context;
+    if (dryRun) {
+        return;
+    }
+
+    const tags = [...existing.tags, pendingAssetTag(intent)];
+    const operation = {
+        status: STATUS.updated,
+        kind: KIND.page,
+        source: page.source,
+        id: existing.id,
+    };
+    await perform(operation, () =>
+        client.request("PUT", `${ENDPOINTS.page}/${existing.id}`, {
+            body: { tags },
+        }),
+    );
+    existing.tags = tags;
 }
 
 /**
@@ -190,19 +257,29 @@ async function reloadOwnedPage(context, record) {
 /**
  * Replaces a recorded upload with the changed local file.
  *
- * The page and the upload are read again first.
+ * The page and the upload are read again first. The replacement is saved as
+ * an intent, so an interrupted run finishes it next time.
  * @param {AssetContext} context
  * @param {Upload} upload
  * @param {LocalAsset} local
  * @returns {Promise<Upload>}
  */
 async function replaceUpload(context, { record }, local) {
-    const { client, pageId } = context;
+    const { client, pageId, existing } = context;
     const type = ASSET_TYPES[record.kind];
-    await reloadOwnedPage(context, record);
+    const current = await reloadOwnedPage(context, record);
     const item = await type.read(client, record.id);
     if (!type.matches(item, record, pageId) || !type.isUsable(item)) {
         throw new Error(`${record.kind} changed during sync`);
+    }
+
+    existing.tags = current.tags;
+    const pendingNow = pendingAssets(record.kind, current.tags);
+    if (!isPendingReplacement(pendingNow, record)) {
+        await persistIntent(context, {
+            kind: record.kind,
+            replacementId: record.id,
+        });
     }
 
     const updated = { ...record, hash: local.hash };
@@ -212,13 +289,22 @@ async function replaceUpload(context, { record }, local) {
 }
 
 /**
- * Uploads a local file as new.
+ * Uploads a local file as new, resuming a pending intent for the same
+ * content when there is one.
  * @param {AssetContext} context
  * @param {LocalAsset} local
  * @returns {Promise<Upload>}
  */
 async function uploadNew(context, local) {
-    const intent = newAssetIntent(local);
+    let intent = context.pending.find(
+        ({ kind, key, hash }) =>
+            kind === local.kind && key === local.key && hash === local.hash,
+    );
+    if (!intent) {
+        intent = newAssetIntent(local);
+        await persistIntent(context, intent);
+    }
+
     const sent = await sendAsset(context, local, intent);
     return { record: { ...intent, id: sent.item.id }, ...sent };
 }
@@ -233,11 +319,15 @@ async function uploadNew(context, local) {
  * @returns {Promise<Upload>}
  */
 async function uploadFor(context, local) {
-    const { uploads, recorded } = context;
+    const { uploads, recorded, pending } = context;
     const sameFile = [...uploads.values()].filter(
         ({ record }) => record.kind === local.kind && record.key === local.key,
     );
-    const unchanged = sameFile.find(({ record }) => record.hash === local.hash);
+    const unchanged = sameFile.find(
+        ({ record }) =>
+            record.hash === local.hash &&
+            !isPendingReplacement(pending, record),
+    );
     if (unchanged) {
         return unchanged;
     }
@@ -258,10 +348,12 @@ async function uploadFor(context, local) {
  * @param {AssetContext} context
  * @param {string} markdown
  * @param {Awaited<ReturnType<typeof localAssets>>} references
- * @returns {Promise<string>} The new Markdown.
+ * @returns {Promise<{markdown: string, used: Set<string>}>} The new Markdown
+ *   and the keys of the uploads it links to.
  */
 async function bindAssets(context, markdown, references) {
     const urls = new Map();
+    const used = new Set();
     for (const { asset } of references) {
         const fileKey = `${asset.kind}:${asset.key}`;
         if (urls.has(fileKey)) {
@@ -272,6 +364,7 @@ async function bindAssets(context, markdown, references) {
         if (Number.isSafeInteger(upload.item.id)) {
             const key = uploadKey(asset.kind, upload.item.id);
             context.uploads.set(key, upload);
+            used.add(key);
         }
         urls.set(fileKey, upload.url);
     }
@@ -280,15 +373,30 @@ async function bindAssets(context, markdown, references) {
         ...link,
         url: urls.get(`${asset.kind}:${asset.key}`),
     }));
-    return rewriteDestinations(markdown, links);
+    return { markdown: rewriteDestinations(markdown, links), used };
 }
 
 /**
  * Builds the ledger tags of the page from its uploads.
+ *
+ * A replacement intent stays as long as its upload is not in `used`, the
+ * uploads the new Markdown links to, so a later run can finish it.
  * @param {AssetContext} context
+ * @param {Set<string>} used
  */
-function ledgerTags({ uploads }) {
-    return [...uploads.values()].map(({ record }) => assetTag(record));
+function ledgerTags({ uploads, pending }, used) {
+    const unfinished = pending.filter((intent) => {
+        const key = uploadKey(intent.kind, intent.replacementId);
+        return (
+            intent.replacementId !== undefined &&
+            uploads.has(key) &&
+            !used.has(key)
+        );
+    });
+    return [
+        ...[...uploads.values()].map(({ record }) => assetTag(record)),
+        ...unfinished.map(pendingAssetTag),
+    ];
 }
 
 /**
@@ -341,7 +449,11 @@ export async function syncPageWithAssets(options) {
     const references = await localAssets(page.markdown, file, workspace);
     const match = await findPage(options);
     const ledger = ownLedger(match.existing, repoTag);
-    if (references.length === 0 && !ledger.recorded.size) {
+    if (
+        references.length === 0 &&
+        !ledger.recorded.size &&
+        !ledger.pending.length
+    ) {
         return syncPage({ ...options, match });
     }
 
@@ -354,12 +466,16 @@ export async function syncPageWithAssets(options) {
     const context = createAssetContext(options, current, ledger);
     context.uploads = await loadUploads(context);
 
-    const markdown = await bindAssets(context, page.markdown, references);
+    const { markdown, used } = await bindAssets(
+        context,
+        page.markdown,
+        references,
+    );
     const result = await syncPage({
         ...options,
         page: { ...page, markdown },
         match: current,
-        assetTags: ledgerTags(context),
+        assetTags: ledgerTags(context, used),
     });
     return {
         ...result,

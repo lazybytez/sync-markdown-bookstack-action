@@ -17,6 +17,7 @@ export const TRACKING_TAGS = Object.freeze({
  */
 export const ASSET_TAGS = Object.freeze({
     record: "sync-asset",
+    pending: "sync-asset-pending",
 });
 
 const RESERVED_TAGS = [

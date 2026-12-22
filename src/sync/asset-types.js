@@ -24,6 +24,8 @@ const LINKABLE_PROTOCOLS = Object.freeze(["http:", "https:"]);
  *   page links to.
  * @property {(client: object, id: number) => Promise<object|undefined>} read
  *   Reads one upload again.
+ * @property {(client: object, items: object[], intent: object, pageId: number) => Promise<object|undefined>} findPending
+ *   Finds the upload an interrupted run made for an intent.
  */
 
 /**
@@ -48,8 +50,21 @@ function fileBlob(local) {
 }
 
 /**
+ * Returns the only pending upload among the candidates, or fails when there
+ * is more than one or it cannot be linked.
+ */
+function singlePending(kind, matches, isUsable) {
+    if (matches.length > 1 || (matches[0] && !isUsable(matches[0]))) {
+        throw new Error(
+            `BookStack returned an ambiguous upload for a pending ${kind}`,
+        );
+    }
+    return matches[0];
+}
+
+/**
  * Images go to the gallery of their page. Their name holds the nonce of the
- * upload, so every upload has its own name.
+ * upload, so an interrupted upload can be found by its name.
  * @type {AssetType}
  */
 const IMAGE = Object.freeze({
@@ -90,6 +105,15 @@ const IMAGE = Object.freeze({
 
     read(client, id) {
         return client.request("GET", `${ENDPOINTS.image}/${id}`);
+    },
+
+    async findPending(_client, items, intent, pageId) {
+        const matches = items.filter(
+            (item) =>
+                Number.isSafeInteger(item.id) &&
+                IMAGE.matches(item, { ...intent, id: item.id }, pageId),
+        );
+        return singlePending(KIND.image, matches, IMAGE.isUsable);
     },
 });
 

@@ -28,7 +28,7 @@ function setup(markdown) {
     };
     const inventory = { bookId: 6, chapters: [], pages: [] };
     const gallery = [];
-    const state = {};
+    const state = { rejectFinalUpdate: false };
     const request = vi.fn(async (method, path, options) => {
         if (method === "POST" && path === "/pages") {
             return { id: 42 };
@@ -54,6 +54,9 @@ function setup(markdown) {
             return image;
         }
         if (method === "PUT" && path === "/pages/42") {
+            if (state.rejectFinalUpdate && options.body.markdown) {
+                throw new Error("Page update interrupted");
+            }
             return { id: 42 };
         }
         if (method === "GET" && path === "/pages/42") {
@@ -101,10 +104,11 @@ test("creates the page, uploads only parsed relative image destinations, and reu
         fixture.read.mock.calls.map(([method, path]) => [method, path]),
     ).toEqual([
         ["POST", "/pages"],
+        ["PUT", "/pages/42"],
         ["POST", "/image-gallery"],
         ["PUT", "/pages/42"],
     ]);
-    const { markdown, tags } = fixture.read.mock.calls[2][2].body;
+    const { markdown, tags } = fixture.read.mock.calls[3][2].body;
     expect(markdown).toContain("![Setup](https://bookstack.example/setup.png)");
     expect(markdown).toContain("![Remote](https://example.com/p.png)");
     expect(markdown).toContain("`![Code](img/no.png)`");
@@ -127,13 +131,13 @@ test("handles reference images without rewriting plain links that share their de
         '![Setup][photo]\n\n[Open file][photo]\n\n[photo]: <img/setup.png> "Screenshot"',
     );
     await syncPageWithAssets(fixture);
-    expect(fixture.read.mock.calls[2][2].body.markdown).toContain(
+    expect(fixture.read.mock.calls[3][2].body.markdown).toContain(
         '![Setup](https://bookstack.example/setup.png "Screenshot")',
     );
-    expect(fixture.read.mock.calls[2][2].body.markdown).toContain(
+    expect(fixture.read.mock.calls[3][2].body.markdown).toContain(
         "[Open file][photo]",
     );
-    expect(fixture.read.mock.calls[2][2].body.markdown).toContain(
+    expect(fixture.read.mock.calls[3][2].body.markdown).toContain(
         "[photo]: <img/setup.png>",
     );
 });
@@ -301,6 +305,52 @@ test("plans one upload for an image linked twice in a dry run", async () => {
     ).toHaveLength(1);
 });
 
+test("persists an upload intent before sending new image bytes", async () => {
+    const fixture = setup("![Setup](img/setup.png)");
+    await syncPageWithAssets(fixture);
+    expect(
+        fixture.read.mock.calls.map(([method, path]) => [method, path]),
+    ).toEqual([
+        ["POST", "/pages"],
+        ["PUT", "/pages/42"],
+        ["POST", "/image-gallery"],
+        ["PUT", "/pages/42"],
+    ]);
+    expect(fixture.read.mock.calls[1][2].body.tags).toContainEqual(
+        expect.objectContaining({ name: "sync-asset-pending" }),
+    );
+    expect(
+        fixture.read.mock.calls[3][2].body.tags.some(
+            ({ name }) => name === "sync-asset-pending",
+        ),
+    ).toBe(false);
+});
+
+test("recovers the same upload after the final page update fails", async () => {
+    const fixture = setup("![Setup](img/setup.png)");
+    fixture.state.rejectFinalUpdate = true;
+    await expect(syncPageWithAssets(fixture)).rejects.toThrow(
+        "Page update interrupted",
+    );
+    expect(fixture.gallery).toHaveLength(1);
+    expect(fixture.inventory.pages[0].tags).toContainEqual(
+        expect.objectContaining({ name: "sync-asset-pending" }),
+    );
+
+    fixture.state.rejectFinalUpdate = false;
+    fixture.read.mockClear();
+    await expect(syncPageWithAssets(fixture)).resolves.toMatchObject({
+        status: "updated",
+    });
+    expect(fixture.gallery).toHaveLength(1);
+    expect(
+        fixture.read.mock.calls.map(([method, path]) => [method, path]),
+    ).toEqual([["PUT", "/pages/42"]]);
+    expect(fixture.inventory.pages[0].tags).toContainEqual(
+        expect.objectContaining({ name: "sync-asset" }),
+    );
+});
+
 test("replaces changed bytes through the same owned gallery image ID", async () => {
     const fixture = setup("![Setup](img/setup.png)");
     await syncPageWithAssets(fixture);
@@ -318,6 +368,7 @@ test("replaces changed bytes through the same owned gallery image ID", async () 
     ).toEqual([
         ["GET", "/pages/42"],
         ["GET", "/image-gallery/39"],
+        ["PUT", "/pages/42"],
         ["POST", "/image-gallery/39"],
         ["PUT", "/pages/42"],
     ]);
@@ -343,6 +394,34 @@ test("a gallery image without a recorded ID is never replaced even if its name m
     expect(
         fixture.read.mock.calls.some(
             ([, path]) => path === "/image-gallery/90",
+        ),
+    ).toBe(false);
+});
+
+test("reconciles an interrupted replacement even when the source reverts", async () => {
+    const fixture = setup("![Setup](img/setup.png)");
+    await syncPageWithAssets(fixture);
+    const image = join(workspace, "docs", "img", "setup.png");
+    const changed = Buffer.concat([PNG, Buffer.from([0])]);
+    await writeFile(image, changed);
+    fixture.state.rejectFinalUpdate = true;
+    await expect(syncPageWithAssets(fixture)).rejects.toThrow(
+        "Page update interrupted",
+    );
+    expect(fixture.state.replacedBytes).toEqual(changed);
+    expect(fixture.inventory.pages[0].tags).toContainEqual({
+        name: "sync-asset-pending",
+        value: "ir1:39",
+    });
+
+    await writeFile(image, PNG);
+    fixture.state.rejectFinalUpdate = false;
+    await syncPageWithAssets(fixture);
+    expect(fixture.state.replacedBytes).toEqual(PNG);
+    expect(fixture.gallery).toHaveLength(1);
+    expect(
+        fixture.inventory.pages[0].tags.some(
+            ({ name }) => name === "sync-asset-pending",
         ),
     ).toBe(false);
 });
@@ -447,6 +526,51 @@ test.each([
     ).toBe(false);
 });
 
+async function pageWithPendingUpload(galleryImages) {
+    const fixture = setup("No image");
+    await syncPageWithAssets(fixture);
+    const nonce = "a".repeat(32);
+    fixture.inventory.pages[0].tags.push({
+        name: "sync-asset-pending",
+        value: `iu1:${sha256("docs/img/setup.png")}:${sha256(PNG)}:png:${nonce}`,
+    });
+    for (const id of galleryImages) {
+        fixture.gallery.push({
+            id,
+            name: `sync-${nonce}.png`,
+            type: "gallery",
+            uploaded_to: 42,
+            url: `https://bookstack.example/pending-${id}.png`,
+        });
+    }
+    fixture.page.markdown = "![Setup](img/setup.png)";
+    fixture.read.mockClear();
+    return fixture;
+}
+
+test("fails when two gallery images match one pending upload", async () => {
+    const fixture = await pageWithPendingUpload([50, 51]);
+
+    await expect(syncPageWithAssets(fixture)).rejects.toThrow(
+        "BookStack returned an ambiguous upload for a pending image",
+    );
+});
+
+test("uploads a new image instead of replacing a recovered upload the ledger never recorded", async () => {
+    const fixture = await pageWithPendingUpload([50]);
+    await writeFile(
+        join(workspace, "docs", "img", "setup.png"),
+        Buffer.concat([PNG, Buffer.from([0])]),
+    );
+
+    await syncPageWithAssets(fixture);
+    const routes = fixture.read.mock.calls.map(
+        ([method, path]) => `${method} ${path}`,
+    );
+    expect(routes).toContain("POST /image-gallery");
+    expect(routes).not.toContain("POST /image-gallery/50");
+});
+
 async function changedImage() {
     const fixture = setup("![Setup](img/setup.png)");
     await syncPageWithAssets(fixture);
@@ -484,6 +608,48 @@ test("keeps the upload URL when a dry run plans a replacement", async () => {
     );
 });
 
+test("adds the replacement intent to the tags BookStack returns now", async () => {
+    const { fixture } = await changedImage();
+    const reviewed = { name: "reviewed", value: "" };
+    overrideRequests(fixture, {
+        "GET /pages/42": () => ({
+            ...fixture.inventory.pages[0],
+            tags: [...fixture.inventory.pages[0].tags, reviewed],
+        }),
+    });
+
+    await syncPageWithAssets(fixture);
+    const intent = fixture.read.mock.calls.find(
+        ([method, path]) => method === "PUT" && path === "/pages/42",
+    );
+    expect(intent[2].body.tags).toEqual(
+        expect.arrayContaining([
+            reviewed,
+            { name: "sync-asset-pending", value: "ir1:39" },
+        ]),
+    );
+});
+
+test("does not announce a replacement twice", async () => {
+    const { fixture } = await changedImage();
+    overrideRequests(fixture, {
+        "GET /pages/42": () => ({
+            ...fixture.inventory.pages[0],
+            tags: [
+                ...fixture.inventory.pages[0].tags,
+                { name: "sync-asset-pending", value: "ir1:39" },
+            ],
+        }),
+    });
+
+    await syncPageWithAssets(fixture);
+    expect(routes(fixture).slice(0, 3)).toEqual([
+        "GET /pages/42",
+        "GET /image-gallery/39",
+        "POST /image-gallery/39",
+    ]);
+});
+
 test("uploads a new image when the ledger records two uploads of the file", async () => {
     const { fixture } = await changedImage();
     const nonce = "b".repeat(32);
@@ -505,6 +671,62 @@ test("uploads a new image when the ledger records two uploads of the file", asyn
     expect(routes(fixture)).not.toContain("POST /image-gallery/40");
 });
 
+test("keeps the newer ledger record over a stale intent for the same upload", async () => {
+    const fixture = setup("![Setup](img/setup.png)");
+    await syncPageWithAssets(fixture);
+    const [record] = fixture.inventory.pages[0].tags
+        .filter(({ name }) => name === "sync-asset")
+        .map(({ value }) => value.split(":"));
+    fixture.inventory.pages[0].tags.push({
+        name: "sync-asset-pending",
+        value: `iu1:${record[2]}:${"e".repeat(64)}:png:${record[5]}`,
+    });
+    fixture.read.mockClear();
+
+    await syncPageWithAssets(fixture);
+    expect(routes(fixture)).not.toContain("POST /image-gallery/39");
+    expect(routes(fixture)).not.toContain("POST /image-gallery");
+});
+
+test("drops a replacement intent for an image that no longer exists", async () => {
+    const fixture = setup("![Setup](img/setup.png)");
+    await syncPageWithAssets(fixture);
+    fixture.inventory.pages[0].tags.push({
+        name: "sync-asset-pending",
+        value: "ir1:77",
+    });
+    fixture.read.mockClear();
+
+    await syncPageWithAssets(fixture);
+    const [, , { body }] = fixture.read.mock.calls.at(-1);
+    expect(body.tags).not.toContainEqual({
+        name: "sync-asset-pending",
+        value: "ir1:77",
+    });
+});
+
+test("fails when the gallery image of a pending upload cannot be linked", async () => {
+    const fixture = await pageWithPendingUpload([50]);
+    fixture.gallery.at(-1).url = "javascript:alert(1)";
+
+    await expect(syncPageWithAssets(fixture)).rejects.toThrow(
+        "BookStack returned an ambiguous upload for a pending image",
+    );
+});
+
+test("does not resume an intent for older content of the file", async () => {
+    const fixture = await pageWithPendingUpload([]);
+    const changed = Buffer.concat([PNG, Buffer.from([0])]);
+    await writeFile(join(workspace, "docs", "img", "setup.png"), changed);
+
+    await syncPageWithAssets(fixture);
+    const [, , { body }] = fixture.read.mock.calls.at(-1);
+    expect(body.tags).toContainEqual({
+        name: "sync-asset",
+        value: expect.stringContaining(`:${sha256(changed)}:png:`),
+    });
+});
+
 test("writes an adopted page before uploading its images", async () => {
     const fixture = setup("![Setup](img/setup.png)");
     fixture.inventory.pages.push({
@@ -519,4 +741,20 @@ test("writes an adopted page before uploading its images", async () => {
     const [method, path, { body }] = fixture.read.mock.calls[0];
     expect([method, path]).toEqual(["PUT", "/pages/42"]);
     expect(body.markdown).toBe("![Setup](img/setup.png)");
+});
+
+test("plans no intent update in a dry run", async () => {
+    const fixture = setup("![Setup](img/setup.png)");
+    const onOperation = vi.fn();
+
+    await syncPageWithAssets({
+        ...fixture,
+        dryRun: true,
+        perform: createWriteController({ dryRun: true, onOperation }),
+    });
+    expect(
+        onOperation.mock.calls
+            .map(([{ status, kind }]) => `${status} ${kind}`)
+            .filter((operation) => operation.endsWith(" page")),
+    ).toEqual(["created page", "updated page"]);
 });
