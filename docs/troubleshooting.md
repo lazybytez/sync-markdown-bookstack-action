@@ -92,6 +92,8 @@ Warnings do not fail the run.
 | `Skipping orphan cleanup because an item in this target failed` | Fix the failure first. Cleanup runs again on the next successful run. |
 | `Skipping orphan cleanup because another target of this book failed` | A file of the failed target may still use a page that cleanup would delete. Fix that failure first. |
 | `Skipping orphan cleanup because repo-tag is disabled` | Cleanup needs `repo-tag` to know which pages belong to this repository. |
+| `<file>: link "<url>" points to no file in the repository` | The linked file does not exist, or it is in `.git`. The link stays as written. Fix the path, which is relative to the Markdown file. |
+| `<file>: link to "<target>#<anchor>" does not match a heading, so it opens the page` | The linked file has no heading for this anchor. Fix the anchor, or link the page without one. |
 
 ## Unexpected results
 
@@ -99,4 +101,5 @@ Warnings do not fail the run.
 | --- | --- |
 | A page was created again instead of updated after a move | Files without a frontmatter `id` are tracked by their path. Add an `id` before moving a file. See [tracking](sync-behavior.md#tracking). |
 | Tags added in BookStack disappeared | The action replaces all tags of its pages. Set tags in the frontmatter or `chapter.yaml`. |
-| Links between Markdown files are broken in BookStack | Relative links are sent unchanged and do not resolve in BookStack yet. |
+| A link in BookStack goes to GitHub instead of a page | The linked page is not synced, for example because it failed or its file is excluded by a glob. See [links](sync-behavior.md#links). |
+| A link in BookStack is unchanged | Links in raw HTML are not rewritten, and outside GitHub Actions links to files that are not synced stay as written. |

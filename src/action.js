@@ -1,6 +1,7 @@
 import * as core from "@actions/core";
 import { createBookStackClient } from "./bookstack/client.js";
 import { loadTargets } from "./config/targets.js";
+import { repositoryLocation } from "./sync/links.js";
 import { describeFailures, reportRun } from "./sync/report.js";
 import { syncRepository } from "./sync/repository.js";
 
@@ -38,9 +39,9 @@ function resolveRepoTag(configuration, repository) {
 /**
  * Loads the configuration, connects to BookStack and syncs all targets.
  * @param {typeof core} actions
- * @param {{fetch?: typeof globalThis.fetch, cwd: string, repository?: string, dryRun: boolean, deleteOrphans: boolean}} options
+ * @param {{fetch?: typeof globalThis.fetch, cwd: string, repository?: string, location?: import("./sync/links.js").RepositoryLocation, dryRun: boolean, deleteOrphans: boolean}} options
  */
-async function runSync(actions, { fetch, cwd, repository, ...flags }) {
+async function runSync(actions, { fetch, cwd, repository, ...settings }) {
     const tokenSecret = actions.getInput(INPUTS.tokenSecret, {
         required: true,
     });
@@ -65,7 +66,7 @@ async function runSync(actions, { fetch, cwd, repository, ...flags }) {
         configuration,
         repoTag,
         baseUrl,
-        ...flags,
+        ...settings,
     });
 }
 
@@ -90,7 +91,7 @@ function failureMessage(targets) {
  * It reads the inputs, syncs all targets, reports the result and fails the
  * run when the sync or any item failed. The job summary is written only when
  * GitHub provides one.
- * @param {{actions?: typeof core, fetch?: typeof globalThis.fetch, cwd?: string, repository?: string}} [options]
+ * @param {{actions?: typeof core, fetch?: typeof globalThis.fetch, cwd?: string, repository?: string, location?: import("./sync/links.js").RepositoryLocation}} [options]
  * @returns {Promise<{targets: object[], dryRun: boolean, error?: Error}>}
  */
 export async function runAction({
@@ -98,6 +99,7 @@ export async function runAction({
     fetch,
     cwd = process.cwd(),
     repository = process.env.GITHUB_REPOSITORY,
+    location = repositoryLocation(process.env),
 } = {}) {
     const result = { targets: [], dryRun: false };
     try {
@@ -106,6 +108,7 @@ export async function runAction({
             fetch,
             cwd,
             repository,
+            location,
             dryRun: result.dryRun,
             deleteOrphans: readFlag(actions, INPUTS.deleteOrphans),
         });

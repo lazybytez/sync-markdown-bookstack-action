@@ -52,6 +52,30 @@ When a file has no tracked page yet, the action looks for an existing page it ca
 
 Chapters are taken over by name in the same way. Run the first sync with `dry-run` to see which pages will be taken over.
 
+## Links
+
+Relative links work in the repository, on GitHub and in BookStack. The action rewrites them when it syncs a page, so the files in the repository keep their relative links.
+
+| Link in the Markdown | Link in BookStack |
+| --- | --- |
+| A synced Markdown file, such as `[Setup](setup.md)` | The page, by its permalink `/link/<id>`. It keeps working when the page is renamed or moved. |
+| A heading of a synced file, such as `[Deploy](setup.md#deploy)` or `[Deploy](#deploy)` | The same heading in BookStack. The anchor is matched by the text of the heading, so GitHub style anchors work. |
+| The directory of a chapter, such as `[Operations](../02-operations/)` | The chapter. |
+| The directory of a book target | The book. |
+| Any other file or directory in the repository | The file or directory on GitHub, see below. |
+| A file that matches `attachments` | The attachment, see [images and attachments](#images-and-attachments). |
+
+Links to GitHub use the branch or tag of the run, so they do not change with every commit. A run for a pull request uses its base branch, which the sync after the merge uses as well. A run for another event uses its commit. Outside GitHub Actions, links to other files stay as written.
+
+- A link to a file that does not exist, or to `.git`, stays as written, and the action warns about it.
+- A link to a heading that the file does not have opens the page, and the action warns about it.
+- A link to a page that is not synced yet, for example because it failed, goes to the file on GitHub until a later run syncs the page.
+- A link with a scheme, such as `https:` or `mailto:`, and a link that starts with `/` stay as written.
+- A reference link, such as `[Setup][setup]`, becomes an inline link when it is rewritten.
+- Links in raw HTML, such as `<a href="setup.md">`, are not rewritten.
+
+A page that links to a page created later in the same run is written a second time once that page exists. The report shows it once.
+
 ## Images and attachments
 
 The action uploads the images and attachments that a page links, see [images and attachments](configuration.md#images-and-attachments). BookStack cannot tag uploads, so the page keeps the list. Each upload gets a `sync-asset` tag on the page with a hash of the file's path and a hash of its content.
@@ -113,7 +137,6 @@ With `dry-run: "true"`, the action reports every planned create, update, takeove
 
 **Content**
 
-- Relative links between Markdown files are sent unchanged, so they work in the repository but not in BookStack.
 - An empty Markdown file becomes a page that contains only an HTML comment, because BookStack does not accept empty pages.
 
 **Setup and direction**
