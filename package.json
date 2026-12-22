@@ -21,6 +21,7 @@
     "license": "MIT",
     "dependencies": {
         "@actions/core": "^3.0.1",
+        "@puppeteer/browsers": "^3.3.3",
         "file-type": "^22.4.0",
         "github-slugger": "^2.0.0",
         "glob": "^15.0.0",
@@ -28,9 +29,12 @@
         "mdast-util-frontmatter": "^2.0.1",
         "mdast-util-to-markdown": "^2.2.6",
         "mdast-util-to-string": "^4.0.0",
+        "mermaid": "^13.0.0",
         "micromark-extension-frontmatter": "^2.0.0",
         "minimatch": "^11.0.19",
-        "yaml": "^2.9.1"
+        "puppeteer-core": "^26.3.0",
+        "yaml": "^2.9.1",
+        "yauzl": "^3.4.0"
     },
     "devDependencies": {
         "@biomejs/biome": "^2.6.8",

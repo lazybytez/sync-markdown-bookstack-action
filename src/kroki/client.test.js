@@ -95,3 +95,16 @@ test("names only the origin of a server whose path holds a secret", async () => 
         /^Kroki is not reachable at https:\/\/kroki\.example$/,
     );
 });
+
+test("reads the error of the Mermaid container on its own", async () => {
+    const error = {
+        message: "Parse error on line 2:\n...",
+        name: "SyntaxError",
+    };
+    const fetch = vi.fn(async () => Response.json({ error }, { status: 400 }));
+    const kroki = createKrokiClient({ url: "http://kroki:8000", fetch });
+
+    await expect(kroki.render("mermaid", "graph")).rejects.toThrow(
+        /^Kroki could not render the diagram \(HTTP 400\): Parse error on line 2:$/,
+    );
+});

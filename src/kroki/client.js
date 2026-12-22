@@ -4,10 +4,26 @@ const DEFAULT_TIMEOUT = 60_000;
 const PNG = "image/png";
 
 /**
- * Returns the first line of an error body, which holds Kroki's message.
+ * Returns the first line of an error message. Kroki answers with text, while
+ * its Mermaid container on its own answers with JSON.
+ * @param {Response} response
  */
-function firstLine(text) {
-    return text.split("\n", 1)[0].trim() || "no error message";
+async function errorDetail(response) {
+    const type = response.headers.get("Content-Type") ?? "";
+    let message;
+    try {
+        if (type.startsWith("text/")) {
+            message = await response.text();
+        } else if (type.startsWith("application/json")) {
+            message = (await response.json()).error?.message;
+        }
+    } catch {
+        message = undefined;
+    }
+    const line = String(message ?? "")
+        .split("\n", 1)[0]
+        .trim();
+    return line || "no error message";
 }
 
 /**
@@ -50,11 +66,7 @@ export function createKrokiClient({
         }
 
         if (!response.ok) {
-            const isText = response.headers
-                .get("Content-Type")
-                ?.startsWith("text/");
-            const text = isText ? await response.text().catch(() => "") : "";
-            const detail = firstLine(text);
+            const detail = await errorDetail(response);
             throw new Error(
                 `Kroki could not render the diagram (HTTP ${response.status}): ${detail}`,
             );

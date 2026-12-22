@@ -389,3 +389,24 @@ test.each([
     );
     await expect(result).rejects.not.toThrow("secret");
 });
+
+test("renders Mermaid diagrams only when enabled", async () => {
+    await expect(
+        loadTargets({ cwd, config: `mermaid: true\n${example}` }),
+    ).resolves.toMatchObject({ mermaid: true });
+    await expect(loadTargets({ cwd, config: example })).resolves.toMatchObject({
+        mermaid: false,
+    });
+});
+
+test.each([
+    ["mermaid: chrome", "mermaid must be true or false"],
+    [
+        "mermaid: true\nkroki-url: http://localhost:8000",
+        "set only one of mermaid or kroki-url",
+    ],
+])("rejects the diagram configuration %j", async (diagrams, message) => {
+    await expect(
+        loadTargets({ cwd, config: `${diagrams}\n${example}` }),
+    ).rejects.toThrow(`config input: ${message}`);
+});

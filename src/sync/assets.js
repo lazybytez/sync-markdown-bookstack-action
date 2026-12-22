@@ -149,8 +149,8 @@ function createAssetContext(options, current, ledger) {
  *   without a trailing slash.
  * @param {string[]} [options.attachments] Globs of the files uploaded as
  *   attachments.
- * @param {{render: Function}} [options.kroki] Renders Mermaid diagrams,
- *   when Kroki is configured.
+ * @param {{render: Function}} [options.diagrams] Renders Mermaid
+ *   diagrams, when a renderer is configured.
  * @param {boolean} options.dryRun
  * @returns {Promise<{status: string, id: number|string, markdown?: string, unusedAssets?: AssetRecord[]}>}
  *   The sync result, the synced Markdown and the records of the uploads that
@@ -160,7 +160,7 @@ export async function syncPageWithAssets(options) {
     const { page, file, workspace, repoTag } = options;
     const references = await localAssets(page.markdown, file, workspace, {
         attachments: options.attachments,
-        kroki: options.kroki,
+        diagrams: options.diagrams,
         pageSource: page.source,
     });
     const match = await findPage(options);

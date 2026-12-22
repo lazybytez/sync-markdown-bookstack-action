@@ -11,6 +11,7 @@ const CONFIG_KEY = Object.freeze({
     targets: "targets",
     repoTag: "repo-tag",
     attachments: "attachments",
+    mermaid: "mermaid",
     krokiUrl: "kroki-url",
 });
 
@@ -53,6 +54,7 @@ const DEFAULT_CONFIG_FILE = "bookstack.yaml";
  * @property {string|false} [repoTag]
  * @property {string[]} attachments Globs of the files that are uploaded as
  *   attachments, relative to `cwd`.
+ * @property {boolean} mermaid Whether Chrome renders Mermaid diagrams.
  * @property {string} [krokiUrl] Kroki server that renders Mermaid diagrams.
  */
 
@@ -242,6 +244,24 @@ function readRepoTag(config, source) {
 }
 
 /**
+ * Reads whether Chrome renders the Mermaid diagrams, which excludes Kroki.
+ */
+function readMermaid(config, source) {
+    const mermaid = config[CONFIG_KEY.mermaid] ?? false;
+    if (typeof mermaid !== "boolean") {
+        throw new Error(
+            `${source}: ${CONFIG_KEY.mermaid} must be true or false`,
+        );
+    }
+    if (mermaid && config[CONFIG_KEY.krokiUrl] !== undefined) {
+        throw new Error(
+            `${source}: set only one of ${CONFIG_KEY.mermaid} or ${CONFIG_KEY.krokiUrl}`,
+        );
+    }
+    return mermaid;
+}
+
+/**
  * Reads the URL of the Kroki server that renders Mermaid diagrams.
  *
  * Diagram paths are appended to the URL, so it cannot have a query or a
@@ -283,9 +303,10 @@ function parseConfig(yaml, source, cwd) {
 
     const repoTag = readRepoTag(config, source);
     const attachments = readGlobs(config, CONFIG_KEY.attachments, source) ?? [];
+    const mermaid = readMermaid(config, source);
     const krokiUrl = readKrokiUrl(config, source);
     const targets = readTargets(config.targets, cwd, source);
-    return { targets, source, cwd, repoTag, attachments, krokiUrl };
+    return { targets, source, cwd, repoTag, attachments, mermaid, krokiUrl };
 }
 
 /**
