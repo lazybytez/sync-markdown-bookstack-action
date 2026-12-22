@@ -18,7 +18,9 @@ const CONFIG_KEY = Object.freeze({
 const TARGET_KEY = Object.freeze({
     path: "path",
     bookId: "book-id",
+    bookSlug: "book-slug",
     chapterId: "chapter-id",
+    chapterSlug: "chapter-slug",
     include: "include",
     exclude: "exclude",
 });
@@ -31,7 +33,10 @@ const DEFAULT_CONFIG_FILE = "bookstack.yaml";
  * @typedef {object} Target
  * @property {string} path Absolute path of the target.
  * @property {number} [bookId]
+ * @property {string} [bookSlug] The book by its slug, until it is resolved.
  * @property {number} [chapterId]
+ * @property {string} [chapterSlug] The chapter by its slug within the book,
+ *   until it is resolved.
  * @property {string[]} [include]
  * @property {string[]} [exclude]
  */
@@ -78,18 +83,79 @@ function readId(target, key, label) {
     return id;
 }
 
-function readDestination(target, label) {
-    const hasBook = Object.hasOwn(target, TARGET_KEY.bookId);
-    const hasChapter = Object.hasOwn(target, TARGET_KEY.chapterId);
-    if (hasBook === hasChapter) {
+function readSlug(target, key, label) {
+    const slug = target[key];
+    if (!isNonBlank(slug)) {
+        throw new Error(`${label}: ${key} must be a non-empty string`);
+    }
+    return slug.trim();
+}
+
+/**
+ * Reads the book of a target, by ID or by slug. Returns nothing when the
+ * target names no book.
+ */
+function readBook(target, label) {
+    const hasId = Object.hasOwn(target, TARGET_KEY.bookId);
+    const hasSlug = Object.hasOwn(target, TARGET_KEY.bookSlug);
+    if (hasId && hasSlug) {
         throw new Error(
-            `${label}: set exactly one of ${TARGET_KEY.bookId} or ${TARGET_KEY.chapterId}`,
+            `${label}: set only one of ${TARGET_KEY.bookId} or ${TARGET_KEY.bookSlug}`,
         );
     }
+    if (hasId) {
+        return { bookId: readId(target, TARGET_KEY.bookId, label) };
+    }
+    if (hasSlug) {
+        return { bookSlug: readSlug(target, TARGET_KEY.bookSlug, label) };
+    }
+    return undefined;
+}
 
-    return hasBook
-        ? { bookId: readId(target, TARGET_KEY.bookId, label) }
-        : { chapterId: readId(target, TARGET_KEY.chapterId, label) };
+/**
+ * Reads where a target syncs to.
+ *
+ * A book is named by its ID or its slug. A chapter is named by its ID, or by
+ * its slug together with its book, because chapter slugs are only unique
+ * within a book.
+ * @returns {Pick<Target, "bookId" | "bookSlug" | "chapterId" | "chapterSlug">}
+ */
+function readDestination(target, label) {
+    const has = (key) => Object.hasOwn(target, TARGET_KEY[key]);
+    if (has("chapterId")) {
+        if (has("bookId") || has("bookSlug") || has("chapterSlug")) {
+            throw new Error(
+                `${label}: ${TARGET_KEY.chapterId} cannot be combined with ${TARGET_KEY.bookId}, ${TARGET_KEY.bookSlug} or ${TARGET_KEY.chapterSlug}`,
+            );
+        }
+        return { chapterId: readId(target, TARGET_KEY.chapterId, label) };
+    }
+
+    const book = readBook(target, label);
+    if (!has("chapterSlug")) {
+        if (!book) {
+            throw new Error(
+                `${label}: set ${TARGET_KEY.bookId}, ${TARGET_KEY.bookSlug}, ${TARGET_KEY.chapterId} or ${TARGET_KEY.chapterSlug}`,
+            );
+        }
+        return book;
+    }
+
+    if (!book) {
+        throw new Error(
+            `${label}: ${TARGET_KEY.chapterSlug} needs ${TARGET_KEY.bookId} or ${TARGET_KEY.bookSlug}, because chapter slugs are only unique within a book`,
+        );
+    }
+    const chapterSlug = readSlug(target, TARGET_KEY.chapterSlug, label);
+    return { ...book, chapterSlug };
+}
+
+/**
+ * Checks whether a target syncs into a chapter instead of a book.
+ * @param {Target} target
+ */
+export function isChapterTarget(target) {
+    return target.chapterId !== undefined || target.chapterSlug !== undefined;
 }
 
 function targetLabel(target, number, source) {

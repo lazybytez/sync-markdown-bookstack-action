@@ -28,11 +28,19 @@ function capitalize(text) {
 
 /**
  * Names a target with its destination, such as `docs (book 12)`.
+ *
+ * A destination given by slug that was not resolved is named by its slugs,
+ * such as `docs (chapter handbook/operations)`.
  */
-function targetLabel({ path, bookId, chapterId }) {
-    const destination =
-        chapterId === undefined ? `book ${bookId}` : `chapter ${chapterId}`;
-    return `${path} (${destination})`;
+function targetLabel({ path, bookId, bookSlug, chapterId, chapterSlug }) {
+    const book = bookId ?? bookSlug;
+    if (chapterId !== undefined) {
+        return `${path} (chapter ${chapterId})`;
+    }
+    if (chapterSlug !== undefined) {
+        return `${path} (chapter ${book}/${chapterSlug})`;
+    }
+    return `${path} (book ${book})`;
 }
 
 /**

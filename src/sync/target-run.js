@@ -27,7 +27,9 @@ function reasonFor(source, error) {
  * @typedef {object} TargetReport
  * @property {string} path Repository-relative target path.
  * @property {number} [bookId]
+ * @property {string} [bookSlug]
  * @property {number} [chapterId]
+ * @property {string} [chapterSlug]
  * @property {object[]} operations Writes, skips and failures in run order.
  * @property {string[]} warnings
  */
@@ -50,7 +52,9 @@ export function createTargetRun(target, path) {
     const report = {
         path,
         bookId: target.bookId,
+        bookSlug: target.bookSlug,
         chapterId: target.chapterId,
+        chapterSlug: target.chapterSlug,
         operations: [],
         warnings: [],
     };
@@ -133,6 +137,16 @@ export function createTargetRun(target, path) {
                 name: item.name,
                 id: result.id,
             });
+        },
+
+        /**
+         * Sets the IDs of the book and chapter once a destination given by
+         * slug is resolved.
+         * @param {{bookId: number, chapterId?: number}} destination
+         */
+        setDestination({ bookId, chapterId }) {
+            Object.assign(run.target, { bookId, chapterId });
+            Object.assign(report, { bookId, chapterId });
         },
 
         /**

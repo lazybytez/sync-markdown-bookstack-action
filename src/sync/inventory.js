@@ -1,5 +1,5 @@
 import { isPagedResponse } from "../bookstack/client.js";
-import { KIND } from "./operations.js";
+import { ENDPOINTS, KIND } from "./operations.js";
 import { TRACKING_TAGS } from "./tracking.js";
 
 const SEARCH_PAGE_SIZE = 100;
@@ -57,7 +57,7 @@ function createTagLookup(tracked, bookId) {
  * @returns {Promise<{bookId: number, pages: object[], chapters: object[]}>}
  */
 export async function loadBookInventory(client, bookId, tracked) {
-    const book = await client.request("GET", `/books/${bookId}`);
+    const book = await client.request("GET", `${ENDPOINTS.book}/${bookId}`);
     if (!Array.isArray(book?.contents)) {
         throw new Error(`Invalid BookStack contents for book ${bookId}`);
     }

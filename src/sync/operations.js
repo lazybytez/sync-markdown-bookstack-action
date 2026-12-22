@@ -21,9 +21,10 @@ export const STATUS = Object.freeze({
 });
 
 /**
- * API paths of the BookStack entities a sync writes.
+ * API paths of the BookStack entities a sync reads and writes.
  */
 export const ENDPOINTS = Object.freeze({
+    book: "/books",
     [KIND.chapter]: "/chapters",
     [KIND.page]: "/pages",
 });

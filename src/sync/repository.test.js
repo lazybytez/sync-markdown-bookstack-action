@@ -70,6 +70,31 @@ function fakeBookStack({ books = [12], failures = {}, responses = {} } = {}) {
         };
     }
 
+    /**
+     * Lists books or chapters filtered by slug, and chapters also by book.
+     * Book slugs are `book-<id>`, chapter slugs come from their name.
+     */
+    function listBySlug(path, query) {
+        const slug = query["filter[slug]"];
+        const entries =
+            path === "/books"
+                ? books.map((id) => ({ id, slug: `book-${id}` }))
+                : items
+                      .filter(({ type }) => type === "chapter")
+                      .map(({ id, name, book_id }) => ({
+                          id,
+                          book_id,
+                          slug: name.toLowerCase().replaceAll(" ", "-"),
+                      }));
+        const bookId = query["filter[book_id]"];
+        const data = entries.filter(
+            (entry) =>
+                entry.slug === slug &&
+                (bookId === undefined || entry.book_id === Number(bookId)),
+        );
+        return { data, total: data.length };
+    }
+
     function bookContents(bookId) {
         const chapters = items
             .filter(
@@ -136,6 +161,9 @@ function fakeBookStack({ books = [12], failures = {}, responses = {} } = {}) {
         }
         if (route === "GET /search") {
             return search(query);
+        }
+        if (route === "GET /books" || route === "GET /chapters") {
+            return listBySlug(path, query);
         }
         const [, collection, rawId] = /^\/([a-z]+)(?:\/(\d+))?$/.exec(path);
         const id = Number(rawId);
@@ -571,3 +599,76 @@ test("skips cleanup when a chapter target fails before its book is known", async
         "Skipping orphan cleanup because another target of this book failed",
     ]);
 });
+
+test("syncs into a book named by its slug", async () => {
+    await file("docs/intro.md", "# Intro");
+    const bookStack = fakeBookStack();
+
+    const [report] = await sync(bookStack, [
+        { path: "docs", bookSlug: "book-12" },
+    ]);
+    expect(statuses([report])).toEqual(["created page docs/intro.md"]);
+    expect(report).toMatchObject({ bookId: 12 });
+    expect(bookStack.items).toEqual([
+        expect.objectContaining({ name: "Intro", book_id: 12 }),
+    ]);
+});
+
+test("syncs into a chapter named by its slug within the right book", async () => {
+    await file("ops/guide.md", "# Guide");
+    const bookStack = fakeBookStack({ books: [12, 13] });
+    await bookStack.client.request("POST", "/chapters", {
+        body: { name: "Ops", book_id: 12 },
+    });
+    const target = await bookStack.client.request("POST", "/chapters", {
+        body: { name: "Ops", book_id: 13 },
+    });
+
+    const [report] = await sync(bookStack, [
+        { path: "ops", bookSlug: "book-13", chapterSlug: "ops" },
+    ]);
+    expect(report).toMatchObject({ bookId: 13, chapterId: target.id });
+    expect(bookStack.items.at(-1)).toMatchObject({
+        name: "Guide",
+        book_id: 13,
+        chapter_id: target.id,
+    });
+
+    const [again] = await sync(bookStack, [
+        { path: "ops", bookSlug: "book-13", chapterSlug: "ops" },
+    ]);
+    expect(statuses([again])).toEqual(["skipped page ops/guide.md"]);
+});
+
+test.each([
+    [
+        "book",
+        { bookSlug: "missing" },
+        'BookStack has no book with the slug "missing"',
+    ],
+    [
+        "chapter",
+        { bookSlug: "book-12", chapterSlug: "missing" },
+        'BookStack has no chapter with the slug "missing" in book "book-12"',
+    ],
+])(
+    "fails only the target of an unknown %s slug",
+    async (_kind, destination, reason) => {
+        await file("docs/intro.md", "# Intro");
+        await file("other/note.md", "# Note");
+        const bookStack = fakeBookStack();
+
+        const [failed, other] = await sync(bookStack, [
+            { path: "docs", ...destination },
+            { path: "other", bookId: 12 },
+        ]);
+        expect(failed.operations).toEqual([
+            expect.objectContaining({
+                status: "failed",
+                source: "docs/intro.md",
+                reason,
+            }),
+        ]);
+        expect(statuses([other])).toEqual(["created page other/note.md"]);
+    },
+);

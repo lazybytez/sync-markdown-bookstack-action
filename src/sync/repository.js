@@ -4,8 +4,9 @@ import { selectTargetFiles } from "../config/target-files.js";
 import { planTargetLayout, readChapterMetadata } from "./chapters.js";
 import { cleanupTarget } from "./cleanup.js";
 import { syncChapter, syncPage } from "./content-sync.js";
+import { resolveDestination } from "./destinations.js";
 import { findTrackedContent, loadBookInventory } from "./inventory.js";
-import { ENDPOINTS, KIND } from "./operations.js";
+import { KIND } from "./operations.js";
 import { parsePage, validatePageIds } from "./page.js";
 import { createTargetRun, repoPath } from "./target-run.js";
 import { createWriteController } from "./writes.js";
@@ -108,29 +109,8 @@ function rejectDuplicateIds(runs) {
 }
 
 /**
- * Returns the ID of the book a target writes into.
- * @param {{request: Function}} client
- * @param {object} target
- * @returns {Promise<number>}
- */
-async function bookIdOf(client, target) {
-    if (target.chapterId === undefined) {
-        return target.bookId;
-    }
-    const chapter = await client.request(
-        "GET",
-        `${ENDPOINTS.chapter}/${target.chapterId}`,
-    );
-    if (!Number.isSafeInteger(chapter?.book_id)) {
-        throw new Error(
-            `BookStack did not return a book for chapter ${target.chapterId}`,
-        );
-    }
-    return chapter.book_id;
-}
-
-/**
- * Loads the book inventory and write hook of each target.
+ * Resolves the destination of each target and loads its book inventory and
+ * write hook.
  *
  * Targets in the same book share one inventory, so pages created by one
  * target are known to the next. If the tracking search fails, all targets
@@ -151,7 +131,9 @@ async function connectTargets({ client, dryRun }, runs) {
     const inventories = new Map();
     for (const run of runs) {
         try {
-            const bookId = await bookIdOf(client, run.target);
+            const destination = await resolveDestination(client, run.target);
+            run.setDestination(destination);
+            const { bookId } = destination;
             if (!inventories.has(bookId)) {
                 inventories.set(
                     bookId,

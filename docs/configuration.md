@@ -55,12 +55,32 @@ A target maps a repository path to a book or a chapter.
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `path` | Yes | Directory or Markdown file, relative to the repository root. Each path may appear only once. |
-| `book-id` | One of the two | ID of an existing book. |
-| `chapter-id` | One of the two | ID of an existing chapter. All files of the target go into it. |
+| `book-id` or `book-slug` | For a book | The book to sync into, see [destination](#destination). |
+| `chapter-id` or `chapter-slug` | For a chapter | The chapter to sync into. All files of the target go into it. |
 | `include` | No | Globs of the files to sync, relative to the target directory. Defaults to `["**/*.md"]`. |
 | `exclude` | No | Globs of the files to leave out. Defaults to none. |
 
-Each target needs exactly one of `book-id` and `chapter-id`, and the book or chapter must already exist. IDs are positive integers.
+### Destination
+
+A target syncs into an existing book or chapter. Name it by its ID or by its slug.
+
+| Destination | Keys |
+| --- | --- |
+| Book | `book-id` or `book-slug` |
+| Chapter | `chapter-id`, or `chapter-slug` together with `book-id` or `book-slug` |
+
+The slug is the name of a book or chapter as it appears in its URL. For `https://docs.example.com/books/handbook/chapter/operations`, the book slug is `handbook` and the chapter slug is `operations`. A chapter slug is only unique within its book, so it always needs the book as well.
+
+```yaml
+targets:
+    - path: docs
+      book-slug: handbook
+    - path: ops
+      book-slug: handbook
+      chapter-slug: operations
+```
+
+Renaming a book or chapter in BookStack changes its slug, and a target with the old slug then fails until the configuration is updated. IDs never change. To find an ID, open the book or chapter in the BookStack API, for example under `/api/books`. IDs are positive integers.
 
 In a directory target, `include` selects the files to sync and `exclude` leaves files out. Both take globs relative to the target directory. `include` defaults to `["**/*.md"]` and `exclude` to none. Globs also match hidden files and directories, so exclude directories such as `node_modules` with `"**/node_modules/**"` when a target is the repository root. Files in `.git` are never synced. A symlink is followed only when the file it points to is selected by the same target. A single-file target always syncs its file and does not accept `include` or `exclude`.
 

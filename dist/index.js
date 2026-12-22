@@ -25156,7 +25156,9 @@ const CONFIG_KEY = Object.freeze({
 const TARGET_KEY = Object.freeze({
 	path: "path",
 	bookId: "book-id",
+	bookSlug: "book-slug",
 	chapterId: "chapter-id",
+	chapterSlug: "chapter-slug",
 	include: "include",
 	exclude: "exclude"
 });
@@ -25167,7 +25169,10 @@ const DEFAULT_CONFIG_FILE = "bookstack.yaml";
 * @typedef {object} Target
 * @property {string} path Absolute path of the target.
 * @property {number} [bookId]
+* @property {string} [bookSlug] The book by its slug, until it is resolved.
 * @property {number} [chapterId]
+* @property {string} [chapterSlug] The chapter by its slug within the book,
+*   until it is resolved.
 * @property {string[]} [include]
 * @property {string[]} [exclude]
 */
@@ -25197,10 +25202,54 @@ function readId(target, key, label) {
 	if (!Number.isSafeInteger(id) || id < 1) throw new Error(`${label}: ${key} must be a positive integer`);
 	return id;
 }
+function readSlug(target, key, label) {
+	const slug = target[key];
+	if (!isNonBlank(slug)) throw new Error(`${label}: ${key} must be a non-empty string`);
+	return slug.trim();
+}
+/**
+* Reads the book of a target, by ID or by slug. Returns nothing when the
+* target names no book.
+*/
+function readBook(target, label) {
+	const hasId = Object.hasOwn(target, TARGET_KEY.bookId);
+	const hasSlug = Object.hasOwn(target, TARGET_KEY.bookSlug);
+	if (hasId && hasSlug) throw new Error(`${label}: set only one of ${TARGET_KEY.bookId} or ${TARGET_KEY.bookSlug}`);
+	if (hasId) return { bookId: readId(target, TARGET_KEY.bookId, label) };
+	if (hasSlug) return { bookSlug: readSlug(target, TARGET_KEY.bookSlug, label) };
+}
+/**
+* Reads where a target syncs to.
+*
+* A book is named by its ID or its slug. A chapter is named by its ID, or by
+* its slug together with its book, because chapter slugs are only unique
+* within a book.
+* @returns {Pick<Target, "bookId" | "bookSlug" | "chapterId" | "chapterSlug">}
+*/
 function readDestination(target, label) {
-	const hasBook = Object.hasOwn(target, TARGET_KEY.bookId);
-	if (hasBook === Object.hasOwn(target, TARGET_KEY.chapterId)) throw new Error(`${label}: set exactly one of ${TARGET_KEY.bookId} or ${TARGET_KEY.chapterId}`);
-	return hasBook ? { bookId: readId(target, TARGET_KEY.bookId, label) } : { chapterId: readId(target, TARGET_KEY.chapterId, label) };
+	const has = (key) => Object.hasOwn(target, TARGET_KEY[key]);
+	if (has("chapterId")) {
+		if (has("bookId") || has("bookSlug") || has("chapterSlug")) throw new Error(`${label}: ${TARGET_KEY.chapterId} cannot be combined with ${TARGET_KEY.bookId}, ${TARGET_KEY.bookSlug} or ${TARGET_KEY.chapterSlug}`);
+		return { chapterId: readId(target, TARGET_KEY.chapterId, label) };
+	}
+	const book = readBook(target, label);
+	if (!has("chapterSlug")) {
+		if (!book) throw new Error(`${label}: set ${TARGET_KEY.bookId}, ${TARGET_KEY.bookSlug}, ${TARGET_KEY.chapterId} or ${TARGET_KEY.chapterSlug}`);
+		return book;
+	}
+	if (!book) throw new Error(`${label}: ${TARGET_KEY.chapterSlug} needs ${TARGET_KEY.bookId} or ${TARGET_KEY.bookSlug}, because chapter slugs are only unique within a book`);
+	const chapterSlug = readSlug(target, TARGET_KEY.chapterSlug, label);
+	return {
+		...book,
+		chapterSlug
+	};
+}
+/**
+* Checks whether a target syncs into a chapter instead of a book.
+* @param {Target} target
+*/
+function isChapterTarget(target) {
+	return target.chapterId !== void 0 || target.chapterSlug !== void 0;
 }
 function targetLabel$1(target, number, source) {
 	const name = `${source}: target ${number}`;
@@ -25325,9 +25374,10 @@ const STATUS = Object.freeze({
 	failed: "failed"
 });
 /**
-* API paths of the BookStack entities a sync writes.
+* API paths of the BookStack entities a sync reads and writes.
 */
 const ENDPOINTS = Object.freeze({
+	book: "/books",
 	[KIND.chapter]: "/chapters",
 	[KIND.page]: "/pages"
 });
@@ -25355,9 +25405,15 @@ function capitalize(text) {
 }
 /**
 * Names a target with its destination, such as `docs (book 12)`.
+*
+* A destination given by slug that was not resolved is named by its slugs,
+* such as `docs (chapter handbook/operations)`.
 */
-function targetLabel({ path, bookId, chapterId }) {
-	return `${path} (${chapterId === void 0 ? `book ${bookId}` : `chapter ${chapterId}`})`;
+function targetLabel({ path, bookId, bookSlug, chapterId, chapterSlug }) {
+	const book = bookId ?? bookSlug;
+	if (chapterId !== void 0) return `${path} (chapter ${chapterId})`;
+	if (chapterSlug !== void 0) return `${path} (chapter ${book}/${chapterSlug})`;
+	return `${path} (book ${book})`;
 }
 /**
 * Describes an operation in one line, such as `created page docs/guide.md`.
@@ -29546,7 +29602,7 @@ async function planTargetLayout(target) {
 		files: target.files,
 		chapters: []
 	};
-	if (target.chapterId !== void 0) return flat;
+	if (isChapterTarget(target)) return flat;
 	const root = target.resolvedPath ?? await realpath(target.path);
 	if (!(await stat$1(root)).isDirectory()) return flat;
 	const chapters = await chapterDirectories(root);
@@ -30170,6 +30226,70 @@ async function syncChapter({ inventory, chapter, ...options }) {
 		create: (body) => createChapter(options.client, inventory.bookId, body)
 	});
 }
+// src/sync/destinations.js
+/**
+* Returns the ID of the single book or chapter with a slug, among those that
+* match the extra filters.
+*
+* Only exact matches count. No match and several matches both fail, named
+* with `description`, such as `book "handbook"`.
+* @param {{request: Function}} client
+* @param {string} path `ENDPOINTS.book` or `ENDPOINTS.chapter`.
+* @param {string} slug
+* @param {{filters?: Record<string, string|number>, description: string}} options
+* @returns {Promise<number>}
+*/
+async function findBySlug(client, path, slug, { filters = {}, description }) {
+	const query = { "filter[slug]": slug };
+	for (const [field, value] of Object.entries(filters)) query[`filter[${field}]`] = value;
+	const result = await client.request("GET", path, { query });
+	if (!isPagedResponse(result)) throw new Error(`Invalid BookStack response for the ${description}`);
+	const matches = result.data.filter((item) => item.slug === slug && Number.isSafeInteger(item.id));
+	if (matches.length === 0) throw new Error(`BookStack has no ${description}`);
+	if (matches.length > 1) throw new Error(`BookStack has several entries for the ${description}`);
+	return matches[0].id;
+}
+async function resolveBookId(client, { bookId, bookSlug }) {
+	if (bookId !== void 0) return bookId;
+	return findBySlug(client, ENDPOINTS.book, bookSlug, { description: `book with the slug "${bookSlug}"` });
+}
+/**
+* Returns the book of a chapter that is named by its ID.
+*/
+async function bookOfChapter(client, chapterId) {
+	const chapter = await client.request("GET", `${ENDPOINTS.chapter}/${chapterId}`);
+	if (!Number.isSafeInteger(chapter?.book_id)) throw new Error(`BookStack did not return a book for chapter ${chapterId}`);
+	return chapter.book_id;
+}
+async function resolveChapter(client, target) {
+	if (target.chapterId !== void 0) return {
+		bookId: await bookOfChapter(client, target.chapterId),
+		chapterId: target.chapterId
+	};
+	const bookId = await resolveBookId(client, target);
+	const book = target.bookSlug ? `"${target.bookSlug}"` : bookId;
+	return {
+		bookId,
+		chapterId: await findBySlug(client, ENDPOINTS.chapter, target.chapterSlug, {
+			filters: { book_id: bookId },
+			description: `chapter with the slug "${target.chapterSlug}" in book ${book}`
+		})
+	};
+}
+/**
+* Resolves where a target syncs to into the IDs of its book and, for a
+* chapter target, its chapter.
+*
+* Slugs are looked up through the API, so the configuration can name books
+* and chapters as they appear in BookStack URLs.
+* @param {{request: Function}} client
+* @param {import("../config/targets.js").Target} target
+* @returns {Promise<{bookId: number, chapterId?: number}>}
+*/
+async function resolveDestination(client, target) {
+	if (isChapterTarget(target)) return resolveChapter(client, target);
+	return { bookId: await resolveBookId(client, target) };
+}
 // src/sync/inventory.js
 const SEARCH_PAGE_SIZE = 100;
 /**
@@ -30221,7 +30341,7 @@ function createTagLookup(tracked, bookId) {
 * @returns {Promise<{bookId: number, pages: object[], chapters: object[]}>}
 */
 async function loadBookInventory(client, bookId, tracked) {
-	const book = await client.request("GET", `/books/${bookId}`);
+	const book = await client.request("GET", `${ENDPOINTS.book}/${bookId}`);
 	if (!Array.isArray(book?.contents)) throw new Error(`Invalid BookStack contents for book ${bookId}`);
 	const withTags = createTagLookup(tracked, bookId);
 	const inventory = {
@@ -41818,7 +41938,9 @@ function reasonFor(source, error) {
 * @typedef {object} TargetReport
 * @property {string} path Repository-relative target path.
 * @property {number} [bookId]
+* @property {string} [bookSlug]
 * @property {number} [chapterId]
+* @property {string} [chapterSlug]
 * @property {object[]} operations Writes, skips and failures in run order.
 * @property {string[]} warnings
 */
@@ -41839,7 +41961,9 @@ function createTargetRun(target, path) {
 	const report = {
 		path,
 		bookId: target.bookId,
+		bookSlug: target.bookSlug,
 		chapterId: target.chapterId,
+		chapterSlug: target.chapterSlug,
 		operations: [],
 		warnings: []
 	};
@@ -41912,6 +42036,21 @@ function createTargetRun(target, path) {
 				source: item.source,
 				name: item.name,
 				id: result.id
+			});
+		},
+		/**
+		* Sets the IDs of the book and chapter once a destination given by
+		* slug is resolved.
+		* @param {{bookId: number, chapterId?: number}} destination
+		*/
+		setDestination({ bookId, chapterId }) {
+			Object.assign(run.target, {
+				bookId,
+				chapterId
+			});
+			Object.assign(report, {
+				bookId,
+				chapterId
 			});
 		},
 		/**
@@ -42026,19 +42165,8 @@ function rejectDuplicateIds(runs) {
 	});
 }
 /**
-* Returns the ID of the book a target writes into.
-* @param {{request: Function}} client
-* @param {object} target
-* @returns {Promise<number>}
-*/
-async function bookIdOf(client, target) {
-	if (target.chapterId === void 0) return target.bookId;
-	const chapter = await client.request("GET", `${ENDPOINTS.chapter}/${target.chapterId}`);
-	if (!Number.isSafeInteger(chapter?.book_id)) throw new Error(`BookStack did not return a book for chapter ${target.chapterId}`);
-	return chapter.book_id;
-}
-/**
-* Loads the book inventory and write hook of each target.
+* Resolves the destination of each target and loads its book inventory and
+* write hook.
 *
 * Targets in the same book share one inventory, so pages created by one
 * target are known to the next. If the tracking search fails, all targets
@@ -42056,7 +42184,9 @@ async function connectTargets({ client, dryRun }, runs) {
 	}
 	const inventories = /* @__PURE__ */ new Map();
 	for (const run of runs) try {
-		const bookId = await bookIdOf(client, run.target);
+		const destination = await resolveDestination(client, run.target);
+		run.setDestination(destination);
+		const { bookId } = destination;
 		if (!inventories.has(bookId)) inventories.set(bookId, await loadBookInventory(client, bookId, tracked));
 		run.inventory = inventories.get(bookId);
 		run.perform = createWriteController({
