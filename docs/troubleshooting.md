@@ -23,10 +23,7 @@ These errors stop the run before anything is written.
 | `target <n> (path "<path>"): book-id must be a positive integer` | Use the numeric ID from BookStack. To name the book by its URL slug, use `book-slug` instead. |
 | `repo-tag must be false or a non-empty string` | Set a text such as `owner/repository`, or `false`. |
 | `repo-tag can have at most 191 characters` | Use a shorter value. BookStack cuts longer tag values. |
-| `mermaid must be true or false` | Use `true` to render diagrams with Chrome. For a Kroki server, set `kroki-url` instead. |
-| `set only one of mermaid or kroki-url` | Remove `kroki-url` to render with Chrome, or `mermaid` to render with Kroki. |
-| `kroki-url must be an http or https URL` | Set the full address of the Kroki server, such as `http://localhost:8000`. |
-| `kroki-url must not contain credentials, a query or a fragment` | Remove them. Kroki is reached without authentication, so run it next to the job. |
+| `mermaid must be true or false` | Use `true` to render diagrams, or `false` to keep them as code blocks. |
 | `Set GITHUB_REPOSITORY or configure repo-tag` | The action runs outside GitHub Actions. Set `repo-tag` in the configuration. |
 
 ## Targets
@@ -76,9 +73,6 @@ These errors fail the page that links the file. See [images and attachments](con
 | `Could not render diagram <n>: Chrome could not be downloaded: <details>` | The runner cannot reach `storage.googleapis.com`. Allow it, or install Chrome and set `CHROME_PATH`. |
 | `Could not render diagram <n>: Chrome needs the system library <name>, which the runner does not have` | Install the packages listed in [render Mermaid diagrams](workflows.md#render-mermaid-diagrams). |
 | `Could not render diagram <n>: Chrome could not start: <details>` | `CHROME_PATH` is wrong, or the runner does not allow Chrome to run. |
-| `Could not render diagram <n>: Kroki is not reachable at <origin>` | Kroki is not running or not ready. In a workflow, wait for it as shown in [render Mermaid diagrams with Kroki](workflows.md#render-mermaid-diagrams-with-kroki). |
-| `Could not render diagram <n>: Kroki could not render the diagram (HTTP 400): <details>` | The Mermaid source has an error. The details name it. |
-| `Could not render diagram <n>: Kroki did not return a PNG image` | `kroki-url` points to a server that is not Kroki. |
 
 ## BookStack requests
 

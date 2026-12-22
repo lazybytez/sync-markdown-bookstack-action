@@ -1,7 +1,6 @@
 import * as core from "@actions/core";
 import { createBookStackClient } from "./bookstack/client.js";
 import { loadTargets } from "./config/targets.js";
-import { createKrokiClient } from "./kroki/client.js";
 import { createMermaidRenderer } from "./mermaid/renderer.js";
 import { repositoryLocation } from "./sync/links.js";
 import { describeFailures, reportRun } from "./sync/report.js";
@@ -39,22 +38,6 @@ function resolveRepoTag(configuration, repository) {
 }
 
 /**
- * Creates the renderer of the Mermaid diagrams, with Chrome or with Kroki.
- * @returns {{render: (source: string) => Promise<Buffer>, close?: () => Promise<void>}|undefined}
- *   Nothing when diagrams stay code blocks.
- */
-function createDiagramRenderer({ mermaid, krokiUrl }, { fetch, script }) {
-    if (mermaid) {
-        return createMermaidRenderer({ script });
-    }
-    if (krokiUrl) {
-        const kroki = createKrokiClient({ url: krokiUrl, fetch });
-        return { render: (source) => kroki.render("mermaid", source) };
-    }
-    return undefined;
-}
-
-/**
  * Loads the configuration, connects to BookStack and syncs all targets.
  * @param {typeof core} actions
  * @param {{fetch?: typeof globalThis.fetch, cwd: string, repository?: string, location?: import("./sync/links.js").RepositoryLocation, mermaidScript?: string, dryRun: boolean, deleteOrphans: boolean}} options
@@ -82,10 +65,9 @@ async function runSync(
         fetch,
     });
 
-    const diagrams = createDiagramRenderer(configuration, {
-        fetch,
-        script: mermaidScript,
-    });
+    const diagrams = configuration.mermaid
+        ? createMermaidRenderer({ script: mermaidScript })
+        : undefined;
     try {
         return await syncRepository({
             client,
@@ -96,7 +78,7 @@ async function runSync(
             ...settings,
         });
     } finally {
-        await diagrams?.close?.();
+        await diagrams?.close();
     }
 }
 

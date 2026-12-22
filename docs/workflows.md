@@ -103,34 +103,6 @@ steps:
                     book-slug: handbook
 ```
 
-## Render Mermaid diagrams with Kroki
-
-Use this only when Chrome cannot run on the runner. The Mermaid container of Kroki is a download of about 500 MB, on every run of a runner that does not keep its images. The `curl` step waits until the container is ready.
-
-```yaml
-jobs:
-    publish:
-        runs-on: ubuntu-latest
-        services:
-            mermaid:
-                image: yuzutech/kroki-mermaid:0.38.0
-                ports:
-                    - 8000:8002
-        steps:
-            - uses: actions/checkout@v7
-            - run: curl --retry 30 --retry-all-errors --retry-delay 1 --silent --fail --output /dev/null http://localhost:8000/health
-            - uses: lazybytez/sync-markdown-bookstack-action@v2
-              with:
-                  url: ${{ vars.BOOKSTACK_URL }}
-                  token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
-                  token-secret: ${{ secrets.BOOKSTACK_TOKEN_SECRET }}
-                  config: |
-                      kroki-url: http://localhost:8000
-                      targets:
-                          - path: docs
-                            book-slug: handbook
-```
-
 ## Use the counts in later steps
 
 Each output is a count of pages and chapters. This step runs only when the sync created or deleted something.

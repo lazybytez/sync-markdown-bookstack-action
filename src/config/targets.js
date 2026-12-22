@@ -12,10 +12,7 @@ const CONFIG_KEY = Object.freeze({
     repoTag: "repo-tag",
     attachments: "attachments",
     mermaid: "mermaid",
-    krokiUrl: "kroki-url",
 });
-
-const KROKI_PROTOCOLS = ["http:", "https:"];
 
 /**
  * Keys of one target.
@@ -55,7 +52,6 @@ const DEFAULT_CONFIG_FILE = "bookstack.yaml";
  * @property {string[]} attachments Globs of the files that are uploaded as
  *   attachments, relative to `cwd`.
  * @property {boolean} mermaid Whether Chrome renders Mermaid diagrams.
- * @property {string} [krokiUrl] Kroki server that renders Mermaid diagrams.
  */
 
 function isNonBlank(value) {
@@ -244,7 +240,7 @@ function readRepoTag(config, source) {
 }
 
 /**
- * Reads whether Chrome renders the Mermaid diagrams, which excludes Kroki.
+ * Reads whether Chrome renders the Mermaid diagrams.
  */
 function readMermaid(config, source) {
     const mermaid = config[CONFIG_KEY.mermaid] ?? false;
@@ -253,40 +249,7 @@ function readMermaid(config, source) {
             `${source}: ${CONFIG_KEY.mermaid} must be true or false`,
         );
     }
-    if (mermaid && config[CONFIG_KEY.krokiUrl] !== undefined) {
-        throw new Error(
-            `${source}: set only one of ${CONFIG_KEY.mermaid} or ${CONFIG_KEY.krokiUrl}`,
-        );
-    }
     return mermaid;
-}
-
-/**
- * Reads the URL of the Kroki server that renders Mermaid diagrams.
- *
- * Diagram paths are appended to the URL, so it cannot have a query or a
- * fragment. Credentials are rejected because fetch refuses URLs with them.
- * Errors leave the value out, since it may hold a secret.
- * @returns {string|undefined} Nothing when diagrams stay code blocks.
- */
-function readKrokiUrl(config, source) {
-    const value = config[CONFIG_KEY.krokiUrl];
-    if (value === undefined) {
-        return undefined;
-    }
-
-    const url = typeof value === "string" ? URL.parse(value.trim()) : null;
-    if (!url || !KROKI_PROTOCOLS.includes(url.protocol)) {
-        throw new Error(
-            `${source}: ${CONFIG_KEY.krokiUrl} must be an http or https URL`,
-        );
-    }
-    if (url.username || url.password || /[?#]/.test(value)) {
-        throw new Error(
-            `${source}: ${CONFIG_KEY.krokiUrl} must not contain credentials, a query or a fragment`,
-        );
-    }
-    return value.trim();
 }
 
 /**
@@ -304,9 +267,8 @@ function parseConfig(yaml, source, cwd) {
     const repoTag = readRepoTag(config, source);
     const attachments = readGlobs(config, CONFIG_KEY.attachments, source) ?? [];
     const mermaid = readMermaid(config, source);
-    const krokiUrl = readKrokiUrl(config, source);
     const targets = readTargets(config.targets, cwd, source);
-    return { targets, source, cwd, repoTag, attachments, mermaid, krokiUrl };
+    return { targets, source, cwd, repoTag, attachments, mermaid };
 }
 
 /**

@@ -18277,7 +18277,7 @@ function getIDToken(aud) {
 // src/bookstack/client.js
 const MAX_ATTEMPTS = 3;
 const MAX_RETRY_DELAY = 6e4;
-const DEFAULT_TIMEOUT$2 = 3e4;
+const DEFAULT_TIMEOUT$1 = 3e4;
 const DEFAULT_UPLOAD_TIMEOUT = 3e5;
 const DEFAULT_PAGE_SIZE = 100;
 const IDEMPOTENT_METHODS = /* @__PURE__ */ new Set([
@@ -18497,7 +18497,7 @@ async function listAll(request, path, count) {
 * @param {number} [options.timeout] Milliseconds allowed for each attempt.
 * @param {number} [options.uploadTimeout] The same for a request with files.
 */
-function createBookStackClient({ baseUrl, tokenId, tokenSecret, fetch = globalThis.fetch, sleep = wait, timeout = DEFAULT_TIMEOUT$2, uploadTimeout = DEFAULT_UPLOAD_TIMEOUT }) {
+function createBookStackClient({ baseUrl, tokenId, tokenSecret, fetch = globalThis.fetch, sleep = wait, timeout = DEFAULT_TIMEOUT$1, uploadTimeout = DEFAULT_UPLOAD_TIMEOUT }) {
 	const apiUrl = apiUrlOf(baseUrl);
 	const transport = {
 		fetch,
@@ -25205,10 +25205,8 @@ const CONFIG_KEY = Object.freeze({
 	targets: "targets",
 	repoTag: "repo-tag",
 	attachments: "attachments",
-	mermaid: "mermaid",
-	krokiUrl: "kroki-url"
+	mermaid: "mermaid"
 });
-const KROKI_PROTOCOLS = ["http:", "https:"];
 /**
 * Keys of one target.
 */
@@ -25244,7 +25242,6 @@ const DEFAULT_CONFIG_FILE = "bookstack.yaml";
 * @property {string[]} attachments Globs of the files that are uploaded as
 *   attachments, relative to `cwd`.
 * @property {boolean} mermaid Whether Chrome renders Mermaid diagrams.
-* @property {string} [krokiUrl] Kroki server that renders Mermaid diagrams.
 */
 function isNonBlank(value) {
 	return typeof value === "string" && value.trim() !== "";
@@ -25361,29 +25358,12 @@ function readRepoTag(config, source) {
 	return repoTag.trim();
 }
 /**
-* Reads whether Chrome renders the Mermaid diagrams, which excludes Kroki.
+* Reads whether Chrome renders the Mermaid diagrams.
 */
 function readMermaid(config, source) {
 	const mermaid = config[CONFIG_KEY.mermaid] ?? false;
 	if (typeof mermaid !== "boolean") throw new Error(`${source}: ${CONFIG_KEY.mermaid} must be true or false`);
-	if (mermaid && config[CONFIG_KEY.krokiUrl] !== void 0) throw new Error(`${source}: set only one of ${CONFIG_KEY.mermaid} or ${CONFIG_KEY.krokiUrl}`);
 	return mermaid;
-}
-/**
-* Reads the URL of the Kroki server that renders Mermaid diagrams.
-*
-* Diagram paths are appended to the URL, so it cannot have a query or a
-* fragment. Credentials are rejected because fetch refuses URLs with them.
-* Errors leave the value out, since it may hold a secret.
-* @returns {string|undefined} Nothing when diagrams stay code blocks.
-*/
-function readKrokiUrl(config, source) {
-	const value = config[CONFIG_KEY.krokiUrl];
-	if (value === void 0) return;
-	const url = typeof value === "string" ? URL.parse(value.trim()) : null;
-	if (!url || !KROKI_PROTOCOLS.includes(url.protocol)) throw new Error(`${source}: ${CONFIG_KEY.krokiUrl} must be an http or https URL`);
-	if (url.username || url.password || /[?#]/.test(value)) throw new Error(`${source}: ${CONFIG_KEY.krokiUrl} must not contain credentials, a query or a fragment`);
-	return value.trim();
 }
 /**
 * Parses and validates a configuration document.
@@ -25402,15 +25382,13 @@ function parseConfig(yaml, source, cwd) {
 	const repoTag = readRepoTag(config, source);
 	const attachments = readGlobs(config, CONFIG_KEY.attachments, source) ?? [];
 	const mermaid = readMermaid(config, source);
-	const krokiUrl = readKrokiUrl(config, source);
 	return {
 		targets: readTargets(config.targets, cwd, source),
 		source,
 		cwd,
 		repoTag,
 		attachments,
-		mermaid,
-		krokiUrl
+		mermaid
 	};
 }
 /**
@@ -25445,5263 +25423,6 @@ async function loadTargets({ config = "", configFile = "", cwd = process.cwd() }
 	}
 	const path = resolve(cwd, configFile || DEFAULT_CONFIG_FILE);
 	return parseConfig(await readConfigFile(path, cwd), `config file "${path}"`, cwd);
-}
-// node_modules/@borewit/text-codec/lib/index.js
-const WINDOWS_1252_EXTRA = {
-	128: "€",
-	130: "‚",
-	131: "ƒ",
-	132: "„",
-	133: "…",
-	134: "†",
-	135: "‡",
-	136: "ˆ",
-	137: "‰",
-	138: "Š",
-	139: "‹",
-	140: "Œ",
-	142: "Ž",
-	145: "‘",
-	146: "’",
-	147: "“",
-	148: "”",
-	149: "•",
-	150: "–",
-	151: "—",
-	152: "˜",
-	153: "™",
-	154: "š",
-	155: "›",
-	156: "œ",
-	158: "ž",
-	159: "Ÿ"
-};
-const WINDOWS_1252_REVERSE = {};
-for (const [code, char] of Object.entries(WINDOWS_1252_EXTRA)) WINDOWS_1252_REVERSE[char] = Number.parseInt(code, 10);
-let _utf8Decoder;
-let _utf8Encoder;
-function utf8Decoder() {
-	if (_utf8Decoder === void 0) try {
-		_utf8Decoder = typeof globalThis.TextDecoder === "undefined" ? null : new globalThis.TextDecoder("utf-8");
-	} catch {
-		_utf8Decoder = null;
-	}
-	return _utf8Decoder !== null && _utf8Decoder !== void 0 ? _utf8Decoder : void 0;
-}
-function utf8Encoder() {
-	if (_utf8Encoder === void 0) try {
-		_utf8Encoder = typeof globalThis.TextEncoder === "undefined" ? null : new globalThis.TextEncoder();
-	} catch {
-		_utf8Encoder = null;
-	}
-	return _utf8Encoder !== null && _utf8Encoder !== void 0 ? _utf8Encoder : void 0;
-}
-const CHUNK = 32768;
-const REPLACEMENT = 65533;
-/**
-* Decode text from binary data
-*/
-function textDecode(bytes, encoding = "utf-8") {
-	switch (encoding.toLowerCase()) {
-		case "utf-8":
-		case "utf8": {
-			const dec = utf8Decoder();
-			return dec ? dec.decode(bytes) : decodeUTF8(bytes);
-		}
-		case "utf-16le": return decodeUTF16LE(bytes);
-		case "us-ascii":
-		case "ascii": return decodeASCII(bytes);
-		case "latin1":
-		case "iso-8859-1": return decodeLatin1(bytes);
-		case "windows-1252": return decodeWindows1252(bytes);
-		default: throw new RangeError(`Encoding '${encoding}' not supported`);
-	}
-}
-function textEncode(input = "", encoding = "utf-8") {
-	switch (encoding.toLowerCase()) {
-		case "utf-8":
-		case "utf8": {
-			const enc = utf8Encoder();
-			return enc ? enc.encode(input) : encodeUTF8(input);
-		}
-		case "utf-16le": return encodeUTF16LE(input);
-		case "us-ascii":
-		case "ascii": return encodeASCII(input);
-		case "latin1":
-		case "iso-8859-1": return encodeLatin1(input);
-		case "windows-1252": return encodeWindows1252(input);
-		default: throw new RangeError(`Encoding '${encoding}' not supported`);
-	}
-}
-function flushChunk(parts, chunk) {
-	if (chunk.length === 0) return;
-	parts.push(String.fromCharCode.apply(null, chunk));
-	chunk.length = 0;
-}
-function pushCodeUnit(parts, chunk, codeUnit) {
-	chunk.push(codeUnit);
-	if (chunk.length >= CHUNK) flushChunk(parts, chunk);
-}
-function pushCodePoint(parts, chunk, cp) {
-	if (cp <= 65535) {
-		pushCodeUnit(parts, chunk, cp);
-		return;
-	}
-	cp -= 65536;
-	pushCodeUnit(parts, chunk, 55296 + (cp >> 10));
-	pushCodeUnit(parts, chunk, 56320 + (cp & 1023));
-}
-function decodeUTF8(bytes) {
-	const parts = [];
-	const chunk = [];
-	let i = 0;
-	if (bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) i = 3;
-	while (i < bytes.length) {
-		const b1 = bytes[i];
-		if (b1 <= 127) {
-			pushCodeUnit(parts, chunk, b1);
-			i++;
-			continue;
-		}
-		if (b1 < 194 || b1 > 244) {
-			pushCodeUnit(parts, chunk, REPLACEMENT);
-			i++;
-			continue;
-		}
-		const length = b1 <= 223 ? 2 : b1 <= 239 ? 3 : 4;
-		let cp = b1 & 127 >> length;
-		let lower = b1 === 224 ? 160 : b1 === 240 ? 144 : 128;
-		let upper = b1 === 237 ? 159 : b1 === 244 ? 143 : 191;
-		let consumed = 1;
-		i++;
-		while (consumed < length && i < bytes.length) {
-			const next = bytes[i];
-			if (next < lower || next > upper) break;
-			cp = cp << 6 | next & 63;
-			consumed++;
-			i++;
-			lower = 128;
-			upper = 191;
-		}
-		pushCodePoint(parts, chunk, consumed === length ? cp : REPLACEMENT);
-	}
-	flushChunk(parts, chunk);
-	return parts.join("");
-}
-function decodeUTF16LE(bytes) {
-	const parts = [];
-	const chunk = [];
-	const len = bytes.length;
-	let i = 0;
-	if (len >= 2 && bytes[0] === 255 && bytes[1] === 254) i = 2;
-	while (i + 1 < len) {
-		const u1 = bytes[i] | bytes[i + 1] << 8;
-		i += 2;
-		if (u1 >= 55296 && u1 <= 56319) {
-			if (i + 1 < len) {
-				const u2 = bytes[i] | bytes[i + 1] << 8;
-				if (u2 >= 56320 && u2 <= 57343) {
-					pushCodeUnit(parts, chunk, u1);
-					pushCodeUnit(parts, chunk, u2);
-					i += 2;
-				} else pushCodeUnit(parts, chunk, REPLACEMENT);
-			} else pushCodeUnit(parts, chunk, REPLACEMENT);
-			continue;
-		}
-		if (u1 >= 56320 && u1 <= 57343) {
-			pushCodeUnit(parts, chunk, REPLACEMENT);
-			continue;
-		}
-		pushCodeUnit(parts, chunk, u1);
-	}
-	if (i < len) pushCodeUnit(parts, chunk, REPLACEMENT);
-	flushChunk(parts, chunk);
-	return parts.join("");
-}
-function decodeASCII(bytes) {
-	const parts = [];
-	for (let i = 0; i < bytes.length; i += CHUNK) {
-		const end = Math.min(bytes.length, i + CHUNK);
-		const codes = new Array(end - i);
-		for (let j = i, k = 0; j < end; j++, k++) codes[k] = bytes[j] & 127;
-		parts.push(String.fromCharCode.apply(null, codes));
-	}
-	return parts.join("");
-}
-function decodeLatin1(bytes) {
-	const parts = [];
-	for (let i = 0; i < bytes.length; i += CHUNK) {
-		const end = Math.min(bytes.length, i + CHUNK);
-		const codes = new Array(end - i);
-		for (let j = i, k = 0; j < end; j++, k++) codes[k] = bytes[j];
-		parts.push(String.fromCharCode.apply(null, codes));
-	}
-	return parts.join("");
-}
-function decodeWindows1252(bytes) {
-	const parts = [];
-	let out = "";
-	for (let i = 0; i < bytes.length; i++) {
-		const b = bytes[i];
-		const extra = b >= 128 && b <= 159 ? WINDOWS_1252_EXTRA[b] : void 0;
-		out += extra !== null && extra !== void 0 ? extra : String.fromCharCode(b);
-		if (out.length >= CHUNK) {
-			parts.push(out);
-			out = "";
-		}
-	}
-	if (out) parts.push(out);
-	return parts.join("");
-}
-function encodeUTF8(str) {
-	const out = [];
-	for (let i = 0; i < str.length; i++) {
-		let cp = str.charCodeAt(i);
-		if (cp >= 55296 && cp <= 56319) {
-			if (i + 1 < str.length) {
-				const lo = str.charCodeAt(i + 1);
-				if (lo >= 56320 && lo <= 57343) {
-					cp = 65536 + (cp - 55296 << 10) + (lo - 56320);
-					i++;
-				} else cp = REPLACEMENT;
-			} else cp = REPLACEMENT;
-		} else if (cp >= 56320 && cp <= 57343) cp = REPLACEMENT;
-		if (cp < 128) out.push(cp);
-		else if (cp < 2048) out.push(192 | cp >> 6, 128 | cp & 63);
-		else if (cp < 65536) out.push(224 | cp >> 12, 128 | cp >> 6 & 63, 128 | cp & 63);
-		else out.push(240 | cp >> 18, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63);
-	}
-	return new Uint8Array(out);
-}
-function encodeUTF16LE(str) {
-	const units = [];
-	for (let i = 0; i < str.length; i++) {
-		const u = str.charCodeAt(i);
-		if (u >= 55296 && u <= 56319) {
-			if (i + 1 < str.length) {
-				const lo = str.charCodeAt(i + 1);
-				if (lo >= 56320 && lo <= 57343) {
-					units.push(u, lo);
-					i++;
-				} else units.push(REPLACEMENT);
-			} else units.push(REPLACEMENT);
-			continue;
-		}
-		if (u >= 56320 && u <= 57343) {
-			units.push(REPLACEMENT);
-			continue;
-		}
-		units.push(u);
-	}
-	const out = new Uint8Array(units.length * 2);
-	for (let i = 0; i < units.length; i++) {
-		const code = units[i];
-		const o = i * 2;
-		out[o] = code & 255;
-		out[o + 1] = code >>> 8;
-	}
-	return out;
-}
-function encodeASCII(str) {
-	const out = new Uint8Array(str.length);
-	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 127;
-	return out;
-}
-function encodeLatin1(str) {
-	const out = new Uint8Array(str.length);
-	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 255;
-	return out;
-}
-function encodeWindows1252(str) {
-	const out = new Uint8Array(str.length);
-	for (let i = 0; i < str.length; i++) {
-		const ch = str[i];
-		const code = ch.charCodeAt(0);
-		if (WINDOWS_1252_REVERSE[ch] !== void 0) {
-			out[i] = WINDOWS_1252_REVERSE[ch];
-			continue;
-		}
-		if (code >= 0 && code <= 127 || code >= 160 && code <= 255) {
-			out[i] = code;
-			continue;
-		}
-		out[i] = 63;
-	}
-	return out;
-}
-// node_modules/token-types/dist/lib/index.js
-function dv(array) {
-	return new DataView(array.buffer, array.byteOffset, array.byteLength);
-}
-const UINT8 = {
-	len: 1,
-	get(array, offset) {
-		return dv(array).getUint8(offset);
-	},
-	put(array, offset, value) {
-		dv(array).setUint8(offset, value);
-		return offset + 1;
-	}
-};
-/**
-* 16-bit unsigned integer, Little Endian byte order
-*/
-const UINT16_LE = {
-	len: 2,
-	get(array, offset) {
-		return dv(array).getUint16(offset, true);
-	},
-	put(array, offset, value) {
-		dv(array).setUint16(offset, value, true);
-		return offset + 2;
-	}
-};
-/**
-* 16-bit unsigned integer, Big Endian byte order
-*/
-const UINT16_BE = {
-	len: 2,
-	get(array, offset) {
-		return dv(array).getUint16(offset);
-	},
-	put(array, offset, value) {
-		dv(array).setUint16(offset, value);
-		return offset + 2;
-	}
-};
-/**
-* 32-bit unsigned integer, Little Endian byte order
-*/
-const UINT32_LE = {
-	len: 4,
-	get(array, offset) {
-		return dv(array).getUint32(offset, true);
-	},
-	put(array, offset, value) {
-		dv(array).setUint32(offset, value, true);
-		return offset + 4;
-	}
-};
-/**
-* 32-bit unsigned integer, Big Endian byte order
-*/
-const UINT32_BE = {
-	len: 4,
-	get(array, offset) {
-		return dv(array).getUint32(offset);
-	},
-	put(array, offset, value) {
-		dv(array).setUint32(offset, value);
-		return offset + 4;
-	}
-};
-/**
-* 32-bit signed integer, Big Endian byte order
-*/
-const INT32_BE = {
-	len: 4,
-	get(array, offset) {
-		return dv(array).getInt32(offset);
-	},
-	put(array, offset, value) {
-		dv(array).setInt32(offset, value);
-		return offset + 4;
-	}
-};
-/**
-* 64-bit unsigned integer, Little Endian byte order
-*/
-const UINT64_LE = {
-	len: 8,
-	get(array, offset) {
-		return dv(array).getBigUint64(offset, true);
-	},
-	put(array, offset, value) {
-		dv(array).setBigUint64(offset, value, true);
-		return offset + 8;
-	}
-};
-/**
-* Decode or encode a fixed number of bytes as a string with a specified encoding.
-* Supports all encodings supported by TextDecoder, plus 'windows-1252'.
-*/
-var StringType = class {
-	constructor(len, encoding) {
-		this.len = len;
-		this.encoding = encoding;
-	}
-	get(data, offset = 0) {
-		return textDecode(data.subarray(offset, offset + this.len), this.encoding);
-	}
-	put(array, offset, value) {
-		const bytes = textEncode(value, this.encoding);
-		if (bytes.length !== this.len) throw new RangeError(`Expected an encoded value of ${this.len} byte(s), got ${bytes.length}`);
-		array.set(bytes, offset);
-		return offset + this.len;
-	}
-};
-// node_modules/strtok3/lib/stream/Errors.js
-const defaultMessages = "End-Of-Stream";
-/**
-* Thrown on read operation of the end of file or stream has been reached
-*/
-var EndOfStreamError = class extends Error {
-	constructor() {
-		super(defaultMessages);
-		this.name = "EndOfStreamError";
-	}
-};
-var AbortError = class extends Error {
-	constructor(message = "The operation was aborted") {
-		super(message);
-		this.name = "AbortError";
-	}
-};
-// node_modules/strtok3/lib/AbortSignal.js
-/** Reject an already-cancelled operation before acquiring tokenizer resources. */
-function throwIfAborted(signal) {
-	if (signal?.aborted) throw new AbortError();
-}
-// node_modules/strtok3/lib/BufferSizeError.js
-/** Thrown before a tokenizer or writer buffer exceeds its configured limit. */
-var BufferSizeError = class extends RangeError {
-	/**
-	* Create an error describing an allocation that exceeds the configured limit.
-	* @param requestedSize - Requested buffer size in bytes
-	* @param maxBufferSize - Configured maximum buffer size in bytes
-	*/
-	constructor(requestedSize, maxBufferSize) {
-		super(`Requested buffer size ${requestedSize} exceeds maxBufferSize ${maxBufferSize}`);
-		this.requestedSize = requestedSize;
-		this.maxBufferSize = maxBufferSize;
-		this.name = "BufferSizeError";
-	}
-};
-/**
-* Validate options before acquiring file handles or stream readers.
-* @param options - Tokenizer options containing the optional allocation limit
-* @returns Configured buffer limit in bytes, or Infinity when the limit is disabled
-* @throws RangeError if maxBufferSize is neither a positive safe integer nor Infinity
-*/
-function getMaxBufferSize(options) {
-	const limit = options?.maxBufferSize ?? Number.POSITIVE_INFINITY;
-	if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit <= 0)) throw new RangeError("maxBufferSize must be a positive safe integer or Infinity");
-	return limit;
-}
-// node_modules/strtok3/lib/stream/AbstractStreamReader.js
-var AbstractStreamReader = class {
-	constructor(options) {
-		this.endOfStream = false;
-		this.interrupted = false;
-		/**
-		* Store peeked data
-		* @type {Array}
-		*/
-		this.peekQueue = [];
-		this.onCloseCallback = options?.onClose;
-	}
-	async peek(uint8Array, mayBeLess = false) {
-		const bytesRead = await this.read(uint8Array, mayBeLess);
-		this.peekQueue.push(uint8Array.subarray(0, bytesRead));
-		return bytesRead;
-	}
-	async read(buffer, mayBeLess = false) {
-		if (buffer.length === 0) return 0;
-		let bytesRead = this.readFromPeekBuffer(buffer);
-		if (!this.endOfStream) bytesRead += await this.readRemainderFromStream(buffer.subarray(bytesRead), mayBeLess);
-		if (bytesRead === 0 && !mayBeLess) throw new EndOfStreamError();
-		return bytesRead;
-	}
-	/**
-	* Read chunk from stream
-	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
-	* @returns Number of bytes read
-	*/
-	readFromPeekBuffer(buffer) {
-		let remaining = buffer.length;
-		let bytesRead = 0;
-		while (this.peekQueue.length > 0 && remaining > 0) {
-			const peekData = this.peekQueue.pop();
-			const lenCopy = Math.min(peekData.length, remaining);
-			buffer.set(peekData.subarray(0, lenCopy), bytesRead);
-			bytesRead += lenCopy;
-			remaining -= lenCopy;
-			if (lenCopy < peekData.length) this.peekQueue.push(peekData.subarray(lenCopy));
-		}
-		return bytesRead;
-	}
-	async readRemainderFromStream(buffer, mayBeLess) {
-		let bytesRead = 0;
-		while (bytesRead < buffer.length && !this.endOfStream) {
-			if (this.interrupted) throw new AbortError();
-			const chunkLen = await this.readFromStream(buffer.subarray(bytesRead), mayBeLess);
-			if (chunkLen === 0) break;
-			bytesRead += chunkLen;
-		}
-		if (!mayBeLess && bytesRead < buffer.length) throw new EndOfStreamError();
-		return bytesRead;
-	}
-	/** Share resource cleanup, callback completion and failures across close calls. */
-	close() {
-		this.closePromise ?? (this.closePromise = Promise.resolve().then(async () => {
-			await this.closeResource();
-			await this.onCloseCallback?.();
-		}));
-		return this.closePromise;
-	}
-	/** Backend cleanup completes before the optional close callback. */
-	closeResource() {
-		return this.abort();
-	}
-};
-// node_modules/strtok3/lib/stream/WebStreamReader.js
-var WebStreamReader = class extends AbstractStreamReader {
-	constructor(reader, options) {
-		super(options);
-		this.reader = reader;
-		this.released = false;
-	}
-	async abort() {
-		if (!this.released) {
-			this.reader.releaseLock();
-			this.released = true;
-		}
-	}
-};
-// node_modules/strtok3/lib/stream/WebStreamByobReader.js
-/**
-* Read from a WebStream using a BYOB reader
-* Reference: https://nodejs.org/api/webstreams.html#class-readablestreambyobreader
-*/
-var WebStreamByobReader = class extends WebStreamReader {
-	/**
-	* Read from stream
-	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
-	* @param mayBeLess - If true, may fill the buffer partially
-	* @protected Bytes read
-	*/
-	async readFromStream(buffer, mayBeLess) {
-		const result = await this.reader.read(new Uint8Array(buffer.length), { min: mayBeLess ? void 0 : buffer.length });
-		this.endOfStream || (this.endOfStream = result.done);
-		if (result.value) {
-			buffer.set(result.value);
-			return result.value.length;
-		}
-		return 0;
-	}
-};
-// node_modules/strtok3/lib/stream/WebStreamDefaultReader.js
-var WebStreamDefaultReader = class extends AbstractStreamReader {
-	constructor(reader, options) {
-		super(options);
-		this.reader = reader;
-		this.buffer = null;
-	}
-	/**
-	* Copy chunk to target, and store the remainder in this.buffer
-	*/
-	writeChunk(target, chunk) {
-		const written = Math.min(chunk.length, target.length);
-		target.set(chunk.subarray(0, written));
-		this.buffer = written < chunk.length ? chunk.subarray(written) : null;
-		return written;
-	}
-	/**
-	* Read from stream
-	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
-	* @protected Bytes read
-	*/
-	async readFromStream(buffer) {
-		let totalBytesRead = 0;
-		if (this.buffer) totalBytesRead += this.writeChunk(buffer, this.buffer);
-		while (totalBytesRead < buffer.length && !this.endOfStream) {
-			const result = await this.reader.read();
-			if (result.done) {
-				this.endOfStream = true;
-				break;
-			}
-			if (result.value) totalBytesRead += this.writeChunk(buffer.subarray(totalBytesRead), result.value);
-		}
-		return totalBytesRead;
-	}
-	abort() {
-		this.interrupted = true;
-		return this.reader.cancel();
-	}
-	async closeResource() {
-		try {
-			await this.abort();
-		} finally {
-			this.reader.releaseLock();
-		}
-	}
-};
-// node_modules/strtok3/lib/stream/WebStreamReaderFactory.js
-function makeWebStreamReader(stream, options) {
-	try {
-		const reader = stream.getReader({ mode: "byob" });
-		if (reader instanceof ReadableStreamDefaultReader) return new WebStreamDefaultReader(reader, options);
-		return new WebStreamByobReader(reader, options);
-	} catch (error) {
-		if (error instanceof TypeError) return new WebStreamDefaultReader(stream.getReader(), options);
-		throw error;
-	}
-}
-// node_modules/strtok3/lib/validate.js
-/** Validate a byte length or position before using it in buffer calculations. */
-function validateLength(value, name) {
-	if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${name} must be a non-negative safe integer`);
-}
-/** Reject reading backwards from a source without random access. */
-function validateForward(position, currentPosition) {
-	if (position < currentPosition) throw new Error("`options.position` must be equal or greater than `tokenizer.position`");
-}
-/** Return the number of bytes read, rejecting a short read unless `mayBeLess` is set. */
-function checkBytesRead(bytesRead, options) {
-	if (!options.mayBeLess && bytesRead < options.length) throw new EndOfStreamError();
-	return bytesRead;
-}
-// node_modules/strtok3/lib/AbstractTokenizer.js
-function decodeToken(token, uint8Array, bytesRead) {
-	if (bytesRead < token.len) throw new EndOfStreamError();
-	return token.get(uint8Array, 0);
-}
-/**
-* Core tokenizer
-*/
-var AbstractTokenizer = class {
-	/**
-	* Constructor
-	* @param options Tokenizer options
-	* @protected
-	*/
-	constructor(options) {
-		this.numBuffer = /* @__PURE__ */ new Uint8Array(10);
-		/**
-		* Tokenizer-stream position
-		*/
-		this.position = 0;
-		this.maxBufferSize = getMaxBufferSize(options);
-		throwIfAborted(options?.abortSignal);
-		this.onClose = options?.onClose;
-		if (options?.abortSignal) {
-			this.abortSignal = options.abortSignal;
-			this.abortListener = () => {
-				this.abort().catch(() => {});
-			};
-			this.abortSignal.addEventListener("abort", this.abortListener, { once: true });
-		}
-	}
-	removeAbortListener() {
-		if (this.abortListener) this.abortSignal?.removeEventListener("abort", this.abortListener);
-		this.abortSignal = void 0;
-		this.abortListener = void 0;
-	}
-	/**
-	* Read a token from the tokenizer-stream
-	* @param token - The token to read
-	* @param position - If provided, the desired position in the tokenizer-stream
-	* @returns Promise with token data
-	*/
-	async readToken(token, position = this.position) {
-		this.validateTokenRead(token.len, position);
-		const uint8Array = new Uint8Array(token.len);
-		return decodeToken(token, uint8Array, await this.readBuffer(uint8Array, { position }));
-	}
-	/**
-	* Peek a token from the tokenizer-stream.
-	* @param token - Token to peek from the tokenizer-stream.
-	* @param position - Offset where to begin reading within the file. If position is null, data will be read from the current file position.
-	* @returns Promise with token data
-	*/
-	async peekToken(token, position = this.position) {
-		const peekPosition = position ?? this.position;
-		this.validateTokenRead(token.len, peekPosition, true);
-		const uint8Array = new Uint8Array(token.len);
-		return decodeToken(token, uint8Array, await this.peekBuffer(uint8Array, { position: peekPosition }));
-	}
-	/**
-	* Read a numeric token from the stream
-	* @param token - Numeric token
-	* @returns Promise with number
-	*/
-	async readNumber(token) {
-		return decodeToken(token, this.numBuffer, await this.readBuffer(this.numBuffer, { length: token.len }));
-	}
-	/**
-	* Read a numeric token from the stream
-	* @param token - Numeric token
-	* @returns Promise with number
-	*/
-	async peekNumber(token) {
-		return decodeToken(token, this.numBuffer, await this.peekBuffer(this.numBuffer, { length: token.len }));
-	}
-	/**
-	* Ignore number of bytes, advances the pointer in under tokenizer-stream.
-	* @param length - Number of bytes to ignore.  Must be ≥ 0.
-	* @return resolves the number of bytes ignored, equals length if this available, otherwise the number of bytes available
-	*/
-	async ignore(length) {
-		if (length < 0) throw new RangeError("ignore length must be ≥ 0 bytes");
-		this.validateLength(length, "ignore length");
-		this.validateLength(this.position + length, "end position");
-		if (this.fileInfo.size !== void 0) {
-			const bytesLeft = Math.max(0, this.fileInfo.size - this.position);
-			if (length > bytesLeft) {
-				this.position += bytesLeft;
-				return bytesLeft;
-			}
-		}
-		this.position += length;
-		return length;
-	}
-	close() {
-		if (!this.closePromise) {
-			this.removeAbortListener();
-			this.closePromise = Promise.resolve().then(() => this.closeOnce());
-		}
-		return this.closePromise;
-	}
-	/** Perform cleanup once, sharing completion and the first error across close calls. */
-	async closeOnce() {
-		await this.abort();
-		await this.onClose?.();
-	}
-	/**
-	* Validate a byte length or position before using it in buffer calculations.
-	* @param value - Value that must be a non-negative safe integer
-	* @param name - Label used in the validation error
-	* @throws RangeError if the value is negative or not a safe integer
-	*/
-	validateLength(value, name) {
-		validateLength(value, name);
-	}
-	/**
-	* Validate a requested buffer size against the configured allocation limit.
-	* @param length - Requested buffer size in bytes
-	* @throws RangeError if the length is negative or not a safe integer
-	* @throws BufferSizeError if the length exceeds maxBufferSize
-	*/
-	validateBufferSize(length) {
-		this.validateLength(length, "buffer length");
-		if (length > this.maxBufferSize) throw new BufferSizeError(length, this.maxBufferSize);
-	}
-	/**
-	* Validate a token request before allocating a buffer or consuming input.
-	* @param length - Token length in bytes
-	* @param position - Byte offset where the token starts
-	* @param peek - Whether to include skipped stream bytes in the lookahead limit
-	* @throws RangeError if a length or position is negative or not a safe integer
-	* @throws BufferSizeError if the token buffer or stream lookahead exceeds maxBufferSize
-	* @throws Error if a stream request starts before the current position
-	* @throws EndOfStreamError if the token extends beyond the known input size
-	*/
-	validateTokenRead(length, position, peek = false) {
-		this.validateBufferSize(length);
-		this.validateLength(position, "position");
-		this.validateLength(position + length, "end position");
-		if (!this.supportsRandomAccess()) {
-			validateForward(position, this.position);
-			if (peek) this.validateBufferSize(length + position - this.position);
-		}
-		if (this.fileInfo.size !== void 0 && length > this.fileInfo.size - position) throw new EndOfStreamError();
-	}
-	/**
-	* Apply defaults and validate buffer read or peek options.
-	* @param uint8Array - Target buffer whose length is the default read length
-	* @param options - Requested length, position and partial-read behavior
-	* @returns Validated options with an explicit length, position and mayBeLess flag
-	* @throws RangeError if a length or position is invalid, or the length exceeds the target buffer
-	* @throws Error if a stream request starts before the current position
-	*/
-	normalizeOptions(uint8Array, options) {
-		const length = options?.length ?? uint8Array.length;
-		const position = options?.position ?? this.position;
-		this.validateLength(length, "length");
-		this.validateLength(position, "position");
-		this.validateLength(position + length, "end position");
-		if (length > uint8Array.length) throw new RangeError("length must not exceed the target buffer length");
-		if (!this.supportsRandomAccess()) validateForward(position, this.position);
-		return {
-			length,
-			position,
-			mayBeLess: options?.mayBeLess ?? false
-		};
-	}
-	abort() {
-		this.removeAbortListener();
-		return Promise.resolve();
-	}
-};
-// node_modules/strtok3/lib/AbstractRandomAccessTokenizer.js
-/**
-* Base for a tokenizer which can read from any position of a source of known size.
-* An implementation provides `fileInfo` and `readAt()`; the cursor, option validation and token decoding are shared.
-*/
-var AbstractRandomAccessTokenizer = class extends AbstractTokenizer {
-	/**
-	* Read buffer from tokenizer
-	* @param uint8Array - Target Uint8Array to fill with data read from the source
-	* @param options - Read behaviour options
-	* @returns Promise with number of bytes read
-	*/
-	async readBuffer(uint8Array, options) {
-		const normOptions = this.normalizeOptions(uint8Array, options);
-		const bytesRead = await this.peekBuffer(uint8Array, normOptions);
-		this.position = normOptions.position + bytesRead;
-		return bytesRead;
-	}
-	/**
-	* Peek (read ahead) buffer from tokenizer
-	* @param uint8Array - Target Uint8Array to fill with data peeked from the source
-	* @param options - Read behaviour options
-	* @returns Promise with number of bytes peeked
-	*/
-	async peekBuffer(uint8Array, options) {
-		return this.readAt(uint8Array, this.normalizeOptions(uint8Array, options));
-	}
-	supportsRandomAccess() {
-		return true;
-	}
-	setPosition(position) {
-		this.validateLength(position, "position");
-		this.position = position;
-	}
-};
-// node_modules/strtok3/lib/AbortableRandomAccessTokenizer.js
-/**
-* Base of the random-access tokenizers in this package: once aborted, reads, peeks and `ignore()` reject with AbortError.
-* Separate from AbstractRandomAccessTokenizer, whose external implementations define their own abort behavior.
-*/
-var AbortableRandomAccessTokenizer = class extends AbstractRandomAccessTokenizer {
-	constructor() {
-		super(...arguments);
-		this.aborted = false;
-		/** Set once `closeOnce()` has waited for pending reads: a later `abort()` is part of the cleanup. */
-		this.cleanedUp = false;
-	}
-	/** Call before each physical read, and before using its result. */
-	assertNotAborted() {
-		if (this.aborted) throw new AbortError();
-	}
-	async readBuffer(uint8Array, options) {
-		this.assertNotAborted();
-		return super.readBuffer(uint8Array, options);
-	}
-	async peekBuffer(uint8Array, options) {
-		this.assertNotAborted();
-		const bytesRead = await super.peekBuffer(uint8Array, options);
-		this.assertNotAborted();
-		return bytesRead;
-	}
-	async readToken(token, position) {
-		this.assertNotAborted();
-		return super.readToken(token, position);
-	}
-	async peekToken(token, position) {
-		this.assertNotAborted();
-		return super.peekToken(token, position);
-	}
-	async ignore(length) {
-		this.assertNotAborted();
-		return super.ignore(length);
-	}
-	/** Reject pending and later operations. Resources are kept until `close()`. */
-	abort() {
-		this.aborted || (this.aborted = !this.cleanedUp);
-		return super.abort();
-	}
-	async closeOnce() {
-		this.cleanedUp = true;
-		await super.closeOnce();
-	}
-};
-// node_modules/strtok3/lib/BlobTokenizer.js
-var BlobTokenizer = class extends AbortableRandomAccessTokenizer {
-	/**
-	* Construct BlobTokenizer
-	* @param blob - Blob to tokenize
-	* @param options Tokenizer options
-	*/
-	constructor(blob, options) {
-		super(options);
-		this.blob = blob;
-		this.fileInfo = {
-			...options?.fileInfo,
-			size: blob.size,
-			mimeType: blob.type
-		};
-	}
-	async readAt(target, options) {
-		const bytes2read = checkBytesRead(Math.max(0, Math.min(this.blob.size - options.position, options.length)), options);
-		for (let offset = 0; offset < bytes2read;) {
-			this.assertNotAborted();
-			const chunkLength = Math.min(this.maxBufferSize, bytes2read - offset);
-			const position = options.position + offset;
-			const arrayBuffer = await this.blob.slice(position, position + chunkLength).arrayBuffer();
-			target.set(new Uint8Array(arrayBuffer), offset);
-			offset += chunkLength;
-		}
-		return bytes2read;
-	}
-};
-// node_modules/strtok3/lib/BufferTokenizer.js
-var BufferTokenizer = class extends AbortableRandomAccessTokenizer {
-	/**
-	* Construct BufferTokenizer
-	* @param uint8Array - Uint8Array to tokenize
-	* @param options Tokenizer options
-	*/
-	constructor(uint8Array, options) {
-		super(options);
-		this.uint8Array = uint8Array;
-		this.fileInfo = {
-			...options?.fileInfo,
-			size: uint8Array.length
-		};
-	}
-	async readAt(target, options) {
-		const bytes2read = checkBytesRead(Math.max(0, Math.min(this.uint8Array.length - options.position, options.length)), options);
-		target.set(this.uint8Array.subarray(options.position, options.position + bytes2read));
-		return bytes2read;
-	}
-};
-// node_modules/strtok3/lib/ReadStreamTokenizer.js
-const ignoreChunkSize = 256e3;
-var ReadStreamTokenizer = class extends AbstractTokenizer {
-	/**
-	* Constructor
-	* @param streamReader stream-reader to read from
-	* @param options Tokenizer options
-	*/
-	constructor(streamReader, options) {
-		super(options);
-		this.streamReader = streamReader;
-		this.fileInfo = options?.fileInfo ?? {};
-	}
-	/**
-	* Read buffer from tokenizer
-	* @param uint8Array - Target Uint8Array to fill with data read from the tokenizer-stream
-	* @param options - Read behaviour options
-	* @returns Promise with number of bytes read
-	*/
-	async readBuffer(uint8Array, options) {
-		const normOptions = this.normalizeOptions(uint8Array, options);
-		const skipBytes = normOptions.position - this.position;
-		if (skipBytes > 0) await this.ignore(skipBytes);
-		let bytesRead = 0;
-		while (bytesRead < normOptions.length) {
-			const chunkLength = Math.min(this.maxBufferSize, normOptions.length - bytesRead);
-			const count = await this.streamReader.read(uint8Array.subarray(bytesRead, bytesRead + chunkLength), true);
-			bytesRead += count;
-			this.position += count;
-			if (count < chunkLength) break;
-		}
-		return checkBytesRead(bytesRead, normOptions);
-	}
-	/**
-	* Peek (read ahead) buffer from tokenizer
-	* @param uint8Array - Uint8Array (or Buffer) to write data to
-	* @param options - Read behaviour options
-	* @returns Promise with number of bytes peeked
-	*/
-	async peekBuffer(uint8Array, options) {
-		const normOptions = this.normalizeOptions(uint8Array, options);
-		if (normOptions.length === 0) return 0;
-		if (this.fileInfo.size !== void 0 && normOptions.position >= this.fileInfo.size) return checkBytesRead(0, normOptions);
-		const skipBytes = normOptions.position - this.position;
-		const lookaheadSize = normOptions.length + skipBytes;
-		this.validateBufferSize(lookaheadSize);
-		if (skipBytes > 0) {
-			const skipBuffer = new Uint8Array(lookaheadSize);
-			const bytesPeeked = await this.peekBuffer(skipBuffer, { mayBeLess: normOptions.mayBeLess });
-			uint8Array.set(skipBuffer.subarray(skipBytes, bytesPeeked));
-			return Math.max(0, bytesPeeked - skipBytes);
-		}
-		try {
-			const peekBuffer = new Uint8Array(normOptions.length);
-			const bytesRead = await this.streamReader.peek(peekBuffer, true);
-			uint8Array.set(peekBuffer.subarray(0, bytesRead));
-			return checkBytesRead(bytesRead, normOptions);
-		} catch (err) {
-			if (normOptions.mayBeLess && err instanceof EndOfStreamError) return 0;
-			throw err;
-		}
-	}
-	/**
-	* @param length Number of bytes to ignore. Must be ≥ 0.
-	*/
-	async ignore(length) {
-		if (length < 0) throw new RangeError("ignore length must be ≥ 0 bytes");
-		this.validateLength(length, "ignore length");
-		this.validateLength(this.position + length, "end position");
-		if (length > 0 && this.fileInfo.size !== void 0 && length > this.fileInfo.size - this.position) throw new EndOfStreamError();
-		const bufSize = Math.min(ignoreChunkSize, this.maxBufferSize, length);
-		const buf = new Uint8Array(bufSize);
-		let totBytesRead = 0;
-		while (totBytesRead < length) {
-			const remaining = length - totBytesRead;
-			totBytesRead += await this.readBuffer(buf, { length: Math.min(bufSize, remaining) });
-		}
-		return totBytesRead;
-	}
-	abort() {
-		this.removeAbortListener();
-		return this.streamReader.abort();
-	}
-	async close() {
-		this.removeAbortListener();
-		return this.streamReader.close();
-	}
-	supportsRandomAccess() {
-		return false;
-	}
-};
-// node_modules/strtok3/lib/isRandomAccessTokenizer.js
-/**
-* Check for random-access capability, position control and a known file size.
-* A known size alone does not imply random access.
-*/
-function isRandomAccessTokenizer(tokenizer) {
-	return tokenizer.supportsRandomAccess() && "setPosition" in tokenizer && typeof tokenizer.setPosition === "function" && typeof tokenizer.fileInfo.size === "number";
-}
-// node_modules/strtok3/lib/TokenizerBoundaryError.js
-/** A request exceeds a tokenizer view, rather than encountering truncated input. */
-var TokenizerBoundaryError = class extends RangeError {
-	constructor(position, length, size) {
-		super(`Range at position ${position} with length ${length} exceeds tokenizer view size ${size}`);
-		this.position = position;
-		this.length = length;
-		this.size = size;
-		this.name = "TokenizerBoundaryError";
-	}
-};
-// node_modules/strtok3/lib/TokenizerView.js
-function createTokenizerView(source, length) {
-	return isRandomAccessTokenizer(source) ? new RandomAccessTokenizerView(source, length) : new TokenizerView(source, length);
-}
-var TokenizerView = class TokenizerView {
-	constructor(source, size) {
-		this.source = source;
-		this.size = size;
-		this.closed = false;
-		this.closedPosition = 0;
-		this.busy = false;
-		validateLength(size, "length");
-		validateLength(source.position, "source position");
-		validateLength(source.position + size, "end position");
-		if (source instanceof TokenizerView) source.translateRange(size, source.position);
-		this.start = source.position;
-		this.fileInfo = { size };
-	}
-	get position() {
-		return this.closed ? this.closedPosition : this.source.position - this.start;
-	}
-	get remaining() {
-		return this.size - this.position;
-	}
-	supportsRandomAccess() {
-		return false;
-	}
-	createView(length) {
-		this.assertAvailable();
-		return createTokenizerView(this, length);
-	}
-	async readBuffer(buffer, options) {
-		return this.bufferOperation("readBuffer", buffer, options);
-	}
-	async peekBuffer(buffer, options) {
-		return this.bufferOperation("peekBuffer", buffer, options);
-	}
-	async bufferOperation(method, buffer, options) {
-		const length = options?.length ?? buffer.length;
-		const position = options?.position ?? this.position;
-		const absolutePosition = this.translateRange(length, position);
-		if (length > buffer.length) throw new RangeError("length must not exceed the target buffer length");
-		return this.run(() => this.source[method](buffer, {
-			...options,
-			length,
-			position: absolutePosition
-		}));
-	}
-	async readToken(token, position = this.position) {
-		const absolutePosition = this.translateRange(token.len, position);
-		return this.run(() => this.source.readToken(token, absolutePosition));
-	}
-	async peekToken(token, position = this.position) {
-		const absolutePosition = this.translateRange(token.len, position ?? this.position);
-		return this.run(() => this.source.peekToken(token, absolutePosition));
-	}
-	async readNumber(token) {
-		this.translateRange(token.len, this.position);
-		return this.run(() => this.source.readNumber(token));
-	}
-	async peekNumber(token) {
-		this.translateRange(token.len, this.position);
-		return this.run(() => this.source.peekNumber(token));
-	}
-	async ignore(length) {
-		this.translateRange(length, this.position);
-		return this.run(() => this.source.ignore(length));
-	}
-	async consumeRemainder() {
-		const length = this.remaining;
-		const end = this.translateRange(length, this.position) + length;
-		return this.run(async () => {
-			if (length === 0) return 0;
-			if (isRandomAccessTokenizer(this.source)) {
-				if (await this.source.peekBuffer(/* @__PURE__ */ new Uint8Array(1), { position: end - 1 }) !== 1) throw new EndOfStreamError();
-				this.source.setPosition(end);
-			} else if (await this.source.ignore(length) !== length) throw new EndOfStreamError();
-			return length;
-		});
-	}
-	/** Release this view only. Never drain, close or abort the borrowed source. */
-	async close() {
-		if (this.closed) return;
-		if (this.busy) throw new Error("Cannot close a tokenizer view during an active operation");
-		this.closedPosition = this.position;
-		this.closed = true;
-	}
-	/** Explicit cancellation propagates to the shared source and affects its other users. */
-	async abort() {
-		if (this.closed) return;
-		try {
-			await this.source.abort();
-		} finally {
-			this.closedPosition = this.position;
-			this.closed = true;
-		}
-	}
-	assertAvailable() {
-		if (this.closed) throw new Error("Tokenizer view is closed");
-		if (this.busy) throw new Error("Tokenizer views require sequential operations");
-		if (this.source instanceof TokenizerView) this.source.assertAvailable();
-	}
-	/** Check availability and validate the whole request before delegating or allowing a token allocation. */
-	translateRange(length, position) {
-		this.assertAvailable();
-		validateLength(length, "length");
-		validateLength(position, "position");
-		validateLength(position + length, "end position");
-		if (position > this.size || length > this.size - position) throw new TokenizerBoundaryError(position, length, this.size);
-		if (!this.supportsRandomAccess()) validateForward(position, this.position);
-		return this.start + position;
-	}
-	async run(operation) {
-		this.busy = true;
-		try {
-			return await operation();
-		} finally {
-			this.busy = false;
-		}
-	}
-};
-var RandomAccessTokenizerView = class extends TokenizerView {
-	supportsRandomAccess() {
-		return true;
-	}
-	setPosition(position) {
-		this.source.setPosition(this.translateRange(0, position));
-	}
-	createView(length) {
-		this.assertAvailable();
-		return createTokenizerView(this, length);
-	}
-};
-// node_modules/strtok3/lib/core.js
-/**
-* Construct ReadStreamTokenizer from given ReadableStream (WebStream API).
-* Will set fileSize, if provided given Stream has set the .path property/
-* @param webStream - Read from Node.js Stream.Readable (must be a byte stream)
-* @param options - Tokenizer options
-* @returns ReadStreamTokenizer
-*/
-function fromWebStream(webStream, options) {
-	getMaxBufferSize(options);
-	throwIfAborted(options?.abortSignal);
-	return new ReadStreamTokenizer(makeWebStreamReader(webStream), options);
-}
-/**
-* Construct ReadStreamTokenizer from given Buffer.
-* @param uint8Array - Uint8Array to tokenize
-* @param options - Tokenizer options
-* @returns BufferTokenizer
-*/
-function fromBuffer(uint8Array, options) {
-	return new BufferTokenizer(uint8Array, options);
-}
-/**
-* Construct ReadStreamTokenizer from given Blob.
-* @param blob - Uint8Array to tokenize
-* @param options - Tokenizer options
-* @returns BufferTokenizer
-*/
-function fromBlob(blob, options) {
-	return new BlobTokenizer(blob, options);
-}
-// node_modules/@tokenizer/inflate/lib/GzipHandler.js
-var GzipHandler = class {
-	constructor(tokenizer) {
-		this.tokenizer = tokenizer;
-	}
-	inflate() {
-		const tokenizer = this.tokenizer;
-		return new ReadableStream({ async pull(controller) {
-			const buffer = /* @__PURE__ */ new Uint8Array(1024);
-			const size = await tokenizer.readBuffer(buffer, { mayBeLess: true });
-			if (size === 0) {
-				controller.close();
-				return;
-			}
-			controller.enqueue(buffer.subarray(0, size));
-		} }).pipeThrough(new DecompressionStream("gzip"));
-	}
-};
-// node_modules/ms/index.js
-var require_ms = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* Helpers.
-	*/
-	var s = 1e3;
-	var m = s * 60;
-	var h = m * 60;
-	var d = h * 24;
-	var w = d * 7;
-	var y = d * 365.25;
-	/**
-	* Parse or format the given `val`.
-	*
-	* Options:
-	*
-	*  - `long` verbose formatting [false]
-	*
-	* @param {String|Number} val
-	* @param {Object} [options]
-	* @throws {Error} throw an error if val is not a non-empty string or a number
-	* @return {String|Number}
-	* @api public
-	*/
-	module.exports = function(val, options) {
-		options = options || {};
-		var type = typeof val;
-		if (type === "string" && val.length > 0) return parse(val);
-		else if (type === "number" && isFinite(val)) return options.long ? fmtLong(val) : fmtShort(val);
-		throw new Error("val is not a non-empty string or a valid number. val=" + JSON.stringify(val));
-	};
-	/**
-	* Parse the given `str` and return milliseconds.
-	*
-	* @param {String} str
-	* @return {Number}
-	* @api private
-	*/
-	function parse(str) {
-		str = String(str);
-		if (str.length > 100) return;
-		var match = /^(-?(?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)?$/i.exec(str);
-		if (!match) return;
-		var n = parseFloat(match[1]);
-		switch ((match[2] || "ms").toLowerCase()) {
-			case "years":
-			case "year":
-			case "yrs":
-			case "yr":
-			case "y": return n * y;
-			case "weeks":
-			case "week":
-			case "w": return n * w;
-			case "days":
-			case "day":
-			case "d": return n * d;
-			case "hours":
-			case "hour":
-			case "hrs":
-			case "hr":
-			case "h": return n * h;
-			case "minutes":
-			case "minute":
-			case "mins":
-			case "min":
-			case "m": return n * m;
-			case "seconds":
-			case "second":
-			case "secs":
-			case "sec":
-			case "s": return n * s;
-			case "milliseconds":
-			case "millisecond":
-			case "msecs":
-			case "msec":
-			case "ms": return n;
-			default: return;
-		}
-	}
-	/**
-	* Short format for `ms`.
-	*
-	* @param {Number} ms
-	* @return {String}
-	* @api private
-	*/
-	function fmtShort(ms) {
-		var msAbs = Math.abs(ms);
-		if (msAbs >= d) return Math.round(ms / d) + "d";
-		if (msAbs >= h) return Math.round(ms / h) + "h";
-		if (msAbs >= m) return Math.round(ms / m) + "m";
-		if (msAbs >= s) return Math.round(ms / s) + "s";
-		return ms + "ms";
-	}
-	/**
-	* Long format for `ms`.
-	*
-	* @param {Number} ms
-	* @return {String}
-	* @api private
-	*/
-	function fmtLong(ms) {
-		var msAbs = Math.abs(ms);
-		if (msAbs >= d) return plural(ms, msAbs, d, "day");
-		if (msAbs >= h) return plural(ms, msAbs, h, "hour");
-		if (msAbs >= m) return plural(ms, msAbs, m, "minute");
-		if (msAbs >= s) return plural(ms, msAbs, s, "second");
-		return ms + " ms";
-	}
-	/**
-	* Pluralization helper.
-	*/
-	function plural(ms, msAbs, n, name) {
-		var isPlural = msAbs >= n * 1.5;
-		return Math.round(ms / n) + " " + name + (isPlural ? "s" : "");
-	}
-}));
-// node_modules/debug/src/common.js
-var require_common = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* This is the common logic for both the Node.js and web browser
-	* implementations of `debug()`.
-	*/
-	function setup(env) {
-		createDebug.debug = createDebug;
-		createDebug.default = createDebug;
-		createDebug.coerce = coerce;
-		createDebug.disable = disable;
-		createDebug.enable = enable;
-		createDebug.enabled = enabled;
-		createDebug.humanize = require_ms();
-		createDebug.destroy = destroy;
-		Object.keys(env).forEach((key) => {
-			createDebug[key] = env[key];
-		});
-		/**
-		* The currently active debug mode names, and names to skip.
-		*/
-		createDebug.names = [];
-		createDebug.skips = [];
-		/**
-		* Map of special "%n" handling functions, for the debug "format" argument.
-		*
-		* Valid key names are a single, lower or upper-case letter, i.e. "n" and "N".
-		*/
-		createDebug.formatters = {};
-		/**
-		* Selects a color for a debug namespace
-		* @param {String} namespace The namespace string for the debug instance to be colored
-		* @return {Number|String} An ANSI color code for the given namespace
-		* @api private
-		*/
-		function selectColor(namespace) {
-			let hash = 0;
-			for (let i = 0; i < namespace.length; i++) {
-				hash = (hash << 5) - hash + namespace.charCodeAt(i);
-				hash |= 0;
-			}
-			return createDebug.colors[Math.abs(hash) % createDebug.colors.length];
-		}
-		createDebug.selectColor = selectColor;
-		/**
-		* Create a debugger with the given `namespace`.
-		*
-		* @param {String} namespace
-		* @return {Function}
-		* @api public
-		*/
-		function createDebug(namespace) {
-			let prevTime;
-			let enableOverride = null;
-			let namespacesCache;
-			let enabledCache;
-			function debug(...args) {
-				if (!debug.enabled) return;
-				const self = debug;
-				const curr = Number(/* @__PURE__ */ new Date());
-				self.diff = curr - (prevTime || curr);
-				self.prev = prevTime;
-				self.curr = curr;
-				prevTime = curr;
-				args[0] = createDebug.coerce(args[0]);
-				if (typeof args[0] !== "string") args.unshift("%O");
-				let index = 0;
-				args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format) => {
-					if (match === "%%") return "%";
-					index++;
-					const formatter = createDebug.formatters[format];
-					if (typeof formatter === "function") {
-						const val = args[index];
-						match = formatter.call(self, val);
-						args.splice(index, 1);
-						index--;
-					}
-					return match;
-				});
-				createDebug.formatArgs.call(self, args);
-				(self.log || createDebug.log).apply(self, args);
-			}
-			debug.namespace = namespace;
-			debug.useColors = createDebug.useColors();
-			debug.color = createDebug.selectColor(namespace);
-			debug.extend = extend;
-			debug.destroy = createDebug.destroy;
-			Object.defineProperty(debug, "enabled", {
-				enumerable: true,
-				configurable: false,
-				get: () => {
-					if (enableOverride !== null) return enableOverride;
-					if (namespacesCache !== createDebug.namespaces) {
-						namespacesCache = createDebug.namespaces;
-						enabledCache = createDebug.enabled(namespace);
-					}
-					return enabledCache;
-				},
-				set: (v) => {
-					enableOverride = v;
-				}
-			});
-			if (typeof createDebug.init === "function") createDebug.init(debug);
-			return debug;
-		}
-		function extend(namespace, delimiter) {
-			const newDebug = createDebug(this.namespace + (typeof delimiter === "undefined" ? ":" : delimiter) + namespace);
-			newDebug.log = this.log;
-			return newDebug;
-		}
-		/**
-		* Enables a debug mode by namespaces. This can include modes
-		* separated by a colon and wildcards.
-		*
-		* @param {String} namespaces
-		* @api public
-		*/
-		function enable(namespaces) {
-			createDebug.save(namespaces);
-			createDebug.namespaces = namespaces;
-			createDebug.names = [];
-			createDebug.skips = [];
-			const split = (typeof namespaces === "string" ? namespaces : "").trim().replace(/\s+/g, ",").split(",").filter(Boolean);
-			for (const ns of split) if (ns[0] === "-") createDebug.skips.push(ns.slice(1));
-			else createDebug.names.push(ns);
-		}
-		/**
-		* Checks if the given string matches a namespace template, honoring
-		* asterisks as wildcards.
-		*
-		* @param {String} search
-		* @param {String} template
-		* @return {Boolean}
-		*/
-		function matchesTemplate(search, template) {
-			let searchIndex = 0;
-			let templateIndex = 0;
-			let starIndex = -1;
-			let matchIndex = 0;
-			while (searchIndex < search.length) if (templateIndex < template.length && (template[templateIndex] === search[searchIndex] || template[templateIndex] === "*")) {
-				if (template[templateIndex] === "*") {
-					starIndex = templateIndex;
-					matchIndex = searchIndex;
-					templateIndex++;
-				} else {
-					searchIndex++;
-					templateIndex++;
-				}
-			} else if (starIndex !== -1) {
-				templateIndex = starIndex + 1;
-				matchIndex++;
-				searchIndex = matchIndex;
-			} else return false;
-			while (templateIndex < template.length && template[templateIndex] === "*") templateIndex++;
-			return templateIndex === template.length;
-		}
-		/**
-		* Disable debug output.
-		*
-		* @return {String} namespaces
-		* @api public
-		*/
-		function disable() {
-			const namespaces = [...createDebug.names, ...createDebug.skips.map((namespace) => "-" + namespace)].join(",");
-			createDebug.enable("");
-			return namespaces;
-		}
-		/**
-		* Returns true if the given mode name is enabled, false otherwise.
-		*
-		* @param {String} name
-		* @return {Boolean}
-		* @api public
-		*/
-		function enabled(name) {
-			for (const skip of createDebug.skips) if (matchesTemplate(name, skip)) return false;
-			for (const ns of createDebug.names) if (matchesTemplate(name, ns)) return true;
-			return false;
-		}
-		/**
-		* Coerce `val`.
-		*
-		* @param {Mixed} val
-		* @return {Mixed}
-		* @api private
-		*/
-		function coerce(val) {
-			if (val instanceof Error) return val.stack || val.message;
-			return val;
-		}
-		/**
-		* XXX DO NOT USE. This is a temporary stub function.
-		* XXX It WILL be removed in the next major release.
-		*/
-		function destroy() {
-			console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
-		}
-		createDebug.enable(createDebug.load());
-		return createDebug;
-	}
-	module.exports = setup;
-}));
-// node_modules/debug/src/browser.js
-var require_browser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* This is the web browser implementation of `debug()`.
-	*/
-	exports.formatArgs = formatArgs;
-	exports.save = save;
-	exports.load = load;
-	exports.useColors = useColors;
-	exports.storage = localstorage();
-	exports.destroy = (() => {
-		let warned = false;
-		return () => {
-			if (!warned) {
-				warned = true;
-				console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
-			}
-		};
-	})();
-	/**
-	* Colors.
-	*/
-	exports.colors = [
-		"#0000CC",
-		"#0000FF",
-		"#0033CC",
-		"#0033FF",
-		"#0066CC",
-		"#0066FF",
-		"#0099CC",
-		"#0099FF",
-		"#00CC00",
-		"#00CC33",
-		"#00CC66",
-		"#00CC99",
-		"#00CCCC",
-		"#00CCFF",
-		"#3300CC",
-		"#3300FF",
-		"#3333CC",
-		"#3333FF",
-		"#3366CC",
-		"#3366FF",
-		"#3399CC",
-		"#3399FF",
-		"#33CC00",
-		"#33CC33",
-		"#33CC66",
-		"#33CC99",
-		"#33CCCC",
-		"#33CCFF",
-		"#6600CC",
-		"#6600FF",
-		"#6633CC",
-		"#6633FF",
-		"#66CC00",
-		"#66CC33",
-		"#9900CC",
-		"#9900FF",
-		"#9933CC",
-		"#9933FF",
-		"#99CC00",
-		"#99CC33",
-		"#CC0000",
-		"#CC0033",
-		"#CC0066",
-		"#CC0099",
-		"#CC00CC",
-		"#CC00FF",
-		"#CC3300",
-		"#CC3333",
-		"#CC3366",
-		"#CC3399",
-		"#CC33CC",
-		"#CC33FF",
-		"#CC6600",
-		"#CC6633",
-		"#CC9900",
-		"#CC9933",
-		"#CCCC00",
-		"#CCCC33",
-		"#FF0000",
-		"#FF0033",
-		"#FF0066",
-		"#FF0099",
-		"#FF00CC",
-		"#FF00FF",
-		"#FF3300",
-		"#FF3333",
-		"#FF3366",
-		"#FF3399",
-		"#FF33CC",
-		"#FF33FF",
-		"#FF6600",
-		"#FF6633",
-		"#FF9900",
-		"#FF9933",
-		"#FFCC00",
-		"#FFCC33"
-	];
-	/**
-	* Currently only WebKit-based Web Inspectors, Firefox >= v31,
-	* and the Firebug extension (any Firefox version) are known
-	* to support "%c" CSS customizations.
-	*
-	* TODO: add a `localStorage` variable to explicitly enable/disable colors
-	*/
-	function useColors() {
-		if (typeof window !== "undefined" && window.process && (window.process.type === "renderer" || window.process.__nwjs)) return true;
-		if (typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/(edge|trident)\/(\d+)/)) return false;
-		let m;
-		return typeof document !== "undefined" && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance || typeof window !== "undefined" && window.console && (window.console.firebug || window.console.exception && window.console.table) || typeof navigator !== "undefined" && navigator.userAgent && (m = navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/)) && parseInt(m[1], 10) >= 31 || typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/);
-	}
-	/**
-	* Colorize log arguments if enabled.
-	*
-	* @api public
-	*/
-	function formatArgs(args) {
-		args[0] = (this.useColors ? "%c" : "") + this.namespace + (this.useColors ? " %c" : " ") + args[0] + (this.useColors ? "%c " : " ") + "+" + module.exports.humanize(this.diff);
-		if (!this.useColors) return;
-		const c = "color: " + this.color;
-		args.splice(1, 0, c, "color: inherit");
-		let index = 0;
-		let lastC = 0;
-		args[0].replace(/%[a-zA-Z%]/g, (match) => {
-			if (match === "%%") return;
-			index++;
-			if (match === "%c") lastC = index;
-		});
-		args.splice(lastC, 0, c);
-	}
-	/**
-	* Invokes `console.debug()` when available.
-	* No-op when `console.debug` is not a "function".
-	* If `console.debug` is not available, falls back
-	* to `console.log`.
-	*
-	* @api public
-	*/
-	exports.log = console.debug || console.log || (() => {});
-	/**
-	* Save `namespaces`.
-	*
-	* @param {String} namespaces
-	* @api private
-	*/
-	function save(namespaces) {
-		try {
-			if (namespaces) exports.storage.setItem("debug", namespaces);
-			else exports.storage.removeItem("debug");
-		} catch (error) {}
-	}
-	/**
-	* Load `namespaces`.
-	*
-	* @return {String} returns the previously persisted debug modes
-	* @api private
-	*/
-	function load() {
-		let r;
-		try {
-			r = exports.storage.getItem("debug") || exports.storage.getItem("DEBUG");
-		} catch (error) {}
-		if (!r && typeof process !== "undefined" && "env" in process) r = process.env.DEBUG;
-		return r;
-	}
-	/**
-	* Localstorage attempts to return the localstorage.
-	*
-	* This is necessary because safari throws
-	* when a user disables cookies/localstorage
-	* and you attempt to access it.
-	*
-	* @return {LocalStorage}
-	* @api private
-	*/
-	function localstorage() {
-		try {
-			return localStorage;
-		} catch (error) {}
-	}
-	module.exports = require_common()(exports);
-	const { formatters } = module.exports;
-	/**
-	* Map %j to `JSON.stringify()`, since no Web Inspectors do that by default.
-	*/
-	formatters.j = function(v) {
-		try {
-			return JSON.stringify(v);
-		} catch (error) {
-			return "[UnexpectedJSONParseError]: " + error.message;
-		}
-	};
-}));
-// node_modules/debug/src/node.js
-var require_node = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* Module dependencies.
-	*/
-	const tty = __require("tty");
-	const util = __require("util");
-	/**
-	* This is the Node.js implementation of `debug()`.
-	*/
-	exports.init = init;
-	exports.log = log;
-	exports.formatArgs = formatArgs;
-	exports.save = save;
-	exports.load = load;
-	exports.useColors = useColors;
-	exports.destroy = util.deprecate(() => {}, "Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
-	/**
-	* Colors.
-	*/
-	exports.colors = [
-		6,
-		2,
-		3,
-		4,
-		5,
-		1
-	];
-	try {
-		const supportsColor = __require("supports-color");
-		if (supportsColor && (supportsColor.stderr || supportsColor).level >= 2) exports.colors = [
-			20,
-			21,
-			26,
-			27,
-			32,
-			33,
-			38,
-			39,
-			40,
-			41,
-			42,
-			43,
-			44,
-			45,
-			56,
-			57,
-			62,
-			63,
-			68,
-			69,
-			74,
-			75,
-			76,
-			77,
-			78,
-			79,
-			80,
-			81,
-			92,
-			93,
-			98,
-			99,
-			112,
-			113,
-			128,
-			129,
-			134,
-			135,
-			148,
-			149,
-			160,
-			161,
-			162,
-			163,
-			164,
-			165,
-			166,
-			167,
-			168,
-			169,
-			170,
-			171,
-			172,
-			173,
-			178,
-			179,
-			184,
-			185,
-			196,
-			197,
-			198,
-			199,
-			200,
-			201,
-			202,
-			203,
-			204,
-			205,
-			206,
-			207,
-			208,
-			209,
-			214,
-			215,
-			220,
-			221
-		];
-	} catch (error) {}
-	/**
-	* Build up the default `inspectOpts` object from the environment variables.
-	*
-	*   $ DEBUG_COLORS=no DEBUG_DEPTH=10 DEBUG_SHOW_HIDDEN=enabled node script.js
-	*/
-	exports.inspectOpts = Object.keys(process.env).filter((key) => {
-		return /^debug_/i.test(key);
-	}).reduce((obj, key) => {
-		const prop = key.substring(6).toLowerCase().replace(/_([a-z])/g, (_, k) => {
-			return k.toUpperCase();
-		});
-		let val = process.env[key];
-		if (/^(yes|on|true|enabled)$/i.test(val)) val = true;
-		else if (/^(no|off|false|disabled)$/i.test(val)) val = false;
-		else if (val === "null") val = null;
-		else val = Number(val);
-		obj[prop] = val;
-		return obj;
-	}, {});
-	/**
-	* Is stdout a TTY? Colored output is enabled when `true`.
-	*/
-	function useColors() {
-		return "colors" in exports.inspectOpts ? Boolean(exports.inspectOpts.colors) : tty.isatty(process.stderr.fd);
-	}
-	/**
-	* Adds ANSI color escape codes if enabled.
-	*
-	* @api public
-	*/
-	function formatArgs(args) {
-		const { namespace: name, useColors } = this;
-		if (useColors) {
-			const c = this.color;
-			const colorCode = "\x1B[3" + (c < 8 ? c : "8;5;" + c);
-			const prefix = `  ${colorCode};1m${name} \u001B[0m`;
-			args[0] = prefix + args[0].split("\n").join("\n" + prefix);
-			args.push(colorCode + "m+" + module.exports.humanize(this.diff) + "\x1B[0m");
-		} else args[0] = getDate() + name + " " + args[0];
-	}
-	function getDate() {
-		if (exports.inspectOpts.hideDate) return "";
-		return (/* @__PURE__ */ new Date()).toISOString() + " ";
-	}
-	/**
-	* Invokes `util.formatWithOptions()` with the specified arguments and writes to stderr.
-	*/
-	function log(...args) {
-		return process.stderr.write(util.formatWithOptions(exports.inspectOpts, ...args) + "\n");
-	}
-	/**
-	* Save `namespaces`.
-	*
-	* @param {String} namespaces
-	* @api private
-	*/
-	function save(namespaces) {
-		if (namespaces) process.env.DEBUG = namespaces;
-		else delete process.env.DEBUG;
-	}
-	/**
-	* Load `namespaces`.
-	*
-	* @return {String} returns the previously persisted debug modes
-	* @api private
-	*/
-	function load() {
-		return process.env.DEBUG;
-	}
-	/**
-	* Init logic for `debug` instances.
-	*
-	* Create a new `inspectOpts` object in case `useColors` is set
-	* differently for a particular `debug` instance.
-	*/
-	function init(debug) {
-		debug.inspectOpts = {};
-		const keys = Object.keys(exports.inspectOpts);
-		for (let i = 0; i < keys.length; i++) debug.inspectOpts[keys[i]] = exports.inspectOpts[keys[i]];
-	}
-	module.exports = require_common()(exports);
-	const { formatters } = module.exports;
-	/**
-	* Map %o to `util.inspect()`, all on a single line.
-	*/
-	formatters.o = function(v) {
-		this.inspectOpts.colors = this.useColors;
-		return util.inspect(v, this.inspectOpts).split("\n").map((str) => str.trim()).join(" ");
-	};
-	/**
-	* Map %O to `util.inspect()`, allowing multiple lines if needed.
-	*/
-	formatters.O = function(v) {
-		this.inspectOpts.colors = this.useColors;
-		return util.inspect(v, this.inspectOpts);
-	};
-}));
-// node_modules/@tokenizer/inflate/lib/ZipLimitError.js
-var import_src = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* Detect Electron renderer / nwjs process, which is node, but we should
-	* treat as a browser.
-	*/
-	if (typeof process === "undefined" || process.type === "renderer" || process.browser === true || process.__nwjs) module.exports = require_browser();
-	else module.exports = require_node();
-})))(), 1);
-/** A configured ZIP processing limit was exceeded. */
-var ZipLimitError = class extends RangeError {
-	constructor(limit, requestedSize, maxSize) {
-		super(`ZIP ${limit} exceeded: ${requestedSize} exceeds limit of ${maxSize}`);
-		this.limit = limit;
-		this.requestedSize = requestedSize;
-		this.maxSize = maxSize;
-		this.name = "ZipLimitError";
-	}
-};
-// node_modules/@tokenizer/inflate/lib/ZipToken.js
-/**
-* Ref https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
-*/
-const Signature = {
-	LocalFileHeader: 67324752,
-	DataDescriptor: 0x8074b50,
-	CentralFileHeader: 33639248,
-	EndOfCentralDirectory: 0x6054b50
-};
-const DataDescriptor = {
-	get(array) {
-		return {
-			signature: UINT32_LE.get(array, 0),
-			compressedSize: UINT32_LE.get(array, 8),
-			uncompressedSize: UINT32_LE.get(array, 12)
-		};
-	},
-	len: 16
-};
-/**
-* First part of the ZIP Local File Header
-* Offset | Bytes| Description
-* -------|------+-------------------------------------------------------------------
-*      0 |    4 | Signature (0x04034b50)
-*      4 |    2 | Minimum version needed to extract
-*      6 |    2 | Bit flag
-*      8 |    2 | Compression method
-*     10 |    2 | File last modification time (MS-DOS format)
-*     12 |    2 | File last modification date (MS-DOS format)
-*     14 |    4 | CRC-32 of uncompressed data
-*     18 |    4 | Compressed size
-*     22 |    4 | Uncompressed size
-*     26 |    2 | File name length (n)
-*     28 |    2 | Extra field length (m)
-*     30 |    n | File name
-* 30 + n |    m | Extra field
-*/
-const LocalFileHeaderToken = {
-	get(array) {
-		const flags = UINT16_LE.get(array, 6);
-		return {
-			signature: UINT32_LE.get(array, 0),
-			minVersion: UINT16_LE.get(array, 4),
-			dataDescriptor: !!(flags & 8),
-			compressedMethod: UINT16_LE.get(array, 8),
-			compressedSize: UINT32_LE.get(array, 18),
-			uncompressedSize: UINT32_LE.get(array, 22),
-			filenameLength: UINT16_LE.get(array, 26),
-			extraFieldLength: UINT16_LE.get(array, 28),
-			filename: null
-		};
-	},
-	len: 30
-};
-/**
-* 4.3.16  End of central directory record:
-*  end of central dir signature (0x06064b50)                                      4 bytes
-*  number of this disk                                                            2 bytes
-*  number of the disk with the start of the central directory                     2 bytes
-*  total number of entries in the central directory on this disk                  2 bytes
-*  total number of entries in the size of the central directory                   2 bytes
-*  sizeOfTheCentralDirectory                                                      4 bytes
-*  offset of start of central directory with respect to the starting disk number  4 bytes
-*  .ZIP file comment length                                                       2 bytes
-*  .ZIP file comment       (variable size)
-*/
-const EndOfCentralDirectoryRecordToken = {
-	get(array) {
-		return {
-			signature: UINT32_LE.get(array, 0),
-			nrOfThisDisk: UINT16_LE.get(array, 4),
-			nrOfThisDiskWithTheStart: UINT16_LE.get(array, 6),
-			nrOfEntriesOnThisDisk: UINT16_LE.get(array, 8),
-			nrOfEntriesOfSize: UINT16_LE.get(array, 10),
-			sizeOfCd: UINT32_LE.get(array, 12),
-			offsetOfStartOfCd: UINT32_LE.get(array, 16),
-			zipFileCommentLength: UINT16_LE.get(array, 20)
-		};
-	},
-	len: 22
-};
-/**
-* File header:
-*    central file header signature   4 bytes   0 (0x02014b50)
-*    version made by                 2 bytes   4
-*    version needed to extract       2 bytes   6
-*    general purpose bit flag        2 bytes   8
-*    compression method              2 bytes  10
-*    last mod file time              2 bytes  12
-*    last mod file date              2 bytes  14
-*    crc-32                          4 bytes  16
-*    compressed size                 4 bytes  20
-*    uncompressed size               4 bytes  24
-*    file name length                2 bytes  28
-*    extra field length              2 bytes  30
-*    file comment length             2 bytes  32
-*    disk number start               2 bytes  34
-*    internal file attributes        2 bytes  36
-*    external file attributes        4 bytes  38
-*    relative offset of local header 4 bytes  42
-*/
-const FileHeader = {
-	get(array) {
-		const flags = UINT16_LE.get(array, 8);
-		return {
-			signature: UINT32_LE.get(array, 0),
-			minVersion: UINT16_LE.get(array, 6),
-			dataDescriptor: !!(flags & 8),
-			compressedMethod: UINT16_LE.get(array, 10),
-			compressedSize: UINT32_LE.get(array, 20),
-			uncompressedSize: UINT32_LE.get(array, 24),
-			filenameLength: UINT16_LE.get(array, 28),
-			extraFieldLength: UINT16_LE.get(array, 30),
-			fileCommentLength: UINT16_LE.get(array, 32),
-			relativeOffsetOfLocalHeader: UINT32_LE.get(array, 42),
-			filename: null
-		};
-	},
-	len: 46
-};
-// node_modules/@tokenizer/inflate/lib/ZipHandler.js
-function signatureToArray(signature) {
-	const signatureBytes = new Uint8Array(UINT32_LE.len);
-	UINT32_LE.put(signatureBytes, 0, signature);
-	return signatureBytes;
-}
-const debug$2 = (0, import_src.default)("tokenizer:inflate");
-const syncBufferSize = 262144;
-const eocdSignatureBytes = signatureToArray(Signature.EndOfCentralDirectory);
-var ZipHandler = class {
-	constructor(tokenizer, options = {}) {
-		this.tokenizer = tokenizer;
-		this.syncBuffer = new Uint8Array(syncBufferSize);
-		this.scannedBytes = 0;
-		this.descriptorScannedBytes = 0;
-		this.limits = {
-			maxEntryCount: options.maxEntryCount ?? Number.POSITIVE_INFINITY,
-			maxTotalScanBytes: options.maxTotalScanBytes ?? Number.POSITIVE_INFINITY,
-			maxTotalDataDescriptorScanBytes: options.maxTotalDataDescriptorScanBytes ?? Number.POSITIVE_INFINITY,
-			maxSkippedEntrySize: options.maxSkippedEntrySize ?? Number.POSITIVE_INFINITY,
-			maxDataDescriptorScanBytes: options.maxDataDescriptorScanBytes ?? Number.POSITIVE_INFINITY,
-			maxCompressedSize: options.maxCompressedSize ?? Number.POSITIVE_INFINITY,
-			maxUncompressedSize: options.maxUncompressedSize ?? Number.POSITIVE_INFINITY
-		};
-		this.useCentralDirectory = options.useCentralDirectory ?? true;
-		this.allowTruncatedDataDescriptor = options.allowTruncatedDataDescriptor ?? false;
-		if (typeof this.useCentralDirectory !== "boolean") throw new TypeError("useCentralDirectory must be a boolean");
-		if (typeof this.allowTruncatedDataDescriptor !== "boolean") throw new TypeError("allowTruncatedDataDescriptor must be a boolean");
-		for (const [name, limit] of Object.entries(this.limits)) if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit <= 0)) throw new RangeError(`${name} must be a positive safe integer or Infinity`);
-	}
-	/** Reject oversized entries before retaining data or allocating a combined buffer. */
-	checkLimit(limit, size) {
-		if (size > this.limits[limit]) throw new ZipLimitError(limit, size, this.limits[limit]);
-	}
-	resetTraversal() {
-		this.scannedBytes = 0;
-		this.descriptorScannedBytes = 0;
-	}
-	consumeBytes(length) {
-		this.checkLimit("maxTotalScanBytes", this.scannedBytes + length);
-		this.scannedBytes += length;
-	}
-	readToken(token, input = this.tokenizer) {
-		this.consumeBytes(token.len);
-		return input.readToken(token);
-	}
-	ignore(length, input = this.tokenizer) {
-		this.consumeBytes(length);
-		return input.ignore(length);
-	}
-	readData(length) {
-		this.consumeBytes(length);
-		const data = new Uint8Array(length);
-		return this.tokenizer.readBuffer(data).then(() => data);
-	}
-	checkEntrySize(header) {
-		this.checkLimit("maxCompressedSize", header.compressedSize);
-		this.checkLimit("maxUncompressedSize", header.uncompressedSize);
-		if (header.compressedMethod === 0) this.checkLimit("maxUncompressedSize", header.compressedSize);
-	}
-	async isZip() {
-		const signature = await this.peekSignature();
-		return signature === Signature.LocalFileHeader || signature === Signature.EndOfCentralDirectory;
-	}
-	peekSignature() {
-		return this.tokenizer.peekToken(UINT32_LE);
-	}
-	async findEndOfCentralDirectoryLocator() {
-		const randomReadTokenizer = this.tokenizer;
-		const chunkLength = Math.min(16384, randomReadTokenizer.fileInfo.size);
-		const buffer = this.syncBuffer.subarray(0, chunkLength);
-		this.consumeBytes(chunkLength);
-		await this.tokenizer.readBuffer(buffer, { position: randomReadTokenizer.fileInfo.size - chunkLength });
-		for (let i = buffer.length - 4; i >= 0; i--) if (buffer[i] === eocdSignatureBytes[0] && buffer[i + 1] === eocdSignatureBytes[1] && buffer[i + 2] === eocdSignatureBytes[2] && buffer[i + 3] === eocdSignatureBytes[3]) return randomReadTokenizer.fileInfo.size - chunkLength + i;
-		return -1;
-	}
-	async readCentralDirectory() {
-		this.resetTraversal();
-		const entries = await this.centralDirectoryEntries();
-		if (!entries) return;
-		const files = [];
-		for await (const entry of entries) files.push(entry);
-		return files;
-	}
-	async centralDirectoryEntries() {
-		if (!this.tokenizer.supportsRandomAccess()) {
-			debug$2("Cannot reading central-directory without random-read support");
-			return;
-		}
-		debug$2("Reading central-directory...");
-		const pos = this.tokenizer.position;
-		try {
-			const offset = await this.findEndOfCentralDirectoryLocator();
-			if (offset >= 0) {
-				debug$2("Central-directory 32-bit signature found");
-				this.tokenizer.setPosition(offset);
-				const eocdHeader = await this.readToken(EndOfCentralDirectoryRecordToken);
-				return this.iterateDirectory(eocdHeader.offsetOfStartOfCd, eocdHeader.sizeOfCd, eocdHeader.nrOfEntriesOfSize);
-			}
-		} finally {
-			this.tokenizer.setPosition(pos);
-		}
-	}
-	async *iterateDirectory(offset, size, count) {
-		const source = this.tokenizer;
-		const pos = source.position;
-		let directory;
-		let position = 0;
-		try {
-			source.setPosition(offset);
-			directory = createTokenizerView(source, size);
-			for (let n = 0; n < count; ++n) {
-				this.checkLimit("maxEntryCount", n + 1);
-				directory.setPosition(position);
-				const entry = await this.readToken(FileHeader, directory);
-				if (entry.signature !== Signature.CentralFileHeader) throw new Error("Expected Central-File-Header signature");
-				entry.filename = await this.readToken(new StringType(entry.filenameLength, "utf-8"), directory);
-				await this.ignore(entry.extraFieldLength, directory);
-				await this.ignore(entry.fileCommentLength, directory);
-				position = directory.position;
-				yield entry;
-			}
-		} finally {
-			try {
-				await directory?.close();
-			} finally {
-				source.setPosition(pos);
-			}
-		}
-	}
-	async unzip(fileCb) {
-		this.resetTraversal();
-		const entries = this.useCentralDirectory ? await this.centralDirectoryEntries() : void 0;
-		if (entries) return this.iterateOverCentralDirectory(entries, fileCb);
-		let stop = false;
-		let entryCount = 0;
-		do {
-			const zipHeader = await this.readLocalFileHeader();
-			if (!zipHeader) break;
-			this.checkLimit("maxEntryCount", ++entryCount);
-			const next = fileCb(zipHeader);
-			stop = !!next.stop;
-			let fileData;
-			await this.ignore(zipHeader.extraFieldLength);
-			if (next.handler) this.checkEntrySize(zipHeader);
-			else this.checkLimit("maxSkippedEntrySize", zipHeader.compressedSize);
-			if (zipHeader.dataDescriptor && zipHeader.compressedSize === 0) {
-				const chunks = [];
-				let totalSize = 0;
-				const scanLimit = Math.min(this.limits.maxDataDescriptorScanBytes, this.limits.maxTotalDataDescriptorScanBytes - this.descriptorScannedBytes, this.limits.maxTotalScanBytes - this.scannedBytes, next.handler ? Number.POSITIVE_INFINITY : this.limits.maxSkippedEntrySize, next.handler ? this.limits.maxCompressedSize : Number.POSITIVE_INFINITY, next.handler && zipHeader.compressedMethod === 0 ? this.limits.maxUncompressedSize : Number.POSITIVE_INFINITY);
-				debug$2("Compressed-file-size unknown, scanning for next data-descriptor-signature....");
-				while (true) {
-					const peekLength = Math.min(syncBufferSize, scanLimit - totalSize + DataDescriptor.len);
-					const len = await this.tokenizer.peekBuffer(this.syncBuffer.subarray(0, peekLength), { mayBeLess: true });
-					const allowTruncated = this.allowTruncatedDataDescriptor && len < peekLength;
-					const nextHeaderIndex = findDescriptor(this.syncBuffer.subarray(0, len), totalSize, allowTruncated);
-					if (nextHeaderIndex < 0 && len < DataDescriptor.len && !allowTruncated) throw new Error("Expected data-descriptor-signature before end of input");
-					const size = nextHeaderIndex >= 0 ? nextHeaderIndex : allowTruncated ? len : len - DataDescriptor.len + 1;
-					if (size === 0) break;
-					this.checkLimit("maxDataDescriptorScanBytes", totalSize + size);
-					this.checkLimit("maxTotalDataDescriptorScanBytes", this.descriptorScannedBytes + size);
-					if (!next.handler) this.checkLimit("maxSkippedEntrySize", totalSize + size);
-					if (next.handler) {
-						this.checkLimit("maxCompressedSize", totalSize + size);
-						if (zipHeader.compressedMethod === 0) this.checkLimit("maxUncompressedSize", totalSize + size);
-						if (size > 0) {
-							const data = await this.readData(size);
-							chunks.push(data);
-						}
-					} else await this.ignore(size);
-					totalSize += size;
-					this.descriptorScannedBytes += size;
-					if (nextHeaderIndex >= 0) break;
-				}
-				debug$2(`Found data-descriptor-signature at pos=${this.tokenizer.position}`);
-				if (next.handler) {
-					this.checkLimit("maxCompressedSize", totalSize);
-					await this.inflate(zipHeader, mergeArrays(chunks), next.handler);
-				}
-			} else if (next.handler) {
-				debug$2(`Reading compressed-file-data: ${zipHeader.compressedSize} bytes`);
-				fileData = await this.readData(zipHeader.compressedSize);
-				await this.inflate(zipHeader, fileData, next.handler);
-			} else {
-				debug$2(`Ignoring compressed-file-data: ${zipHeader.compressedSize} bytes`);
-				await this.ignore(zipHeader.compressedSize);
-			}
-			debug$2(`Reading data-descriptor at pos=${this.tokenizer.position}`);
-			if (zipHeader.dataDescriptor) {
-				if ((await this.readToken(DataDescriptor)).signature !== 0x8074b50) throw new Error(`Expected data-descriptor-signature at position ${this.tokenizer.position - DataDescriptor.len}`);
-			}
-		} while (!stop);
-	}
-	async iterateOverCentralDirectory(entries, fileCb) {
-		for await (const fileHeader of entries) {
-			const next = fileCb(fileHeader);
-			if (next.handler) {
-				this.tokenizer.setPosition(fileHeader.relativeOffsetOfLocalHeader);
-				const zipHeader = await this.readLocalFileHeader();
-				if (!zipHeader) throw new Error(`Expected local-file-header at offset ${fileHeader.relativeOffsetOfLocalHeader}`);
-				await this.ignore(zipHeader.extraFieldLength);
-				this.checkEntrySize(fileHeader);
-				this.checkEntrySize(zipHeader);
-				const fileData = await this.readData(fileHeader.compressedSize);
-				await this.inflate(zipHeader, fileData, next.handler);
-			}
-			if (next.stop) break;
-		}
-	}
-	async inflate(zipHeader, fileData, cb) {
-		if (zipHeader.compressedMethod === 0) {
-			this.checkLimit("maxUncompressedSize", fileData.length);
-			return cb(fileData);
-		}
-		if (zipHeader.compressedMethod !== 8) throw new Error(`Unsupported ZIP compression method: ${zipHeader.compressedMethod}`);
-		debug$2(`Decompress filename=${zipHeader.filename}, compressed-size=${fileData.length}`);
-		return cb(await this.decompressDeflateRaw(fileData));
-	}
-	async decompressDeflateRaw(data) {
-		const input = new ReadableStream({ start(controller) {
-			controller.enqueue(data);
-			controller.close();
-		} });
-		const ds = new DecompressionStream("deflate-raw");
-		const reader = input.pipeThrough(ds).getReader();
-		const chunks = [];
-		let totalSize = 0;
-		try {
-			while (true) {
-				const { done, value } = await reader.read();
-				if (done) break;
-				this.checkLimit("maxUncompressedSize", totalSize + value.length);
-				totalSize += value.length;
-				chunks.push(value);
-			}
-			this.checkLimit("maxUncompressedSize", totalSize);
-			return mergeArrays(chunks);
-		} catch (err) {
-			await reader.cancel(err).catch(() => {});
-			if (err instanceof ZipLimitError) throw err;
-			if (err instanceof Error && "code" in err && err.code === "ERR_TRAILING_JUNK_AFTER_STREAM_END") return mergeArrays(chunks);
-			const message = err instanceof Error ? `Failed to deflate ZIP entry: ${err.message}` : "Unknown decompression error in ZIP entry";
-			throw new TypeError(message);
-		} finally {
-			reader.releaseLock();
-		}
-	}
-	async readLocalFileHeader() {
-		const signature = await this.tokenizer.peekToken(UINT32_LE);
-		if (signature === Signature.LocalFileHeader) {
-			const header = await this.readToken(LocalFileHeaderToken);
-			header.filename = await this.readToken(new StringType(header.filenameLength, "utf-8"));
-			return header;
-		}
-		if (signature === Signature.CentralFileHeader || signature === Signature.EndOfCentralDirectory) return false;
-		if (signature === 0xe011cfd0) throw new Error("Encrypted ZIP");
-		throw new Error("Unexpected signature");
-	}
-};
-function findDescriptor(buffer, consumed, allowTruncated) {
-	for (let i = 0; i <= buffer.length - (allowTruncated ? 4 : DataDescriptor.len); i++) if (UINT32_LE.get(buffer, i) === Signature.DataDescriptor && (buffer.length - i < 12 || UINT32_LE.get(buffer, i + 8) === consumed + i)) return i;
-	return -1;
-}
-function mergeArrays(chunks) {
-	const totalLength = chunks.reduce((acc, curr) => acc + curr.length, 0);
-	const mergedArray = new Uint8Array(totalLength);
-	let offset = 0;
-	for (const chunk of chunks) {
-		mergedArray.set(chunk, offset);
-		offset += chunk.length;
-	}
-	return mergedArray;
-}
-// node_modules/uint8array-extras/index.js
-const objectToString = Object.prototype.toString;
-const uint8ArrayStringified = "[object Uint8Array]";
-const arrayBufferStringified = "[object ArrayBuffer]";
-function isType(value, typeConstructor, typeStringified) {
-	if (!value) return false;
-	if (value.constructor === typeConstructor) return true;
-	return objectToString.call(value) === typeStringified;
-}
-function isUint8Array(value) {
-	return isType(value, Uint8Array, uint8ArrayStringified);
-}
-function isArrayBuffer(value) {
-	return isType(value, ArrayBuffer, arrayBufferStringified);
-}
-function isUint8ArrayOrArrayBuffer(value) {
-	return isUint8Array(value) || isArrayBuffer(value);
-}
-function toUint8ArrayIfArrayBuffer(value) {
-	return isArrayBuffer(value) ? new Uint8Array(value) : value;
-}
-function assertUint8ArrayOrArrayBuffer(value) {
-	if (!isUint8ArrayOrArrayBuffer(value)) throw new TypeError(`Expected \`Uint8Array\` or \`ArrayBuffer\`, got \`${typeof value}\``);
-}
-function concatUint8Arrays(arrays, totalLength) {
-	if (arrays.length === 0) return /* @__PURE__ */ new Uint8Array(0);
-	totalLength ??= arrays.reduce((accumulator, currentValue) => accumulator + currentValue.byteLength, 0);
-	const returnValue = new Uint8Array(totalLength);
-	let offset = 0;
-	for (let array of arrays) {
-		assertUint8ArrayOrArrayBuffer(array);
-		array = toUint8ArrayIfArrayBuffer(array);
-		returnValue.set(array, offset);
-		offset += array.length;
-	}
-	return returnValue;
-}
-new globalThis.TextDecoder("utf8");
-new globalThis.TextEncoder();
-Array.from({ length: 256 }, (_, index) => index.toString(16).padStart(2, "0"));
-/**
-@param {DataView} view
-@returns {number}
-*/
-function getUintBE(view) {
-	const { byteLength } = view;
-	if (byteLength === 6) return view.getUint16(0) * 2 ** 32 + view.getUint32(2);
-	if (byteLength === 5) return view.getUint8(0) * 2 ** 32 + view.getUint32(1);
-	if (byteLength === 4) return view.getUint32(0);
-	if (byteLength === 3) return view.getUint8(0) * 2 ** 16 + view.getUint16(1);
-	if (byteLength === 2) return view.getUint16(0);
-	if (byteLength === 1) return view.getUint8(0);
-}
-// node_modules/file-type/source/tokens.js
-function stringToBytes(string, encoding) {
-	if (encoding === "utf-16le") {
-		const bytes = [];
-		for (let index = 0; index < string.length; index++) {
-			const code = string.charCodeAt(index);
-			bytes.push(code & 255, code >> 8 & 255);
-		}
-		return bytes;
-	}
-	if (encoding === "utf-16be") {
-		const bytes = [];
-		for (let index = 0; index < string.length; index++) {
-			const code = string.charCodeAt(index);
-			bytes.push(code >> 8 & 255, code & 255);
-		}
-		return bytes;
-	}
-	return [...string].map((character) => character.charCodeAt(0));
-}
-/**
-Checks whether the TAR checksum is valid.
-
-@param {Uint8Array} arrayBuffer - The TAR header `[offset ... offset + 512]`.
-@param {number} offset - Position of the TAR header in `arrayBuffer`.
-@returns {boolean} `true` if the TAR checksum is valid, otherwise `false`.
-*/
-function tarHeaderChecksumMatches(arrayBuffer, offset = 0) {
-	const readSum = Number.parseInt(new StringType(6).get(arrayBuffer, 148), 8);
-	if (Number.isNaN(readSum)) return false;
-	let sum = 256;
-	for (let index = offset; index < offset + 148; index++) sum += arrayBuffer[index];
-	for (let index = offset + 156; index < offset + 512; index++) sum += arrayBuffer[index];
-	return readSum === sum;
-}
-/**
-ID3 UINT32 sync-safe tokenizer token.
-28 bits (representing up to 256MB) integer, the msb is 0 to avoid "false syncsignals".
-*/
-const uint32SyncSafeToken = {
-	get: (buffer, offset) => buffer[offset + 3] & 127 | (buffer[offset + 2] & 127) << 7 | (buffer[offset + 1] & 127) << 14 | (buffer[offset] & 127) << 21,
-	len: 4
-};
-// node_modules/file-type/source/supported.js
-const extensions = [
-	"jpg",
-	"png",
-	"apng",
-	"gif",
-	"webp",
-	"flif",
-	"xcf",
-	"cr2",
-	"cr3",
-	"orf",
-	"arw",
-	"dng",
-	"nef",
-	"rw2",
-	"raf",
-	"tif",
-	"bmp",
-	"icns",
-	"jxr",
-	"psd",
-	"indd",
-	"zip",
-	"tar",
-	"rar",
-	"gz",
-	"bz2",
-	"7z",
-	"dmg",
-	"mp4",
-	"mid",
-	"mkv",
-	"webm",
-	"mov",
-	"avi",
-	"mpg",
-	"mp2",
-	"mp3",
-	"m4a",
-	"oga",
-	"ogg",
-	"ogv",
-	"opus",
-	"flac",
-	"wav",
-	"spx",
-	"amr",
-	"pdf",
-	"epub",
-	"elf",
-	"macho",
-	"exe",
-	"swf",
-	"rtf",
-	"wasm",
-	"woff",
-	"woff2",
-	"eot",
-	"ttf",
-	"otf",
-	"ttc",
-	"ico",
-	"flv",
-	"ps",
-	"xz",
-	"sqlite",
-	"nes",
-	"crx",
-	"xpi",
-	"cab",
-	"deb",
-	"ar",
-	"rpm",
-	"Z",
-	"lz",
-	"cfb",
-	"mxf",
-	"mts",
-	"blend",
-	"bpg",
-	"docx",
-	"pptx",
-	"xlsx",
-	"3gp",
-	"3g2",
-	"j2c",
-	"jp2",
-	"jpm",
-	"jpx",
-	"mj2",
-	"aif",
-	"caf",
-	"qcp",
-	"odt",
-	"ods",
-	"odp",
-	"xml",
-	"mobi",
-	"heic",
-	"cur",
-	"ktx",
-	"ape",
-	"wv",
-	"dcm",
-	"ics",
-	"glb",
-	"pcap",
-	"dsf",
-	"dff",
-	"lnk",
-	"alias",
-	"voc",
-	"ac3",
-	"m4v",
-	"m4p",
-	"m4b",
-	"f4v",
-	"f4p",
-	"f4b",
-	"f4a",
-	"mie",
-	"asf",
-	"ogm",
-	"ogx",
-	"mpc",
-	"arrow",
-	"shp",
-	"aac",
-	"mp1",
-	"it",
-	"s3m",
-	"xm",
-	"skp",
-	"avif",
-	"eps",
-	"lzh",
-	"pgp",
-	"asar",
-	"stl",
-	"chm",
-	"3mf",
-	"zst",
-	"jxl",
-	"vcf",
-	"jls",
-	"pst",
-	"dwg",
-	"parquet",
-	"class",
-	"arj",
-	"cpio",
-	"ace",
-	"avro",
-	"icc",
-	"fbx",
-	"vsdx",
-	"vtt",
-	"apk",
-	"drc",
-	"lz4",
-	"potx",
-	"xltx",
-	"dotx",
-	"xltm",
-	"ott",
-	"ots",
-	"otp",
-	"odg",
-	"otg",
-	"xlsm",
-	"docm",
-	"dotm",
-	"potm",
-	"pptm",
-	"jar",
-	"jmp",
-	"rm",
-	"sav",
-	"ppsm",
-	"ppsx",
-	"tar.gz",
-	"reg",
-	"dat",
-	"key",
-	"numbers",
-	"pages",
-	"iso"
-];
-const mimeTypes = [
-	"image/jpeg",
-	"image/png",
-	"image/gif",
-	"image/webp",
-	"image/flif",
-	"image/x-xcf",
-	"image/x-canon-cr2",
-	"image/x-canon-cr3",
-	"image/tiff",
-	"image/bmp",
-	"image/vnd.ms-photo",
-	"image/vnd.adobe.photoshop",
-	"application/x-indesign",
-	"application/epub+zip",
-	"application/x-xpinstall",
-	"application/vnd.ms-powerpoint.slideshow.macroenabled.12",
-	"application/vnd.oasis.opendocument.text",
-	"application/vnd.oasis.opendocument.spreadsheet",
-	"application/vnd.oasis.opendocument.presentation",
-	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-	"application/vnd.openxmlformats-officedocument.presentationml.presentation",
-	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-	"application/vnd.openxmlformats-officedocument.presentationml.slideshow",
-	"application/zip",
-	"application/x-tar",
-	"application/x-rar-compressed",
-	"application/gzip",
-	"application/x-bzip2",
-	"application/x-7z-compressed",
-	"application/x-apple-diskimage",
-	"application/vnd.apache.arrow.file",
-	"video/mp4",
-	"audio/midi",
-	"video/matroska",
-	"video/webm",
-	"video/quicktime",
-	"video/vnd.avi",
-	"audio/wav",
-	"audio/qcelp",
-	"audio/x-ms-asf",
-	"video/x-ms-asf",
-	"application/vnd.ms-asf",
-	"video/mpeg",
-	"video/3gpp",
-	"audio/mpeg",
-	"audio/mp4",
-	"video/ogg",
-	"audio/ogg",
-	"audio/ogg; codecs=opus",
-	"application/ogg",
-	"audio/flac",
-	"audio/ape",
-	"audio/wavpack",
-	"audio/amr",
-	"application/pdf",
-	"application/x-elf",
-	"application/x-mach-binary",
-	"application/x-msdownload",
-	"application/x-shockwave-flash",
-	"application/rtf",
-	"application/wasm",
-	"font/woff",
-	"font/woff2",
-	"application/vnd.ms-fontobject",
-	"font/ttf",
-	"font/otf",
-	"font/collection",
-	"image/x-icon",
-	"video/x-flv",
-	"application/postscript",
-	"application/eps",
-	"application/x-xz",
-	"application/x-sqlite3",
-	"application/x-nintendo-nes-rom",
-	"application/x-google-chrome-extension",
-	"application/vnd.ms-cab-compressed",
-	"application/x-deb",
-	"application/x-unix-archive",
-	"application/x-rpm",
-	"application/x-compress",
-	"application/lzip",
-	"application/x-cfb",
-	"application/x-mie",
-	"application/mxf",
-	"video/mp2t",
-	"application/x-blender",
-	"image/bpg",
-	"image/j2c",
-	"image/jp2",
-	"image/jpx",
-	"image/jpm",
-	"image/mj2",
-	"audio/aiff",
-	"audio/x-caf",
-	"application/xml",
-	"application/x-mobipocket-ebook",
-	"image/heif",
-	"image/heif-sequence",
-	"image/heic",
-	"image/heic-sequence",
-	"image/icns",
-	"image/ktx",
-	"application/dicom",
-	"audio/x-musepack",
-	"text/calendar",
-	"text/vcard",
-	"text/vtt",
-	"model/gltf-binary",
-	"application/vnd.tcpdump.pcap",
-	"audio/x-dsf",
-	"audio/x-dff",
-	"application/x-ms-shortcut",
-	"application/x-ft-apple.alias",
-	"audio/x-voc",
-	"audio/vnd.dolby.dd-raw",
-	"audio/x-m4a",
-	"image/apng",
-	"image/x-olympus-orf",
-	"image/x-sony-arw",
-	"image/x-adobe-dng",
-	"image/x-nikon-nef",
-	"image/x-panasonic-rw2",
-	"image/x-fujifilm-raf",
-	"video/x-m4v",
-	"video/3gpp2",
-	"application/x-esri-shape",
-	"audio/aac",
-	"audio/x-it",
-	"audio/x-s3m",
-	"audio/x-xm",
-	"video/MP1S",
-	"video/MP2P",
-	"application/vnd.sketchup.skp",
-	"image/avif",
-	"application/x-lzh-compressed",
-	"application/pgp-encrypted",
-	"application/x-asar",
-	"model/stl",
-	"application/vnd.ms-htmlhelp",
-	"model/3mf",
-	"image/jxl",
-	"application/zstd",
-	"image/jls",
-	"application/vnd.ms-outlook",
-	"image/vnd.dwg",
-	"application/vnd.apache.parquet",
-	"application/java-vm",
-	"application/x-arj",
-	"application/x-cpio",
-	"application/x-ace-compressed",
-	"application/avro",
-	"application/vnd.iccprofile",
-	"application/x-ft-fbx",
-	"application/vnd.visio",
-	"application/vnd.android.package-archive",
-	"application/x-ft-draco",
-	"application/x-lz4",
-	"application/vnd.openxmlformats-officedocument.presentationml.template",
-	"application/vnd.openxmlformats-officedocument.spreadsheetml.template",
-	"application/vnd.openxmlformats-officedocument.wordprocessingml.template",
-	"application/vnd.ms-excel.template.macroenabled.12",
-	"application/vnd.oasis.opendocument.text-template",
-	"application/vnd.oasis.opendocument.spreadsheet-template",
-	"application/vnd.oasis.opendocument.presentation-template",
-	"application/vnd.oasis.opendocument.graphics",
-	"application/vnd.oasis.opendocument.graphics-template",
-	"application/vnd.ms-excel.sheet.macroenabled.12",
-	"application/vnd.ms-word.document.macroenabled.12",
-	"application/vnd.ms-word.template.macroenabled.12",
-	"application/vnd.ms-powerpoint.template.macroenabled.12",
-	"application/vnd.ms-powerpoint.presentation.macroenabled.12",
-	"application/java-archive",
-	"application/vnd.rn-realmedia",
-	"application/x-spss-sav",
-	"application/x-ms-regedit",
-	"application/x-ft-windows-registry-hive",
-	"application/x-jmp-data",
-	"application/vnd.apple.keynote",
-	"application/vnd.apple.numbers",
-	"application/vnd.apple.pages",
-	"application/x-iso9660-image"
-];
-// node_modules/file-type/source/parser.js
-const maximumUntrustedSkipSizeInBytes = 16777216;
-var ParserHardLimitError = class extends Error {};
-function getSafeBound(value, maximum, reason) {
-	if (!Number.isFinite(value) || value < 0 || value > maximum) throw new ParserHardLimitError(`${reason} has invalid size ${value} (maximum ${maximum} bytes)`);
-	return value;
-}
-async function safeIgnore(tokenizer, length, { maximumLength = maximumUntrustedSkipSizeInBytes, reason = "skip" } = {}) {
-	const safeLength = getSafeBound(length, maximumLength, reason);
-	await tokenizer.ignore(safeLength);
-}
-async function safeReadBuffer(tokenizer, buffer, options, { maximumLength = buffer.length, reason = "read" } = {}) {
-	const safeLength = getSafeBound(options?.length ?? buffer.length, maximumLength, reason);
-	return tokenizer.readBuffer(buffer, {
-		...options,
-		length: safeLength
-	});
-}
-function checkBytes(buffer, headers, options) {
-	options = {
-		offset: 0,
-		...options
-	};
-	for (const [index, header] of headers.entries()) if (options.mask) {
-		if (header !== (options.mask[index] & buffer[index + options.offset])) return false;
-	} else if (header !== buffer[index + options.offset]) return false;
-	return true;
-}
-function hasUnknownFileSize(tokenizer) {
-	const fileSize = tokenizer.fileInfo.size;
-	return !Number.isFinite(fileSize) || fileSize === Number.MAX_SAFE_INTEGER;
-}
-function hasExceededUnknownSizeScanBudget(tokenizer, startOffset, maximumBytes) {
-	return hasUnknownFileSize(tokenizer) && tokenizer.position - startOffset > maximumBytes;
-}
-// node_modules/file-type/source/detectors/zip.js
-const maximumZipEntrySizeInBytes = 1048576;
-const maximumZipEntryCount = 1024;
-const maximumZipTextEntrySizeInBytes = maximumZipEntrySizeInBytes;
-const recoverableZipErrorMessages = /* @__PURE__ */ new Set([
-	"Unexpected signature",
-	"Encrypted ZIP",
-	"Expected Central-File-Header signature"
-]);
-const recoverableZipErrorMessagePrefixes = ["Unsupported ZIP compression method:", "Expected data-descriptor-signature at position "];
-const recoverableZipErrorCodes = /* @__PURE__ */ new Set([
-	"Z_BUF_ERROR",
-	"Z_DATA_ERROR",
-	"ERR_INVALID_STATE"
-]);
-function isRecoverableZipError(error) {
-	if (error instanceof EndOfStreamError) return true;
-	if (error instanceof ParserHardLimitError || error instanceof ZipLimitError) return true;
-	if (!(error instanceof Error)) return false;
-	if (error instanceof TypeError && error.message.startsWith("Failed to deflate ZIP entry:")) return true;
-	if (recoverableZipErrorMessages.has(error.message)) return true;
-	if (recoverableZipErrorCodes.has(error.code)) return true;
-	for (const prefix of recoverableZipErrorMessagePrefixes) if (error.message.startsWith(prefix)) return true;
-	return false;
-}
-function isZipScanLimitError(error) {
-	return error instanceof ZipLimitError && [
-		"maxTotalScanBytes",
-		"maxTotalDataDescriptorScanBytes",
-		"maxDataDescriptorScanBytes",
-		"maxSkippedEntrySize"
-	].includes(error.limit);
-}
-function canReadZipEntryForDetection(zipHeader, maximumSize = maximumZipEntrySizeInBytes) {
-	const sizes = [zipHeader.compressedSize, zipHeader.uncompressedSize];
-	for (const size of sizes) if (!Number.isFinite(size) || size < 0 || size > maximumSize) return false;
-	return true;
-}
-function createIWorkZipDetectionState() {
-	return {
-		hasDocumentEntry: false,
-		hasMasterSlideEntry: false,
-		hasTablesEntry: false,
-		hasCalculationEngineEntry: false
-	};
-}
-function updateIWorkZipDetectionStateFromFilename(iWorkState, filename) {
-	if (filename === "Index/Document.iwa") iWorkState.hasDocumentEntry = true;
-	if (filename.startsWith("Index/MasterSlide")) iWorkState.hasMasterSlideEntry = true;
-	if (filename.startsWith("Index/Tables/")) iWorkState.hasTablesEntry = true;
-	if (filename === "Index/CalculationEngine.iwa") iWorkState.hasCalculationEngineEntry = true;
-}
-function getIWorkFileTypeFromZipEntries(iWorkState) {
-	if (!iWorkState.hasDocumentEntry) return;
-	if (iWorkState.hasMasterSlideEntry) return {
-		ext: "key",
-		mime: "application/vnd.apple.keynote"
-	};
-	if (iWorkState.hasTablesEntry) return {
-		ext: "numbers",
-		mime: "application/vnd.apple.numbers"
-	};
-	return {
-		ext: "pages",
-		mime: "application/vnd.apple.pages"
-	};
-}
-function getFileTypeFromMimeType(mimeType) {
-	mimeType = mimeType.toLowerCase();
-	switch (mimeType) {
-		case "application/epub+zip": return {
-			ext: "epub",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.text": return {
-			ext: "odt",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.text-template": return {
-			ext: "ott",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.spreadsheet": return {
-			ext: "ods",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.spreadsheet-template": return {
-			ext: "ots",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.presentation": return {
-			ext: "odp",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.presentation-template": return {
-			ext: "otp",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.graphics": return {
-			ext: "odg",
-			mime: mimeType
-		};
-		case "application/vnd.oasis.opendocument.graphics-template": return {
-			ext: "otg",
-			mime: mimeType
-		};
-		case "application/vnd.openxmlformats-officedocument.presentationml.slideshow": return {
-			ext: "ppsx",
-			mime: mimeType
-		};
-		case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": return {
-			ext: "xlsx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-excel.sheet.macroenabled": return {
-			ext: "xlsm",
-			mime: "application/vnd.ms-excel.sheet.macroenabled.12"
-		};
-		case "application/vnd.openxmlformats-officedocument.spreadsheetml.template": return {
-			ext: "xltx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-excel.template.macroenabled": return {
-			ext: "xltm",
-			mime: "application/vnd.ms-excel.template.macroenabled.12"
-		};
-		case "application/vnd.ms-powerpoint.slideshow.macroenabled": return {
-			ext: "ppsm",
-			mime: "application/vnd.ms-powerpoint.slideshow.macroenabled.12"
-		};
-		case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": return {
-			ext: "docx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-word.document.macroenabled": return {
-			ext: "docm",
-			mime: "application/vnd.ms-word.document.macroenabled.12"
-		};
-		case "application/vnd.openxmlformats-officedocument.wordprocessingml.template": return {
-			ext: "dotx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-word.template.macroenabledtemplate": return {
-			ext: "dotm",
-			mime: "application/vnd.ms-word.template.macroenabled.12"
-		};
-		case "application/vnd.openxmlformats-officedocument.presentationml.template": return {
-			ext: "potx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-powerpoint.template.macroenabled": return {
-			ext: "potm",
-			mime: "application/vnd.ms-powerpoint.template.macroenabled.12"
-		};
-		case "application/vnd.openxmlformats-officedocument.presentationml.presentation": return {
-			ext: "pptx",
-			mime: mimeType
-		};
-		case "application/vnd.ms-powerpoint.presentation.macroenabled": return {
-			ext: "pptm",
-			mime: "application/vnd.ms-powerpoint.presentation.macroenabled.12"
-		};
-		case "application/vnd.ms-visio.drawing": return {
-			ext: "vsdx",
-			mime: "application/vnd.visio"
-		};
-		case "application/vnd.ms-package.3dmanufacturing-3dmodel+xml": return {
-			ext: "3mf",
-			mime: "model/3mf"
-		};
-	}
-}
-function createOpenXmlZipDetectionState() {
-	return {
-		hasContentTypesEntry: false,
-		hasParsedContentTypesEntry: false,
-		isParsingContentTypes: false,
-		hasUnparseableContentTypes: false,
-		hasWordDirectory: false,
-		hasPresentationDirectory: false,
-		hasSpreadsheetDirectory: false,
-		hasThreeDimensionalModelEntry: false
-	};
-}
-function updateOpenXmlZipDetectionStateFromFilename(openXmlState, filename) {
-	if (filename.startsWith("word/")) openXmlState.hasWordDirectory = true;
-	if (filename.startsWith("ppt/")) openXmlState.hasPresentationDirectory = true;
-	if (filename.startsWith("xl/")) openXmlState.hasSpreadsheetDirectory = true;
-	if (filename.startsWith("3D/") && filename.endsWith(".model")) openXmlState.hasThreeDimensionalModelEntry = true;
-}
-function getOpenXmlFileTypeFromDirectoryNames(openXmlState) {
-	if (openXmlState.hasWordDirectory) return {
-		ext: "docx",
-		mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-	};
-	if (openXmlState.hasPresentationDirectory) return {
-		ext: "pptx",
-		mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-	};
-	if (openXmlState.hasSpreadsheetDirectory) return {
-		ext: "xlsx",
-		mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-	};
-	if (openXmlState.hasThreeDimensionalModelEntry) return {
-		ext: "3mf",
-		mime: "model/3mf"
-	};
-}
-function getOpenXmlFileTypeFromZipEntries(openXmlState) {
-	if (!openXmlState.hasContentTypesEntry || openXmlState.hasUnparseableContentTypes || openXmlState.isParsingContentTypes || openXmlState.hasParsedContentTypesEntry) return;
-	return getOpenXmlFileTypeFromDirectoryNames(openXmlState);
-}
-function getOpenXmlMimeTypeFromContentTypesXml(xmlContent) {
-	const endPosition = xmlContent.indexOf(".main+xml\"");
-	if (endPosition === -1) {
-		const mimeType = "application/vnd.ms-package.3dmanufacturing-3dmodel+xml";
-		if (xmlContent.includes(`ContentType="${mimeType}"`)) return mimeType;
-		return;
-	}
-	const truncatedContent = xmlContent.slice(0, endPosition);
-	const firstQuotePosition = truncatedContent.lastIndexOf("\"");
-	return truncatedContent.slice(firstQuotePosition + 1);
-}
-async function detectZip(tokenizer) {
-	let fileType;
-	const openXmlState = createOpenXmlZipDetectionState();
-	const iWorkState = createIWorkZipDetectionState();
-	try {
-		await new ZipHandler(tokenizer, {
-			useCentralDirectory: false,
-			allowTruncatedDataDescriptor: true,
-			maxEntryCount: maximumZipEntryCount,
-			maxTotalScanBytes: hasUnknownFileSize(tokenizer) ? maximumUntrustedSkipSizeInBytes : 1e400,
-			maxTotalDataDescriptorScanBytes: hasUnknownFileSize(tokenizer) ? 1e400 : maximumZipEntrySizeInBytes,
-			maxSkippedEntrySize: hasUnknownFileSize(tokenizer) ? maximumZipEntrySizeInBytes : 1e400,
-			maxDataDescriptorScanBytes: maximumZipEntrySizeInBytes,
-			maxCompressedSize: maximumZipTextEntrySizeInBytes,
-			maxUncompressedSize: maximumZipTextEntrySizeInBytes
-		}).unzip((zipHeader) => {
-			updateOpenXmlZipDetectionStateFromFilename(openXmlState, zipHeader.filename);
-			updateIWorkZipDetectionStateFromFilename(iWorkState, zipHeader.filename);
-			if (iWorkState.hasDocumentEntry && (iWorkState.hasMasterSlideEntry || iWorkState.hasTablesEntry)) {
-				fileType = getIWorkFileTypeFromZipEntries(iWorkState);
-				return { stop: true };
-			}
-			const isOpenXmlContentTypesEntry = zipHeader.filename === "[Content_Types].xml";
-			const openXmlFileTypeFromEntries = getOpenXmlFileTypeFromZipEntries(openXmlState);
-			if (!isOpenXmlContentTypesEntry && openXmlFileTypeFromEntries) {
-				fileType = openXmlFileTypeFromEntries;
-				return { stop: true };
-			}
-			switch (zipHeader.filename) {
-				case "META-INF/mozilla.rsa":
-					fileType = {
-						ext: "xpi",
-						mime: "application/x-xpinstall"
-					};
-					return { stop: true };
-				case "META-INF/MANIFEST.MF":
-					fileType = {
-						ext: "jar",
-						mime: "application/java-archive"
-					};
-					return { stop: true };
-				case "mimetype":
-					if (!canReadZipEntryForDetection(zipHeader, maximumZipTextEntrySizeInBytes)) return {};
-					return {
-						async handler(fileData) {
-							fileType = getFileTypeFromMimeType(new TextDecoder("utf-8").decode(fileData).trim());
-						},
-						stop: true
-					};
-				case "[Content_Types].xml":
-					openXmlState.hasContentTypesEntry = true;
-					if (!canReadZipEntryForDetection(zipHeader, maximumZipTextEntrySizeInBytes)) {
-						openXmlState.hasUnparseableContentTypes = true;
-						return {};
-					}
-					openXmlState.isParsingContentTypes = true;
-					return {
-						async handler(fileData) {
-							const mimeType = getOpenXmlMimeTypeFromContentTypesXml(new TextDecoder("utf-8").decode(fileData));
-							if (mimeType) fileType = getFileTypeFromMimeType(mimeType);
-							openXmlState.hasParsedContentTypesEntry = true;
-							openXmlState.isParsingContentTypes = false;
-						},
-						stop: true
-					};
-				default:
-					if (/classes\d*\.dex/v.test(zipHeader.filename)) {
-						fileType = {
-							ext: "apk",
-							mime: "application/vnd.android.package-archive"
-						};
-						return { stop: true };
-					}
-					return {};
-			}
-		});
-	} catch (error) {
-		if (!isRecoverableZipError(error)) throw error;
-		if (openXmlState.isParsingContentTypes) {
-			openXmlState.isParsingContentTypes = false;
-			openXmlState.hasUnparseableContentTypes = true;
-		}
-		if (!fileType && (error instanceof EndOfStreamError || error instanceof ParserHardLimitError || isZipScanLimitError(error)) && !openXmlState.hasContentTypesEntry) fileType = getOpenXmlFileTypeFromDirectoryNames(openXmlState);
-	}
-	const iWorkFileType = hasUnknownFileSize(tokenizer) && iWorkState.hasDocumentEntry && !iWorkState.hasMasterSlideEntry && !iWorkState.hasTablesEntry && !iWorkState.hasCalculationEngineEntry ? void 0 : getIWorkFileTypeFromZipEntries(iWorkState);
-	return fileType ?? getOpenXmlFileTypeFromZipEntries(openXmlState) ?? iWorkFileType ?? {
-		ext: "zip",
-		mime: "application/zip"
-	};
-}
-// node_modules/file-type/source/detectors/ebml.js
-const maximumEbmlDocumentTypeSizeInBytes = 64;
-const maximumEbmlElementPayloadSizeInBytes = 1048576;
-const maximumEbmlElementCount = 256;
-async function detectEbml(tokenizer) {
-	async function readField(input) {
-		const msb = await input.peekNumber(UINT8);
-		let mask = 128;
-		let ic = 0;
-		while (mask !== 0 && (msb & mask) === 0) {
-			++ic;
-			mask >>= 1;
-		}
-		const id = new Uint8Array(ic + 1);
-		await safeReadBuffer(input, id, void 0, {
-			maximumLength: id.length,
-			reason: "EBML field"
-		});
-		return id;
-	}
-	async function readElement(input) {
-		const idField = await readField(input);
-		const lengthField = await readField(input);
-		lengthField[0] ^= 128 >> lengthField.length - 1;
-		const nrLength = Math.min(6, lengthField.length);
-		const idView = new DataView(idField.buffer);
-		const lengthView = new DataView(lengthField.buffer, lengthField.length - nrLength, nrLength);
-		return {
-			id: getUintBE(idView),
-			len: getUintBE(lengthView)
-		};
-	}
-	const isUnknownFileSize = hasUnknownFileSize(tokenizer);
-	async function readChildren(header) {
-		let ebmlElementCount = 0;
-		while (header.remaining > 0) {
-			ebmlElementCount++;
-			if (ebmlElementCount > maximumEbmlElementCount) return;
-			if (hasExceededUnknownSizeScanBudget(tokenizer, ebmlScanStart, 16777216)) return;
-			const previousPosition = tokenizer.position;
-			const element = await readElement(header);
-			if (element.id === 17026) {
-				if (element.len > maximumEbmlDocumentTypeSizeInBytes) return;
-				const documentTypeLength = getSafeBound(element.len, maximumEbmlDocumentTypeSizeInBytes, "EBML DocType");
-				return (await header.readToken(new StringType(documentTypeLength))).split("\0", 1)[0];
-			}
-			if (isUnknownFileSize && (!Number.isFinite(element.len) || element.len < 0 || element.len > maximumEbmlElementPayloadSizeInBytes)) return;
-			await safeIgnore(header, element.len, {
-				maximumLength: isUnknownFileSize ? maximumEbmlElementPayloadSizeInBytes : tokenizer.fileInfo.size,
-				reason: "EBML payload"
-			});
-			if (tokenizer.position <= previousPosition) return;
-		}
-	}
-	const rootElement = await readElement(tokenizer);
-	const ebmlScanStart = tokenizer.position;
-	const header = createTokenizerView(tokenizer, rootElement.len);
-	let documentType;
-	try {
-		documentType = await readChildren(header);
-	} catch (error) {
-		if (error instanceof TokenizerBoundaryError) return;
-		throw error;
-	} finally {
-		await header.close();
-	}
-	switch (documentType) {
-		case "webm": return {
-			ext: "webm",
-			mime: "video/webm"
-		};
-		case "matroska": return {
-			ext: "mkv",
-			mime: "video/matroska"
-		};
-	}
-}
-// node_modules/file-type/source/detectors/png.js
-const maximumPngChunkCount = 512;
-const maximumPngStreamScanBudgetInBytes = 16777216;
-const maximumPngChunkSizeInBytes = 1048576;
-function isPngAncillaryChunk(type) {
-	return (type.codePointAt(0) & 32) !== 0;
-}
-async function detectPng(tokenizer) {
-	const pngFileType = {
-		ext: "png",
-		mime: "image/png"
-	};
-	const apngFileType = {
-		ext: "apng",
-		mime: "image/apng"
-	};
-	await tokenizer.ignore(8);
-	async function readChunkHeader() {
-		return {
-			length: await tokenizer.readToken(INT32_BE),
-			type: await tokenizer.readToken(new StringType(4, "latin1"))
-		};
-	}
-	const isUnknownPngStream = hasUnknownFileSize(tokenizer);
-	const pngScanStart = tokenizer.position;
-	let pngChunkCount = 0;
-	let hasSeenImageHeader = false;
-	do {
-		pngChunkCount++;
-		if (pngChunkCount > maximumPngChunkCount) break;
-		if (hasExceededUnknownSizeScanBudget(tokenizer, pngScanStart, maximumPngStreamScanBudgetInBytes)) break;
-		const previousPosition = tokenizer.position;
-		const chunk = await readChunkHeader();
-		if (chunk.length < 0) return;
-		if (chunk.type === "IHDR") {
-			if (chunk.length !== 13) return;
-			hasSeenImageHeader = true;
-		}
-		switch (chunk.type) {
-			case "IDAT": return pngFileType;
-			case "acTL": return apngFileType;
-			default:
-				if (!hasSeenImageHeader && chunk.type !== "CgBI") return;
-				if (isUnknownPngStream && chunk.length > maximumPngChunkSizeInBytes) return hasSeenImageHeader && isPngAncillaryChunk(chunk.type) ? pngFileType : void 0;
-				try {
-					await safeIgnore(tokenizer, chunk.length + 4, {
-						maximumLength: isUnknownPngStream ? 1048580 : tokenizer.fileInfo.size,
-						reason: "PNG chunk payload"
-					});
-				} catch (error) {
-					if (!isUnknownPngStream && (error instanceof ParserHardLimitError || error instanceof EndOfStreamError)) return pngFileType;
-					throw error;
-				}
-		}
-		if (tokenizer.position <= previousPosition) break;
-	} while (tokenizer.position + 8 < tokenizer.fileInfo.size);
-	return pngFileType;
-}
-// node_modules/file-type/source/detectors/asf.js
-const maximumAsfHeaderObjectCount = 512;
-const maximumAsfHeaderPayloadSizeInBytes = 1048576;
-async function detectAsf(tokenizer) {
-	let isMalformedAsf = false;
-	try {
-		async function readHeader() {
-			const guid = /* @__PURE__ */ new Uint8Array(16);
-			await safeReadBuffer(tokenizer, guid, void 0, {
-				maximumLength: guid.length,
-				reason: "ASF header GUID"
-			});
-			return {
-				id: guid,
-				size: Number(await tokenizer.readToken(UINT64_LE))
-			};
-		}
-		await safeIgnore(tokenizer, 30, {
-			maximumLength: 30,
-			reason: "ASF header prelude"
-		});
-		const isUnknownFileSize = hasUnknownFileSize(tokenizer);
-		const asfHeaderScanStart = tokenizer.position;
-		let asfHeaderObjectCount = 0;
-		while (tokenizer.position + 24 < tokenizer.fileInfo.size) {
-			asfHeaderObjectCount++;
-			if (asfHeaderObjectCount > maximumAsfHeaderObjectCount) break;
-			if (hasExceededUnknownSizeScanBudget(tokenizer, asfHeaderScanStart, 16777216)) break;
-			const previousPosition = tokenizer.position;
-			const header = await readHeader();
-			let payload = header.size - 24;
-			if (!Number.isFinite(payload) || payload < 0) {
-				isMalformedAsf = true;
-				break;
-			}
-			if (checkBytes(header.id, [
-				145,
-				7,
-				220,
-				183,
-				183,
-				169,
-				207,
-				17,
-				142,
-				230,
-				0,
-				192,
-				12,
-				32,
-				83,
-				101
-			])) {
-				const typeId = /* @__PURE__ */ new Uint8Array(16);
-				payload -= await safeReadBuffer(tokenizer, typeId, void 0, {
-					maximumLength: typeId.length,
-					reason: "ASF stream type GUID"
-				});
-				if (checkBytes(typeId, [
-					64,
-					158,
-					105,
-					248,
-					77,
-					91,
-					207,
-					17,
-					168,
-					253,
-					0,
-					128,
-					95,
-					92,
-					68,
-					43
-				])) return {
-					ext: "asf",
-					mime: "audio/x-ms-asf"
-				};
-				if (checkBytes(typeId, [
-					192,
-					239,
-					25,
-					188,
-					77,
-					91,
-					207,
-					17,
-					168,
-					253,
-					0,
-					128,
-					95,
-					92,
-					68,
-					43
-				])) return {
-					ext: "asf",
-					mime: "video/x-ms-asf"
-				};
-				break;
-			}
-			if (isUnknownFileSize && payload > maximumAsfHeaderPayloadSizeInBytes) {
-				isMalformedAsf = true;
-				break;
-			}
-			await safeIgnore(tokenizer, payload, {
-				maximumLength: isUnknownFileSize ? maximumAsfHeaderPayloadSizeInBytes : tokenizer.fileInfo.size,
-				reason: "ASF header payload"
-			});
-			if (tokenizer.position <= previousPosition) {
-				isMalformedAsf = true;
-				break;
-			}
-		}
-	} catch (error) {
-		if (error instanceof EndOfStreamError || error instanceof ParserHardLimitError) {
-			if (hasUnknownFileSize(tokenizer)) isMalformedAsf = true;
-		} else throw error;
-	}
-	if (isMalformedAsf) return;
-	return {
-		ext: "asf",
-		mime: "application/vnd.ms-asf"
-	};
-}
-// node_modules/file-type/source/index.js
-/**
-Primary entry point, Node.js specific entry point is index.js
-*/
-const reasonableDetectionSizeInBytes = 4100;
-const maximumMpegOffsetTolerance = 4096;
-const maximumNestedGzipDetectionSizeInBytes = maximumUntrustedSkipSizeInBytes;
-const maximumNestedGzipProbeDepth = 1;
-const unknownSizeGzipProbeTimeoutInMilliseconds = 100;
-const maximumId3HeaderSizeInBytes = maximumUntrustedSkipSizeInBytes;
-const maximumTiffTagCount = 512;
-const maximumDetectionReentryCount = 256;
-const maximumTiffStreamIfdOffsetInBytes = 1048576;
-const maximumTiffIfdOffsetInBytes = maximumUntrustedSkipSizeInBytes;
-function normalizeSampleSize(sampleSize) {
-	if (!Number.isFinite(sampleSize)) return reasonableDetectionSizeInBytes;
-	return Math.max(1, Math.trunc(sampleSize));
-}
-function normalizeMpegOffsetTolerance(mpegOffsetTolerance) {
-	if (!Number.isFinite(mpegOffsetTolerance)) return 0;
-	return Math.max(0, Math.min(maximumMpegOffsetTolerance, Math.trunc(mpegOffsetTolerance)));
-}
-function getKnownFileSizeOrMaximum(fileSize) {
-	if (!Number.isFinite(fileSize)) return Number.MAX_SAFE_INTEGER;
-	return Math.max(0, fileSize);
-}
-function importAtRuntime(specifier) {
-	return import(
-		/* @vite-ignore */
-		/* webpackIgnore: true */
-		specifier
-);
-}
-function toDefaultStream(stream) {
-	return stream.pipeThrough(new TransformStream());
-}
-function createByteLimitedReadableStream(stream, maximumBytes) {
-	const reader = stream.getReader();
-	let emittedBytes = 0;
-	let isSourceDone = false;
-	let isSourceCanceled = false;
-	const cancelSource = async (reason) => {
-		if (isSourceDone || isSourceCanceled) return;
-		isSourceCanceled = true;
-		await reader.cancel(reason);
-	};
-	return new ReadableStream({
-		async pull(controller) {
-			if (emittedBytes >= maximumBytes) {
-				controller.close();
-				await cancelSource();
-				return;
-			}
-			const { done, value } = await reader.read();
-			if (done || !value) {
-				isSourceDone = true;
-				controller.close();
-				return;
-			}
-			const remainingBytes = maximumBytes - emittedBytes;
-			if (value.length > remainingBytes) {
-				controller.enqueue(value.subarray(0, remainingBytes));
-				emittedBytes += remainingBytes;
-				controller.close();
-				await cancelSource();
-				return;
-			}
-			controller.enqueue(value);
-			emittedBytes += value.length;
-		},
-		async cancel(reason) {
-			await cancelSource(reason);
-		}
-	});
-}
-async function fileTypeFromBuffer(input, options) {
-	return new FileTypeParser(options).fromBuffer(input);
-}
-var FileTypeParser = class FileTypeParser {
-	buffer;
-	tokenizer;
-	detectionReentryCount;
-	constructor(options) {
-		const normalizedMpegOffsetTolerance = normalizeMpegOffsetTolerance(options?.mpegOffsetTolerance);
-		const maxBufferSize = options?.maxBufferSize ?? 1e400;
-		if (maxBufferSize !== 1e400 && (!Number.isSafeInteger(maxBufferSize) || maxBufferSize <= 0)) throw new RangeError("maxBufferSize must be a positive safe integer or Infinity");
-		this.options = {
-			...options,
-			mpegOffsetTolerance: normalizedMpegOffsetTolerance
-		};
-		this.detectors = [
-			...this.options.customDetectors ?? [],
-			{
-				id: "core",
-				detect: (tokenizer) => this.detectConfident(tokenizer)
-			},
-			{
-				id: "core.imprecise",
-				detect: (tokenizer) => this.detectImprecise(tokenizer)
-			}
-		];
-		this.tokenizerOptions = {
-			abortSignal: this.options.signal,
-			maxBufferSize
-		};
-		this.gzipProbeDepth = 0;
-	}
-	getTokenizerOptions() {
-		return { ...this.tokenizerOptions };
-	}
-	createTokenizerFromWebStream(stream) {
-		return fromWebStream(toDefaultStream(stream), this.getTokenizerOptions());
-	}
-	async parseTokenizer(tokenizer, detectionReentryCount = 0) {
-		this.detectionReentryCount = detectionReentryCount;
-		const initialPosition = tokenizer.position;
-		for (const detector of this.detectors) {
-			let fileType;
-			try {
-				fileType = await detector.detect(tokenizer);
-			} catch (error) {
-				if (error instanceof EndOfStreamError) return;
-				if (error instanceof ParserHardLimitError) return;
-				throw error;
-			}
-			if (fileType) return fileType;
-			if (initialPosition !== tokenizer.position) return;
-		}
-	}
-	async fromTokenizer(tokenizer) {
-		try {
-			return await this.parseTokenizer(tokenizer);
-		} catch (error) {
-			this.options.signal?.throwIfAborted();
-			throw error;
-		} finally {
-			await tokenizer.close();
-		}
-	}
-	async fromBuffer(input) {
-		if (!(input instanceof Uint8Array || input instanceof ArrayBuffer)) throw new TypeError(`Expected the \`input\` argument to be of type \`Uint8Array\` or \`ArrayBuffer\`, got \`${typeof input}\``);
-		const buffer = input instanceof Uint8Array ? input : new Uint8Array(input);
-		if (!(buffer?.length > 1)) return;
-		return this.fromTokenizer(fromBuffer(buffer, this.getTokenizerOptions()));
-	}
-	async fromBlob(blob) {
-		this.options.signal?.throwIfAborted();
-		const tokenizer = fromBlob(blob, this.getTokenizerOptions());
-		return this.fromTokenizer(tokenizer);
-	}
-	async fromStream(stream) {
-		this.options.signal?.throwIfAborted();
-		const tokenizer = this.createTokenizerFromWebStream(stream);
-		return this.fromTokenizer(tokenizer);
-	}
-	async fromFile(path) {
-		this.options.signal?.throwIfAborted();
-		const { fromFile, NotRegularFileError } = await importAtRuntime("strtok3");
-		let tokenizer;
-		try {
-			tokenizer = await fromFile(path, {
-				...this.getTokenizerOptions(),
-				regularFileOnly: true
-			});
-		} catch (error) {
-			if (error instanceof NotRegularFileError) return;
-			throw error;
-		}
-		return this.fromTokenizer(tokenizer);
-	}
-	async toDetectionStream(stream, options) {
-		this.options.signal?.throwIfAborted();
-		const sampleSize = normalizeSampleSize(options?.sampleSize ?? 4100);
-		let detectedFileType;
-		let hasStreamEnded = false;
-		const reader = stream.getReader();
-		const { signal } = this.options;
-		const onAbort = () => {
-			reader.cancel(signal.reason).catch(() => {});
-		};
-		const chunks = [];
-		let totalSize = 0;
-		try {
-			signal?.addEventListener("abort", onAbort, { once: true });
-			signal?.throwIfAborted();
-			while (totalSize < sampleSize) {
-				const { value, done } = await reader.read();
-				signal?.throwIfAborted();
-				if (done || !value) {
-					hasStreamEnded = true;
-					break;
-				}
-				chunks.push(value);
-				totalSize += value.length;
-			}
-			if (!hasStreamEnded && totalSize === sampleSize) {
-				const { value, done } = await reader.read();
-				signal?.throwIfAborted();
-				if (done || !value) hasStreamEnded = true;
-				else {
-					chunks.push(value);
-					totalSize += value.length;
-				}
-			}
-		} finally {
-			signal?.removeEventListener("abort", onAbort);
-			reader.releaseLock();
-		}
-		if (totalSize > 0) {
-			const sample = chunks.length === 1 ? chunks[0] : concatUint8Arrays(chunks);
-			try {
-				detectedFileType = await this.fromBuffer(sample.subarray(0, sampleSize));
-			} catch (error) {
-				if (!(error instanceof EndOfStreamError)) throw error;
-				detectedFileType = void 0;
-			}
-			if (!hasStreamEnded && detectedFileType?.ext === "pages") detectedFileType = {
-				ext: "zip",
-				mime: "application/zip"
-			};
-		}
-		const transformStream = new TransformStream({
-			start(controller) {
-				for (const chunk of chunks) controller.enqueue(chunk);
-			},
-			transform(chunk, controller) {
-				controller.enqueue(chunk);
-			}
-		});
-		const newStream = stream.pipeThrough(transformStream);
-		newStream.fileType = detectedFileType;
-		return newStream;
-	}
-	async detectGzip(tokenizer) {
-		if (this.gzipProbeDepth >= maximumNestedGzipProbeDepth) return {
-			ext: "gz",
-			mime: "application/gzip"
-		};
-		const limitedInflatedStream = createByteLimitedReadableStream(new GzipHandler(tokenizer).inflate(), maximumNestedGzipDetectionSizeInBytes);
-		const hasUnknownSize = hasUnknownFileSize(tokenizer);
-		let timeout;
-		let probeSignal = this.options.signal;
-		let probeParser;
-		let compressedFileType;
-		if (hasUnknownSize) {
-			const timeoutController = new AbortController();
-			timeout = setTimeout(() => {
-				timeoutController.abort(new DOMException(`Operation timed out after ${unknownSizeGzipProbeTimeoutInMilliseconds} ms`, "TimeoutError"));
-			}, unknownSizeGzipProbeTimeoutInMilliseconds);
-			probeSignal = this.options.signal === void 0 ? timeoutController.signal : AbortSignal.any([this.options.signal, timeoutController.signal]);
-			probeParser = new FileTypeParser({
-				...this.options,
-				signal: probeSignal
-			});
-			probeParser.gzipProbeDepth = this.gzipProbeDepth + 1;
-		} else this.gzipProbeDepth++;
-		try {
-			compressedFileType = await (probeParser ?? this).fromStream(limitedInflatedStream);
-		} catch (error) {
-			if (error?.name === "AbortError" && !probeSignal?.aborted) throw error;
-		} finally {
-			clearTimeout(timeout);
-			if (!hasUnknownSize) this.gzipProbeDepth--;
-		}
-		this.options.signal?.throwIfAborted();
-		if (compressedFileType?.ext === "tar") return {
-			ext: "tar.gz",
-			mime: "application/gzip"
-		};
-		return {
-			ext: "gz",
-			mime: "application/gzip"
-		};
-	}
-	check(header, options) {
-		return checkBytes(this.buffer, header, options);
-	}
-	checkString(header, options) {
-		return this.check(stringToBytes(header, options?.encoding), options);
-	}
-	async detectConfident(tokenizer) {
-		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
-		if (tokenizer.fileInfo.size === void 0) tokenizer.fileInfo.size = Number.MAX_SAFE_INTEGER;
-		this.tokenizer = tokenizer;
-		if (hasUnknownFileSize(tokenizer)) {
-			await tokenizer.peekBuffer(this.buffer, {
-				length: 3,
-				mayBeLess: true
-			});
-			if (this.check([
-				31,
-				139,
-				8
-			])) return this.detectGzip(tokenizer);
-		}
-		await tokenizer.peekBuffer(this.buffer, {
-			length: 32,
-			mayBeLess: true
-		});
-		if (this.check([66, 77])) return {
-			ext: "bmp",
-			mime: "image/bmp"
-		};
-		if (this.check([11, 119])) return {
-			ext: "ac3",
-			mime: "audio/vnd.dolby.dd-raw"
-		};
-		if (this.check([120, 1])) return {
-			ext: "dmg",
-			mime: "application/x-apple-diskimage"
-		};
-		if (this.check([77, 90])) return {
-			ext: "exe",
-			mime: "application/x-msdownload"
-		};
-		if (this.check([37, 33])) {
-			await tokenizer.peekBuffer(this.buffer, {
-				length: 24,
-				mayBeLess: true
-			});
-			if (this.checkString("PS-Adobe-", { offset: 2 }) && this.checkString(" EPSF-", { offset: 14 })) return {
-				ext: "eps",
-				mime: "application/eps"
-			};
-			return {
-				ext: "ps",
-				mime: "application/postscript"
-			};
-		}
-		if (this.check([31, 160]) || this.check([31, 157])) return {
-			ext: "Z",
-			mime: "application/x-compress"
-		};
-		if (this.check([199, 113])) return {
-			ext: "cpio",
-			mime: "application/x-cpio"
-		};
-		if (this.check([96, 234])) return {
-			ext: "arj",
-			mime: "application/x-arj"
-		};
-		if (this.check([
-			239,
-			187,
-			191
-		])) {
-			if (this.detectionReentryCount >= maximumDetectionReentryCount) return;
-			this.detectionReentryCount++;
-			await this.tokenizer.ignore(3);
-			return this.detectConfident(tokenizer);
-		}
-		if (this.check([
-			71,
-			73,
-			70
-		])) return {
-			ext: "gif",
-			mime: "image/gif"
-		};
-		if (this.check([
-			73,
-			73,
-			188
-		])) return {
-			ext: "jxr",
-			mime: "image/vnd.ms-photo"
-		};
-		if (this.check([
-			31,
-			139,
-			8
-		])) return this.detectGzip(tokenizer);
-		if (this.check([
-			66,
-			90,
-			104
-		])) return {
-			ext: "bz2",
-			mime: "application/x-bzip2"
-		};
-		if (this.checkString("ID3")) {
-			await safeIgnore(tokenizer, 6, {
-				maximumLength: 6,
-				reason: "ID3 header prefix"
-			});
-			const id3HeaderLength = await tokenizer.readToken(uint32SyncSafeToken);
-			const isUnknownFileSize = hasUnknownFileSize(tokenizer);
-			if (!Number.isFinite(id3HeaderLength) || id3HeaderLength < 0 || isUnknownFileSize && (id3HeaderLength > maximumId3HeaderSizeInBytes || tokenizer.position + id3HeaderLength > maximumId3HeaderSizeInBytes)) return;
-			if (tokenizer.position + id3HeaderLength > tokenizer.fileInfo.size) {
-				if (isUnknownFileSize) return;
-				return {
-					ext: "mp3",
-					mime: "audio/mpeg"
-				};
-			}
-			try {
-				await safeIgnore(tokenizer, id3HeaderLength, {
-					maximumLength: isUnknownFileSize ? maximumId3HeaderSizeInBytes : tokenizer.fileInfo.size,
-					reason: "ID3 payload"
-				});
-			} catch (error) {
-				if (error instanceof EndOfStreamError) return;
-				throw error;
-			}
-			if (this.detectionReentryCount >= maximumDetectionReentryCount) return;
-			this.detectionReentryCount++;
-			return this.parseTokenizer(tokenizer, this.detectionReentryCount);
-		}
-		if (this.checkString("MP+")) return {
-			ext: "mpc",
-			mime: "audio/x-musepack"
-		};
-		if ((this.buffer[0] === 67 || this.buffer[0] === 70) && this.check([87, 83], { offset: 1 })) return {
-			ext: "swf",
-			mime: "application/x-shockwave-flash"
-		};
-		if (this.check([
-			255,
-			216,
-			255
-		])) {
-			if (this.check([247], { offset: 3 })) return {
-				ext: "jls",
-				mime: "image/jls"
-			};
-			return {
-				ext: "jpg",
-				mime: "image/jpeg"
-			};
-		}
-		if (this.check([
-			79,
-			98,
-			106,
-			1
-		])) return {
-			ext: "avro",
-			mime: "application/avro"
-		};
-		if (this.checkString("FLIF")) return {
-			ext: "flif",
-			mime: "image/flif"
-		};
-		if (this.checkString("8BPS")) return {
-			ext: "psd",
-			mime: "image/vnd.adobe.photoshop"
-		};
-		if (this.checkString("MPCK")) return {
-			ext: "mpc",
-			mime: "audio/x-musepack"
-		};
-		if (this.checkString("FORM") && (this.checkString("AIFF", { offset: 8 }) || this.checkString("AIFC", { offset: 8 }))) return {
-			ext: "aif",
-			mime: "audio/aiff"
-		};
-		if (this.checkString("caff") && this.check([0, 1], { offset: 4 }) && this.checkString("desc", { offset: 8 })) return {
-			ext: "caf",
-			mime: "audio/x-caf"
-		};
-		if (this.checkString("icns", { offset: 0 })) return {
-			ext: "icns",
-			mime: "image/icns"
-		};
-		if (this.check([
-			80,
-			75,
-			3,
-			4
-		])) return detectZip(tokenizer);
-		if (this.checkString("OggS")) {
-			await tokenizer.ignore(28);
-			const type = /* @__PURE__ */ new Uint8Array(8);
-			await tokenizer.readBuffer(type);
-			if (checkBytes(type, [
-				79,
-				112,
-				117,
-				115,
-				72,
-				101,
-				97,
-				100
-			])) return {
-				ext: "opus",
-				mime: "audio/ogg; codecs=opus"
-			};
-			if (checkBytes(type, [
-				128,
-				116,
-				104,
-				101,
-				111,
-				114,
-				97
-			])) return {
-				ext: "ogv",
-				mime: "video/ogg"
-			};
-			if (checkBytes(type, [
-				1,
-				118,
-				105,
-				100,
-				101,
-				111,
-				0
-			])) return {
-				ext: "ogm",
-				mime: "video/ogg"
-			};
-			if (checkBytes(type, [
-				127,
-				70,
-				76,
-				65,
-				67
-			])) return {
-				ext: "oga",
-				mime: "audio/ogg"
-			};
-			if (checkBytes(type, [
-				83,
-				112,
-				101,
-				101,
-				120,
-				32,
-				32
-			])) return {
-				ext: "spx",
-				mime: "audio/ogg"
-			};
-			if (checkBytes(type, [
-				1,
-				118,
-				111,
-				114,
-				98,
-				105,
-				115
-			])) return {
-				ext: "ogg",
-				mime: "audio/ogg"
-			};
-			return {
-				ext: "ogx",
-				mime: "application/ogg"
-			};
-		}
-		if (this.check([80, 75]) && [
-			3,
-			5,
-			7
-		].includes(this.buffer[2]) && [
-			4,
-			6,
-			8
-		].includes(this.buffer[3])) return {
-			ext: "zip",
-			mime: "application/zip"
-		};
-		if (this.checkString("MThd")) return {
-			ext: "mid",
-			mime: "audio/midi"
-		};
-		if (this.checkString("wOFF") && (this.check([
-			0,
-			1,
-			0,
-			0
-		], { offset: 4 }) || this.checkString("OTTO", { offset: 4 }))) return {
-			ext: "woff",
-			mime: "font/woff"
-		};
-		if (this.checkString("wOF2") && (this.check([
-			0,
-			1,
-			0,
-			0
-		], { offset: 4 }) || this.checkString("OTTO", { offset: 4 }))) return {
-			ext: "woff2",
-			mime: "font/woff2"
-		};
-		if (this.check([
-			212,
-			195,
-			178,
-			161
-		]) || this.check([
-			161,
-			178,
-			195,
-			212
-		])) return {
-			ext: "pcap",
-			mime: "application/vnd.tcpdump.pcap"
-		};
-		if (this.checkString("DSD ")) return {
-			ext: "dsf",
-			mime: "audio/x-dsf"
-		};
-		if (this.checkString("LZIP")) return {
-			ext: "lz",
-			mime: "application/lzip"
-		};
-		if (this.checkString("fLaC")) return {
-			ext: "flac",
-			mime: "audio/flac"
-		};
-		if (this.check([
-			66,
-			80,
-			71,
-			251
-		])) return {
-			ext: "bpg",
-			mime: "image/bpg"
-		};
-		if (this.checkString("wvpk")) return {
-			ext: "wv",
-			mime: "audio/wavpack"
-		};
-		if (this.checkString("%PDF")) return {
-			ext: "pdf",
-			mime: "application/pdf"
-		};
-		if (this.check([
-			0,
-			97,
-			115,
-			109
-		])) return {
-			ext: "wasm",
-			mime: "application/wasm"
-		};
-		if (this.check([73, 73])) {
-			const fileType = await this.readTiffHeader(false);
-			if (fileType) return fileType;
-		}
-		if (this.check([77, 77])) {
-			const fileType = await this.readTiffHeader(true);
-			if (fileType) return fileType;
-		}
-		if (this.checkString("MAC ")) return {
-			ext: "ape",
-			mime: "audio/ape"
-		};
-		if (this.check([
-			26,
-			69,
-			223,
-			163
-		])) return detectEbml(tokenizer);
-		if (this.checkString("SQLi")) return {
-			ext: "sqlite",
-			mime: "application/x-sqlite3"
-		};
-		if (this.check([
-			78,
-			69,
-			83,
-			26
-		])) return {
-			ext: "nes",
-			mime: "application/x-nintendo-nes-rom"
-		};
-		if (this.checkString("Cr24")) return {
-			ext: "crx",
-			mime: "application/x-google-chrome-extension"
-		};
-		if (this.checkString("MSCF") || this.checkString("ISc(")) return {
-			ext: "cab",
-			mime: "application/vnd.ms-cab-compressed"
-		};
-		if (this.check([
-			237,
-			171,
-			238,
-			219
-		])) return {
-			ext: "rpm",
-			mime: "application/x-rpm"
-		};
-		if (this.check([
-			197,
-			208,
-			211,
-			198
-		])) return {
-			ext: "eps",
-			mime: "application/eps"
-		};
-		if (this.check([
-			40,
-			181,
-			47,
-			253
-		])) return {
-			ext: "zst",
-			mime: "application/zstd"
-		};
-		if (this.check([
-			127,
-			69,
-			76,
-			70
-		])) return {
-			ext: "elf",
-			mime: "application/x-elf"
-		};
-		if (this.check([
-			33,
-			66,
-			68,
-			78
-		])) return {
-			ext: "pst",
-			mime: "application/vnd.ms-outlook"
-		};
-		if (this.checkString("PAR1") || this.checkString("PARE")) return {
-			ext: "parquet",
-			mime: "application/vnd.apache.parquet"
-		};
-		if (this.checkString("ttcf")) return {
-			ext: "ttc",
-			mime: "font/collection"
-		};
-		if (this.check([
-			254,
-			237,
-			250,
-			206
-		]) || this.check([
-			254,
-			237,
-			250,
-			207
-		]) || this.check([
-			206,
-			250,
-			237,
-			254
-		]) || this.check([
-			207,
-			250,
-			237,
-			254
-		])) return {
-			ext: "macho",
-			mime: "application/x-mach-binary"
-		};
-		if (this.check([
-			4,
-			34,
-			77,
-			24
-		])) return {
-			ext: "lz4",
-			mime: "application/x-lz4"
-		};
-		if (this.checkString("regf")) return {
-			ext: "dat",
-			mime: "application/x-ft-windows-registry-hive"
-		};
-		if (this.checkString("$FL2") || this.checkString("$FL3")) return {
-			ext: "sav",
-			mime: "application/x-spss-sav"
-		};
-		if (this.check([
-			79,
-			84,
-			84,
-			79,
-			0
-		])) return {
-			ext: "otf",
-			mime: "font/otf"
-		};
-		if (this.checkString("#!AMR")) return {
-			ext: "amr",
-			mime: "audio/amr"
-		};
-		if (this.checkString(String.raw`{\rtf`)) return {
-			ext: "rtf",
-			mime: "application/rtf"
-		};
-		if (this.check([
-			70,
-			76,
-			86,
-			1
-		])) return {
-			ext: "flv",
-			mime: "video/x-flv"
-		};
-		if (this.checkString("IMPM")) return {
-			ext: "it",
-			mime: "audio/x-it"
-		};
-		if (this.checkString("-lh0-", { offset: 2 }) || this.checkString("-lh1-", { offset: 2 }) || this.checkString("-lh2-", { offset: 2 }) || this.checkString("-lh3-", { offset: 2 }) || this.checkString("-lh4-", { offset: 2 }) || this.checkString("-lh5-", { offset: 2 }) || this.checkString("-lh6-", { offset: 2 }) || this.checkString("-lh7-", { offset: 2 }) || this.checkString("-lzs-", { offset: 2 }) || this.checkString("-lz4-", { offset: 2 }) || this.checkString("-lz5-", { offset: 2 }) || this.checkString("-lhd-", { offset: 2 })) return {
-			ext: "lzh",
-			mime: "application/x-lzh-compressed"
-		};
-		if (this.check([
-			0,
-			0,
-			1,
-			186
-		])) {
-			if (this.check([33], {
-				offset: 4,
-				mask: [241]
-			})) return {
-				ext: "mpg",
-				mime: "video/MP1S"
-			};
-			if (this.check([68], {
-				offset: 4,
-				mask: [196]
-			})) return {
-				ext: "mpg",
-				mime: "video/MP2P"
-			};
-		}
-		if (this.checkString("ITSF")) return {
-			ext: "chm",
-			mime: "application/vnd.ms-htmlhelp"
-		};
-		if (this.check([
-			202,
-			254,
-			186,
-			190
-		])) {
-			const machOArchitectureCount = UINT32_BE.get(this.buffer, 4);
-			if (machOArchitectureCount > 0 && machOArchitectureCount <= 30) return {
-				ext: "macho",
-				mime: "application/x-mach-binary"
-			};
-			if (UINT16_BE.get(this.buffer, 6) > 30) return {
-				ext: "class",
-				mime: "application/java-vm"
-			};
-		}
-		if (this.checkString(".RMF")) return {
-			ext: "rm",
-			mime: "application/vnd.rn-realmedia"
-		};
-		if (this.checkString("DRACO")) return {
-			ext: "drc",
-			mime: "application/x-ft-draco"
-		};
-		if (this.check([
-			253,
-			55,
-			122,
-			88,
-			90,
-			0
-		])) return {
-			ext: "xz",
-			mime: "application/x-xz"
-		};
-		if (this.checkString("<?xml ")) return {
-			ext: "xml",
-			mime: "application/xml"
-		};
-		if (this.check([
-			55,
-			122,
-			188,
-			175,
-			39,
-			28
-		])) return {
-			ext: "7z",
-			mime: "application/x-7z-compressed"
-		};
-		if (this.check([
-			82,
-			97,
-			114,
-			33,
-			26,
-			7
-		]) && (this.buffer[6] === 0 || this.buffer[6] === 1)) return {
-			ext: "rar",
-			mime: "application/x-rar-compressed"
-		};
-		if (this.checkString("solid ")) return {
-			ext: "stl",
-			mime: "model/stl"
-		};
-		if (this.checkString("AC")) {
-			const version = new StringType(4, "latin1").get(this.buffer, 2);
-			if (/^\d+$/v.test(version) && version >= 1e3 && version <= 1050) return {
-				ext: "dwg",
-				mime: "image/vnd.dwg"
-			};
-		}
-		if (this.checkString("070701") || this.checkString("070702") || this.checkString("070707")) return {
-			ext: "cpio",
-			mime: "application/x-cpio"
-		};
-		if (this.checkString("BLENDER")) return {
-			ext: "blend",
-			mime: "application/x-blender"
-		};
-		if (this.checkString("!<arch>")) {
-			await tokenizer.ignore(8);
-			if (await tokenizer.readToken(new StringType(13, "ascii")) === "debian-binary") return {
-				ext: "deb",
-				mime: "application/x-deb"
-			};
-			return {
-				ext: "ar",
-				mime: "application/x-unix-archive"
-			};
-		}
-		if (this.checkString("WEBVTT") && [
-			"\n",
-			"\r",
-			"	",
-			" ",
-			"\0"
-		].some((char7) => this.checkString(char7, { offset: 6 }))) return {
-			ext: "vtt",
-			mime: "text/vtt"
-		};
-		if (this.check([
-			137,
-			80,
-			78,
-			71,
-			13,
-			10,
-			26,
-			10
-		])) return detectPng(tokenizer);
-		if (this.check([
-			65,
-			82,
-			82,
-			79,
-			87,
-			49,
-			0,
-			0
-		])) return {
-			ext: "arrow",
-			mime: "application/vnd.apache.arrow.file"
-		};
-		if (this.check([
-			103,
-			108,
-			84,
-			70,
-			2,
-			0,
-			0,
-			0
-		])) return {
-			ext: "glb",
-			mime: "model/gltf-binary"
-		};
-		if (this.check([
-			102,
-			114,
-			101,
-			101
-		], { offset: 4 }) || this.check([
-			109,
-			100,
-			97,
-			116
-		], { offset: 4 }) || this.check([
-			109,
-			111,
-			111,
-			118
-		], { offset: 4 }) || this.check([
-			119,
-			105,
-			100,
-			101
-		], { offset: 4 })) return {
-			ext: "mov",
-			mime: "video/quicktime"
-		};
-		if (this.check([
-			73,
-			73,
-			82,
-			79,
-			8,
-			0,
-			0,
-			0,
-			24
-		])) return {
-			ext: "orf",
-			mime: "image/x-olympus-orf"
-		};
-		if (this.checkString("gimp xcf ")) return {
-			ext: "xcf",
-			mime: "image/x-xcf"
-		};
-		if (this.checkString("ftyp", { offset: 4 }) && (this.buffer[8] & 96) !== 0) {
-			const brandMajor = new StringType(4, "latin1").get(this.buffer, 8).replace("\0", " ").trim();
-			switch (brandMajor) {
-				case "avif":
-				case "avis": return {
-					ext: "avif",
-					mime: "image/avif"
-				};
-				case "mif1": return {
-					ext: "heic",
-					mime: "image/heif"
-				};
-				case "msf1": return {
-					ext: "heic",
-					mime: "image/heif-sequence"
-				};
-				case "heic":
-				case "heix": return {
-					ext: "heic",
-					mime: "image/heic"
-				};
-				case "hevc":
-				case "hevx": return {
-					ext: "heic",
-					mime: "image/heic-sequence"
-				};
-				case "qt": return {
-					ext: "mov",
-					mime: "video/quicktime"
-				};
-				case "M4V":
-				case "M4VH":
-				case "M4VP": return {
-					ext: "m4v",
-					mime: "video/x-m4v"
-				};
-				case "M4P": return {
-					ext: "m4p",
-					mime: "video/mp4"
-				};
-				case "M4B": return {
-					ext: "m4b",
-					mime: "audio/mp4"
-				};
-				case "M4A": return {
-					ext: "m4a",
-					mime: "audio/x-m4a"
-				};
-				case "F4V": return {
-					ext: "f4v",
-					mime: "video/mp4"
-				};
-				case "F4P": return {
-					ext: "f4p",
-					mime: "video/mp4"
-				};
-				case "F4A": return {
-					ext: "f4a",
-					mime: "audio/mp4"
-				};
-				case "F4B": return {
-					ext: "f4b",
-					mime: "audio/mp4"
-				};
-				case "crx": return {
-					ext: "cr3",
-					mime: "image/x-canon-cr3"
-				};
-				default:
-					if (brandMajor.startsWith("3g")) {
-						if (brandMajor.startsWith("3g2")) return {
-							ext: "3g2",
-							mime: "video/3gpp2"
-						};
-						return {
-							ext: "3gp",
-							mime: "video/3gpp"
-						};
-					}
-					return {
-						ext: "mp4",
-						mime: "video/mp4"
-					};
-			}
-		}
-		if (this.checkString("REGEDIT4\r\n")) return {
-			ext: "reg",
-			mime: "application/x-ms-regedit"
-		};
-		if (this.check([
-			82,
-			73,
-			70,
-			70
-		])) {
-			if (this.checkString("WEBP", { offset: 8 })) return {
-				ext: "webp",
-				mime: "image/webp"
-			};
-			if (this.check([
-				65,
-				86,
-				73
-			], { offset: 8 })) return {
-				ext: "avi",
-				mime: "video/vnd.avi"
-			};
-			if (this.check([
-				87,
-				65,
-				86,
-				69
-			], { offset: 8 })) return {
-				ext: "wav",
-				mime: "audio/wav"
-			};
-			if (this.check([
-				81,
-				76,
-				67,
-				77
-			], { offset: 8 })) return {
-				ext: "qcp",
-				mime: "audio/qcelp"
-			};
-		}
-		if (this.check([
-			73,
-			73,
-			85,
-			0,
-			24,
-			0,
-			0,
-			0,
-			136,
-			231,
-			116,
-			216
-		])) return {
-			ext: "rw2",
-			mime: "image/x-panasonic-rw2"
-		};
-		if (this.check([
-			48,
-			38,
-			178,
-			117,
-			142,
-			102,
-			207,
-			17,
-			166,
-			217
-		])) return detectAsf(tokenizer);
-		if (this.check([
-			171,
-			75,
-			84,
-			88,
-			32,
-			49,
-			49,
-			187,
-			13,
-			10,
-			26,
-			10
-		])) return {
-			ext: "ktx",
-			mime: "image/ktx"
-		};
-		if ((this.check([
-			126,
-			16,
-			4
-		]) || this.check([
-			126,
-			24,
-			4
-		])) && this.check([
-			48,
-			77,
-			73,
-			69
-		], { offset: 4 })) return {
-			ext: "mie",
-			mime: "application/x-mie"
-		};
-		if (this.check([
-			39,
-			10,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0
-		], { offset: 2 })) return {
-			ext: "shp",
-			mime: "application/x-esri-shape"
-		};
-		if (this.check([
-			255,
-			79,
-			255,
-			81
-		])) return {
-			ext: "j2c",
-			mime: "image/j2c"
-		};
-		if (this.check([
-			0,
-			0,
-			0,
-			12,
-			106,
-			80,
-			32,
-			32,
-			13,
-			10,
-			135,
-			10
-		])) {
-			await tokenizer.ignore(20);
-			switch (await tokenizer.readToken(new StringType(4, "ascii"))) {
-				case "jp2 ": return {
-					ext: "jp2",
-					mime: "image/jp2"
-				};
-				case "jpx ": return {
-					ext: "jpx",
-					mime: "image/jpx"
-				};
-				case "jpm ": return {
-					ext: "jpm",
-					mime: "image/jpm"
-				};
-				case "mjp2": return {
-					ext: "mj2",
-					mime: "image/mj2"
-				};
-				default: return;
-			}
-		}
-		if (this.check([255, 10]) || this.check([
-			0,
-			0,
-			0,
-			12,
-			74,
-			88,
-			76,
-			32,
-			13,
-			10,
-			135,
-			10
-		])) return {
-			ext: "jxl",
-			mime: "image/jxl"
-		};
-		if (this.check([254, 255])) {
-			if (this.checkString("<?xml ", {
-				offset: 2,
-				encoding: "utf-16be"
-			})) return {
-				ext: "xml",
-				mime: "application/xml"
-			};
-			return;
-		}
-		if (this.check([
-			208,
-			207,
-			17,
-			224,
-			161,
-			177,
-			26,
-			225
-		])) return {
-			ext: "cfb",
-			mime: "application/x-cfb"
-		};
-		if (this.checkString("FRM8") && this.checkString("DSD ", { offset: 12 })) return {
-			ext: "dff",
-			mime: "audio/x-dff"
-		};
-		await tokenizer.peekBuffer(this.buffer, {
-			length: Math.min(256, tokenizer.fileInfo.size),
-			mayBeLess: true
-		});
-		if (this.check([
-			97,
-			99,
-			115,
-			112
-		], { offset: 36 })) return {
-			ext: "icc",
-			mime: "application/vnd.iccprofile"
-		};
-		if (this.checkString("**ACE", { offset: 7 }) && this.checkString("**", { offset: 12 })) return {
-			ext: "ace",
-			mime: "application/x-ace-compressed"
-		};
-		if (this.checkString("BEGIN:")) {
-			if (this.checkString("VCARD", { offset: 6 })) return {
-				ext: "vcf",
-				mime: "text/vcard"
-			};
-			if (this.checkString("VCALENDAR", { offset: 6 })) return {
-				ext: "ics",
-				mime: "text/calendar"
-			};
-		}
-		if (this.checkString("FUJIFILMCCD-RAW")) return {
-			ext: "raf",
-			mime: "image/x-fujifilm-raf"
-		};
-		if (this.checkString("Extended Module:")) return {
-			ext: "xm",
-			mime: "audio/x-xm"
-		};
-		if (this.checkString("Creative Voice File")) return {
-			ext: "voc",
-			mime: "audio/x-voc"
-		};
-		if (this.check([
-			4,
-			0,
-			0,
-			0
-		]) && this.buffer.length >= 16) {
-			const jsonSize = new DataView(this.buffer.buffer).getUint32(12, true);
-			if (jsonSize > 12 && this.buffer.length >= jsonSize + 16) try {
-				const header = new TextDecoder().decode(this.buffer.subarray(16, jsonSize + 16));
-				if (JSON.parse(header).files) return {
-					ext: "asar",
-					mime: "application/x-asar"
-				};
-			} catch {}
-		}
-		if (this.check([
-			6,
-			14,
-			43,
-			52,
-			2,
-			5,
-			1,
-			1,
-			13,
-			1,
-			2,
-			1,
-			1,
-			2
-		])) return {
-			ext: "mxf",
-			mime: "application/mxf"
-		};
-		if (this.checkString("SCRM", { offset: 44 })) return {
-			ext: "s3m",
-			mime: "audio/x-s3m"
-		};
-		if (this.check([71]) && this.check([71], { offset: 188 })) return {
-			ext: "mts",
-			mime: "video/mp2t"
-		};
-		if (this.check([71], { offset: 4 }) && this.check([71], { offset: 196 })) return {
-			ext: "mts",
-			mime: "video/mp2t"
-		};
-		if (this.check([
-			66,
-			79,
-			79,
-			75,
-			77,
-			79,
-			66,
-			73
-		], { offset: 60 })) return {
-			ext: "mobi",
-			mime: "application/x-mobipocket-ebook"
-		};
-		if (this.check([
-			68,
-			73,
-			67,
-			77
-		], { offset: 128 })) return {
-			ext: "dcm",
-			mime: "application/dicom"
-		};
-		if (this.check([
-			76,
-			0,
-			0,
-			0,
-			1,
-			20,
-			2,
-			0,
-			0,
-			0,
-			0,
-			0,
-			192,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			70
-		])) return {
-			ext: "lnk",
-			mime: "application/x-ms-shortcut"
-		};
-		if (this.check([
-			98,
-			111,
-			111,
-			107,
-			0,
-			0,
-			0,
-			0,
-			109,
-			97,
-			114,
-			107,
-			0,
-			0,
-			0,
-			0
-		])) return {
-			ext: "alias",
-			mime: "application/x-ft-apple.alias"
-		};
-		if (this.checkString("Kaydara FBX Binary  \0")) return {
-			ext: "fbx",
-			mime: "application/x-ft-fbx"
-		};
-		if (this.check([76, 80], { offset: 34 }) && (this.check([
-			0,
-			0,
-			1
-		], { offset: 8 }) || this.check([
-			1,
-			0,
-			2
-		], { offset: 8 }) || this.check([
-			2,
-			0,
-			2
-		], { offset: 8 }))) return {
-			ext: "eot",
-			mime: "application/vnd.ms-fontobject"
-		};
-		if (this.check([
-			6,
-			6,
-			237,
-			245,
-			216,
-			29,
-			70,
-			229,
-			189,
-			49,
-			239,
-			231,
-			254,
-			116,
-			183,
-			29
-		])) return {
-			ext: "indd",
-			mime: "application/x-indesign"
-		};
-		if (this.check([
-			255,
-			255,
-			0,
-			0,
-			7,
-			0,
-			0,
-			0,
-			4,
-			0,
-			0,
-			0,
-			1,
-			0,
-			1,
-			0
-		]) || this.check([
-			0,
-			0,
-			255,
-			255,
-			0,
-			0,
-			0,
-			7,
-			0,
-			0,
-			0,
-			4,
-			0,
-			1,
-			0,
-			1
-		])) return {
-			ext: "jmp",
-			mime: "application/x-jmp-data"
-		};
-		await tokenizer.peekBuffer(this.buffer, {
-			length: Math.min(512, tokenizer.fileInfo.size),
-			mayBeLess: true
-		});
-		if (this.checkString("ustar", { offset: 257 }) && (this.checkString("\0", { offset: 262 }) || this.checkString(" ", { offset: 262 })) || this.check([
-			0,
-			0,
-			0,
-			0,
-			0,
-			0
-		], { offset: 257 }) && tarHeaderChecksumMatches(this.buffer)) return {
-			ext: "tar",
-			mime: "application/x-tar"
-		};
-		if (this.check([255, 254])) {
-			const encoding = "utf-16le";
-			if (this.checkString("<?xml ", {
-				offset: 2,
-				encoding
-			})) return {
-				ext: "xml",
-				mime: "application/xml"
-			};
-			if (this.check([255, 14], { offset: 2 }) && this.checkString("SketchUp Model", {
-				offset: 4,
-				encoding
-			})) return {
-				ext: "skp",
-				mime: "application/vnd.sketchup.skp"
-			};
-			if (this.checkString("Windows Registry Editor Version 5.00\r\n", {
-				offset: 2,
-				encoding
-			})) return {
-				ext: "reg",
-				mime: "application/x-ms-regedit"
-			};
-			return;
-		}
-		if (this.checkString("-----BEGIN PGP MESSAGE-----")) return {
-			ext: "pgp",
-			mime: "application/pgp-encrypted"
-		};
-		const isoStandardIdentifierOffset = 32769;
-		const isoStandardIdentifierLength = 5;
-		if (tokenizer.supportsRandomAccess() && tokenizer.fileInfo.size >= 32774) {
-			const isoStandardIdentifier = new Uint8Array(isoStandardIdentifierLength);
-			await tokenizer.peekBuffer(isoStandardIdentifier, {
-				position: isoStandardIdentifierOffset,
-				length: isoStandardIdentifierLength,
-				mayBeLess: true
-			});
-			if (checkBytes(isoStandardIdentifier, stringToBytes("CD001"))) return {
-				ext: "iso",
-				mime: "application/x-iso9660-image"
-			};
-		}
-	}
-	async detectImprecise(tokenizer) {
-		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
-		const fileSize = getKnownFileSizeOrMaximum(tokenizer.fileInfo.size);
-		await tokenizer.peekBuffer(this.buffer, {
-			length: Math.min(8, fileSize),
-			mayBeLess: true
-		});
-		if (this.check([
-			0,
-			0,
-			1,
-			186
-		]) || this.check([
-			0,
-			0,
-			1,
-			179
-		])) return {
-			ext: "mpg",
-			mime: "video/mpeg"
-		};
-		if (this.check([
-			0,
-			1,
-			0,
-			0,
-			0
-		])) return {
-			ext: "ttf",
-			mime: "font/ttf"
-		};
-		if (this.check([
-			0,
-			0,
-			1,
-			0
-		])) return {
-			ext: "ico",
-			mime: "image/x-icon"
-		};
-		if (this.check([
-			0,
-			0,
-			2,
-			0
-		])) return {
-			ext: "cur",
-			mime: "image/x-icon"
-		};
-		await tokenizer.peekBuffer(this.buffer, {
-			length: Math.min(4 + this.options.mpegOffsetTolerance, fileSize),
-			mayBeLess: true
-		});
-		if (this.buffer.length >= 4 + this.options.mpegOffsetTolerance) for (let depth = 0; depth <= this.options.mpegOffsetTolerance; ++depth) {
-			const type = this.scanMpeg(depth);
-			if (type) return type;
-		}
-	}
-	async readTiffTag(isBigEndian) {
-		const tagId = await this.tokenizer.readToken(isBigEndian ? UINT16_BE : UINT16_LE);
-		await this.tokenizer.ignore(10);
-		switch (tagId) {
-			case 50341: return {
-				ext: "arw",
-				mime: "image/x-sony-arw"
-			};
-			case 50706: return {
-				ext: "dng",
-				mime: "image/x-adobe-dng"
-			};
-		}
-	}
-	async readTiffIFD(isBigEndian) {
-		const numberOfTags = await this.tokenizer.readToken(isBigEndian ? UINT16_BE : UINT16_LE);
-		if (numberOfTags > maximumTiffTagCount) return;
-		if (hasUnknownFileSize(this.tokenizer) && 2 + numberOfTags * 12 > maximumTiffIfdOffsetInBytes) return;
-		for (let n = 0; n < numberOfTags; ++n) {
-			const fileType = await this.readTiffTag(isBigEndian);
-			if (fileType) return fileType;
-		}
-	}
-	async readTiffHeader(isBigEndian) {
-		const tiffFileType = {
-			ext: "tif",
-			mime: "image/tiff"
-		};
-		const version = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 2);
-		const ifdOffset = (isBigEndian ? UINT32_BE : UINT32_LE).get(this.buffer, 4);
-		if (version === 42) {
-			if (ifdOffset >= 6) {
-				if (this.checkString("CR", { offset: 8 })) return {
-					ext: "cr2",
-					mime: "image/x-canon-cr2"
-				};
-				if (ifdOffset >= 8) {
-					const someId1 = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 8);
-					const someId2 = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 10);
-					if (someId1 === 28 && someId2 === 254 || someId1 === 31 && someId2 === 11) return {
-						ext: "nef",
-						mime: "image/x-nikon-nef"
-					};
-				}
-			}
-			if (hasUnknownFileSize(this.tokenizer) && ifdOffset > maximumTiffStreamIfdOffsetInBytes) return tiffFileType;
-			const maximumTiffOffset = hasUnknownFileSize(this.tokenizer) ? maximumTiffIfdOffsetInBytes : this.tokenizer.fileInfo.size;
-			try {
-				await safeIgnore(this.tokenizer, ifdOffset, {
-					maximumLength: maximumTiffOffset,
-					reason: "TIFF IFD offset"
-				});
-			} catch (error) {
-				if (error instanceof EndOfStreamError) return;
-				throw error;
-			}
-			let fileType;
-			try {
-				fileType = await this.readTiffIFD(isBigEndian);
-			} catch (error) {
-				if (error instanceof EndOfStreamError) return;
-				throw error;
-			}
-			return fileType ?? tiffFileType;
-		}
-		if (version === 43) return tiffFileType;
-	}
-	/**
-	Scan check MPEG 1 or 2 Layer 3 header, or 'layer 0' for ADTS (MPEG sync-word 0xFFE).
-	
-	@param {number} offset - Offset to scan for sync-preamble.
-	@returns {{ext: string, mime: string} | undefined} The detected file type, if any.
-	*/
-	scanMpeg(offset) {
-		if (this.check([255, 224], {
-			offset,
-			mask: [255, 224]
-		})) {
-			if (this.check([16], {
-				offset: offset + 1,
-				mask: [22]
-			})) return {
-				ext: "aac",
-				mime: "audio/aac"
-			};
-			if (this.check([255, 254], { offset })) return;
-			if (this.check([8], {
-				offset: offset + 1,
-				mask: [24]
-			})) return;
-			if (this.check([240], {
-				offset: offset + 2,
-				mask: [240]
-			})) return;
-			if (this.check([12], {
-				offset: offset + 2,
-				mask: [12]
-			})) return;
-			if (this.check([2], {
-				offset: offset + 1,
-				mask: [6]
-			})) return {
-				ext: "mp3",
-				mime: "audio/mpeg"
-			};
-			if (this.check([4], {
-				offset: offset + 1,
-				mask: [6]
-			})) return {
-				ext: "mp2",
-				mime: "audio/mpeg"
-			};
-			if (this.check([6], {
-				offset: offset + 1,
-				mask: [6]
-			})) return {
-				ext: "mp1",
-				mime: "audio/mpeg"
-			};
-		}
-	}
-};
-new Set(extensions);
-new Set(mimeTypes);
-// src/kroki/client.js
-const DEFAULT_TIMEOUT$1 = 6e4;
-const PNG = "image/png";
-/**
-* Returns the first line of an error message. Kroki answers with text, while
-* its Mermaid container on its own answers with JSON.
-* @param {Response} response
-*/
-async function errorDetail(response) {
-	const type = response.headers.get("Content-Type") ?? "";
-	let message;
-	try {
-		if (type.startsWith("text/")) message = await response.text();
-		else if (type.startsWith("application/json")) message = (await response.json()).error?.message;
-	} catch {
-		message = void 0;
-	}
-	return String(message ?? "").split("\n", 1)[0].trim() || "no error message";
-}
-/**
-* Creates a client that renders diagrams with a Kroki server.
-*
-* Diagrams are sent as plain text and come back as PNG, because the
-* BookStack gallery does not accept SVG. The diagram source is sent to the
-* server, so it should run next to the job.
-* @param {object} options
-* @param {string} options.url Base URL of the Kroki server.
-* @param {typeof globalThis.fetch} [options.fetch]
-* @param {number} [options.timeout] Milliseconds allowed for each diagram.
-*/
-function createKrokiClient({ url, fetch = globalThis.fetch, timeout = DEFAULT_TIMEOUT$1 }) {
-	const baseUrl = url.replace(/\/+$/, "");
-	const { origin } = new URL(baseUrl);
-	/**
-	* Renders one diagram to PNG.
-	* @param {string} type Diagram type of Kroki, such as `mermaid`.
-	* @param {string} source
-	* @returns {Promise<Buffer>}
-	*/
-	async function render(type, source) {
-		let response;
-		try {
-			response = await fetch(`${baseUrl}/${type}/png`, {
-				method: "POST",
-				headers: { "Content-Type": "text/plain" },
-				body: source,
-				signal: AbortSignal.timeout(timeout)
-			});
-		} catch {
-			throw new Error(`Kroki is not reachable at ${origin}`);
-		}
-		if (!response.ok) {
-			const detail = await errorDetail(response);
-			throw new Error(`Kroki could not render the diagram (HTTP ${response.status}): ${detail}`);
-		}
-		const bytes = Buffer.from(await response.arrayBuffer());
-		if ((await fileTypeFromBuffer(bytes))?.mime !== PNG) throw new Error("Kroki did not return a PNG image");
-		return bytes;
-	}
-	return { render };
 }
 // node_modules/@puppeteer/browsers/lib/httpUtil.js
 /**
@@ -31760,7 +26481,7 @@ var init_browser_data = __esmMin((() => {
 * Copyright 2023 Google Inc.
 * SPDX-License-Identifier: Apache-2.0
 */
-var DEBUG_PREFIXES$1, debug$1;
+var DEBUG_PREFIXES$1, debug$2;
 var init_debug = __esmMin((() => {
 	DEBUG_PREFIXES$1 = {
 		cache: "puppeteer:browsers:cache",
@@ -31768,7 +26489,7 @@ var init_debug = __esmMin((() => {
 		install: "puppeteer:browsers:install",
 		launcher: "puppeteer:browsers:launcher"
 	};
-	debug$1 = (prefix) => {
+	debug$2 = (prefix) => {
 		const log = debuglog(prefix);
 		return log.enabled ? log : void 0;
 	};
@@ -32027,7 +26748,7 @@ function computeSystemExecutablePath(options, validatePath = true) {
 function launch$1(opts) {
 	return new Process({
 		...opts,
-		logger: opts.logger ?? debug$1
+		logger: opts.logger ?? debug$2
 	});
 }
 function subscribeToProcessEvent(event, handler) {
@@ -35161,7 +29882,7 @@ async function install(options) {
 		...options,
 		platform,
 		unpack: options.unpack ?? true,
-		logger: options.logger ?? debug$1,
+		logger: options.logger ?? debug$2,
 		providers: options.providers ?? []
 	});
 }
@@ -37534,7 +32255,7 @@ var init_rxjs = __esmMin((() => {
 	isArray3 = Array.isArray;
 }));
 // node_modules/puppeteer-core/lib/puppeteer/common/Debug.js
-var DEBUG_PREFIXES, debug;
+var DEBUG_PREFIXES, debug$1;
 var init_Debug = __esmMin((() => {
 	init_environment();
 	DEBUG_PREFIXES = {
@@ -37545,7 +32266,7 @@ var init_Debug = __esmMin((() => {
 		error: "puppeteer:error",
 		ffmpeg: "puppeteer:ffmpeg"
 	};
-	debug = (prefix) => {
+	debug$1 = (prefix) => {
 		/**
 		* @license
 		* Copyright 2020 Google Inc.
@@ -82940,7 +77661,7 @@ var init_Puppeteer = __esmMin((() => {
 		*/
 		connect(options) {
 			return _connectToBrowser({
-				logger: debug,
+				logger: debug$1,
 				...options
 			});
 		}
@@ -83864,7 +78585,7 @@ var PuppeteerNode = class extends Puppeteer {
 	connect(options) {
 		return super.connect({
 			...options,
-			logger: options.logger ?? debug
+			logger: options.logger ?? debug$1
 		});
 	}
 	/**
@@ -83904,7 +78625,7 @@ var PuppeteerNode = class extends Puppeteer {
 	* @param options - Options to configure launching behavior.
 	*/
 	async launch(options = {}) {
-		const logger = options.logger ?? debug;
+		const logger = options.logger ?? debug$1;
 		const { browser = await this.defaultBrowser() } = options;
 		this.#lastLaunchedBrowser = browser;
 		if (!["chrome", "firefox"].includes(browser)) throw new Error(`Unknown product: ${browser}`);
@@ -83923,9 +78644,9 @@ var PuppeteerNode = class extends Puppeteer {
 		}
 	}
 	async executablePath(optsOrChannel) {
-		if (optsOrChannel === void 0) return await this.#getLauncher(await this.lastLaunchedBrowser(), debug).executablePath(void 0, false);
-		if (typeof optsOrChannel === "string") return await this.#getLauncher("chrome", debug).executablePath(optsOrChannel, false);
-		return await this.#getLauncher(optsOrChannel.browser ?? await this.lastLaunchedBrowser(), optsOrChannel.logger ?? debug).resolveExecutablePath(optsOrChannel.headless, false);
+		if (optsOrChannel === void 0) return await this.#getLauncher(await this.lastLaunchedBrowser(), debug$1).executablePath(void 0, false);
+		if (typeof optsOrChannel === "string") return await this.#getLauncher("chrome", debug$1).executablePath(optsOrChannel, false);
+		return await this.#getLauncher(optsOrChannel.browser ?? await this.lastLaunchedBrowser(), optsOrChannel.logger ?? debug$1).resolveExecutablePath(optsOrChannel.headless, false);
 	}
 	/**
 	* @internal
@@ -83964,7 +78685,7 @@ var PuppeteerNode = class extends Puppeteer {
 	* @returns The default arguments that the browser will be launched with.
 	*/
 	async defaultArgs(options = {}) {
-		return this.#getLauncher(options.browser ?? await this.lastLaunchedBrowser(), options.logger ?? debug).defaultArgs(options);
+		return this.#getLauncher(options.browser ?? await this.lastLaunchedBrowser(), options.logger ?? debug$1).defaultArgs(options);
 	}
 	/**
 	* Removes all non-current Firefox and Chrome binaries in the cache directory
@@ -106582,6 +101303,5202 @@ async function deleteUnusedAssets(options) {
 	}
 	if (deleted.length > 0) await forgetUploads(options, page, deleted);
 }
+// node_modules/@borewit/text-codec/lib/index.js
+const WINDOWS_1252_EXTRA = {
+	128: "€",
+	130: "‚",
+	131: "ƒ",
+	132: "„",
+	133: "…",
+	134: "†",
+	135: "‡",
+	136: "ˆ",
+	137: "‰",
+	138: "Š",
+	139: "‹",
+	140: "Œ",
+	142: "Ž",
+	145: "‘",
+	146: "’",
+	147: "“",
+	148: "”",
+	149: "•",
+	150: "–",
+	151: "—",
+	152: "˜",
+	153: "™",
+	154: "š",
+	155: "›",
+	156: "œ",
+	158: "ž",
+	159: "Ÿ"
+};
+const WINDOWS_1252_REVERSE = {};
+for (const [code, char] of Object.entries(WINDOWS_1252_EXTRA)) WINDOWS_1252_REVERSE[char] = Number.parseInt(code, 10);
+let _utf8Decoder;
+let _utf8Encoder;
+function utf8Decoder() {
+	if (_utf8Decoder === void 0) try {
+		_utf8Decoder = typeof globalThis.TextDecoder === "undefined" ? null : new globalThis.TextDecoder("utf-8");
+	} catch {
+		_utf8Decoder = null;
+	}
+	return _utf8Decoder !== null && _utf8Decoder !== void 0 ? _utf8Decoder : void 0;
+}
+function utf8Encoder() {
+	if (_utf8Encoder === void 0) try {
+		_utf8Encoder = typeof globalThis.TextEncoder === "undefined" ? null : new globalThis.TextEncoder();
+	} catch {
+		_utf8Encoder = null;
+	}
+	return _utf8Encoder !== null && _utf8Encoder !== void 0 ? _utf8Encoder : void 0;
+}
+const CHUNK = 32768;
+const REPLACEMENT = 65533;
+/**
+* Decode text from binary data
+*/
+function textDecode(bytes, encoding = "utf-8") {
+	switch (encoding.toLowerCase()) {
+		case "utf-8":
+		case "utf8": {
+			const dec = utf8Decoder();
+			return dec ? dec.decode(bytes) : decodeUTF8(bytes);
+		}
+		case "utf-16le": return decodeUTF16LE(bytes);
+		case "us-ascii":
+		case "ascii": return decodeASCII(bytes);
+		case "latin1":
+		case "iso-8859-1": return decodeLatin1(bytes);
+		case "windows-1252": return decodeWindows1252(bytes);
+		default: throw new RangeError(`Encoding '${encoding}' not supported`);
+	}
+}
+function textEncode(input = "", encoding = "utf-8") {
+	switch (encoding.toLowerCase()) {
+		case "utf-8":
+		case "utf8": {
+			const enc = utf8Encoder();
+			return enc ? enc.encode(input) : encodeUTF8(input);
+		}
+		case "utf-16le": return encodeUTF16LE(input);
+		case "us-ascii":
+		case "ascii": return encodeASCII(input);
+		case "latin1":
+		case "iso-8859-1": return encodeLatin1(input);
+		case "windows-1252": return encodeWindows1252(input);
+		default: throw new RangeError(`Encoding '${encoding}' not supported`);
+	}
+}
+function flushChunk(parts, chunk) {
+	if (chunk.length === 0) return;
+	parts.push(String.fromCharCode.apply(null, chunk));
+	chunk.length = 0;
+}
+function pushCodeUnit(parts, chunk, codeUnit) {
+	chunk.push(codeUnit);
+	if (chunk.length >= CHUNK) flushChunk(parts, chunk);
+}
+function pushCodePoint(parts, chunk, cp) {
+	if (cp <= 65535) {
+		pushCodeUnit(parts, chunk, cp);
+		return;
+	}
+	cp -= 65536;
+	pushCodeUnit(parts, chunk, 55296 + (cp >> 10));
+	pushCodeUnit(parts, chunk, 56320 + (cp & 1023));
+}
+function decodeUTF8(bytes) {
+	const parts = [];
+	const chunk = [];
+	let i = 0;
+	if (bytes.length >= 3 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) i = 3;
+	while (i < bytes.length) {
+		const b1 = bytes[i];
+		if (b1 <= 127) {
+			pushCodeUnit(parts, chunk, b1);
+			i++;
+			continue;
+		}
+		if (b1 < 194 || b1 > 244) {
+			pushCodeUnit(parts, chunk, REPLACEMENT);
+			i++;
+			continue;
+		}
+		const length = b1 <= 223 ? 2 : b1 <= 239 ? 3 : 4;
+		let cp = b1 & 127 >> length;
+		let lower = b1 === 224 ? 160 : b1 === 240 ? 144 : 128;
+		let upper = b1 === 237 ? 159 : b1 === 244 ? 143 : 191;
+		let consumed = 1;
+		i++;
+		while (consumed < length && i < bytes.length) {
+			const next = bytes[i];
+			if (next < lower || next > upper) break;
+			cp = cp << 6 | next & 63;
+			consumed++;
+			i++;
+			lower = 128;
+			upper = 191;
+		}
+		pushCodePoint(parts, chunk, consumed === length ? cp : REPLACEMENT);
+	}
+	flushChunk(parts, chunk);
+	return parts.join("");
+}
+function decodeUTF16LE(bytes) {
+	const parts = [];
+	const chunk = [];
+	const len = bytes.length;
+	let i = 0;
+	if (len >= 2 && bytes[0] === 255 && bytes[1] === 254) i = 2;
+	while (i + 1 < len) {
+		const u1 = bytes[i] | bytes[i + 1] << 8;
+		i += 2;
+		if (u1 >= 55296 && u1 <= 56319) {
+			if (i + 1 < len) {
+				const u2 = bytes[i] | bytes[i + 1] << 8;
+				if (u2 >= 56320 && u2 <= 57343) {
+					pushCodeUnit(parts, chunk, u1);
+					pushCodeUnit(parts, chunk, u2);
+					i += 2;
+				} else pushCodeUnit(parts, chunk, REPLACEMENT);
+			} else pushCodeUnit(parts, chunk, REPLACEMENT);
+			continue;
+		}
+		if (u1 >= 56320 && u1 <= 57343) {
+			pushCodeUnit(parts, chunk, REPLACEMENT);
+			continue;
+		}
+		pushCodeUnit(parts, chunk, u1);
+	}
+	if (i < len) pushCodeUnit(parts, chunk, REPLACEMENT);
+	flushChunk(parts, chunk);
+	return parts.join("");
+}
+function decodeASCII(bytes) {
+	const parts = [];
+	for (let i = 0; i < bytes.length; i += CHUNK) {
+		const end = Math.min(bytes.length, i + CHUNK);
+		const codes = new Array(end - i);
+		for (let j = i, k = 0; j < end; j++, k++) codes[k] = bytes[j] & 127;
+		parts.push(String.fromCharCode.apply(null, codes));
+	}
+	return parts.join("");
+}
+function decodeLatin1(bytes) {
+	const parts = [];
+	for (let i = 0; i < bytes.length; i += CHUNK) {
+		const end = Math.min(bytes.length, i + CHUNK);
+		const codes = new Array(end - i);
+		for (let j = i, k = 0; j < end; j++, k++) codes[k] = bytes[j];
+		parts.push(String.fromCharCode.apply(null, codes));
+	}
+	return parts.join("");
+}
+function decodeWindows1252(bytes) {
+	const parts = [];
+	let out = "";
+	for (let i = 0; i < bytes.length; i++) {
+		const b = bytes[i];
+		const extra = b >= 128 && b <= 159 ? WINDOWS_1252_EXTRA[b] : void 0;
+		out += extra !== null && extra !== void 0 ? extra : String.fromCharCode(b);
+		if (out.length >= CHUNK) {
+			parts.push(out);
+			out = "";
+		}
+	}
+	if (out) parts.push(out);
+	return parts.join("");
+}
+function encodeUTF8(str) {
+	const out = [];
+	for (let i = 0; i < str.length; i++) {
+		let cp = str.charCodeAt(i);
+		if (cp >= 55296 && cp <= 56319) {
+			if (i + 1 < str.length) {
+				const lo = str.charCodeAt(i + 1);
+				if (lo >= 56320 && lo <= 57343) {
+					cp = 65536 + (cp - 55296 << 10) + (lo - 56320);
+					i++;
+				} else cp = REPLACEMENT;
+			} else cp = REPLACEMENT;
+		} else if (cp >= 56320 && cp <= 57343) cp = REPLACEMENT;
+		if (cp < 128) out.push(cp);
+		else if (cp < 2048) out.push(192 | cp >> 6, 128 | cp & 63);
+		else if (cp < 65536) out.push(224 | cp >> 12, 128 | cp >> 6 & 63, 128 | cp & 63);
+		else out.push(240 | cp >> 18, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63);
+	}
+	return new Uint8Array(out);
+}
+function encodeUTF16LE(str) {
+	const units = [];
+	for (let i = 0; i < str.length; i++) {
+		const u = str.charCodeAt(i);
+		if (u >= 55296 && u <= 56319) {
+			if (i + 1 < str.length) {
+				const lo = str.charCodeAt(i + 1);
+				if (lo >= 56320 && lo <= 57343) {
+					units.push(u, lo);
+					i++;
+				} else units.push(REPLACEMENT);
+			} else units.push(REPLACEMENT);
+			continue;
+		}
+		if (u >= 56320 && u <= 57343) {
+			units.push(REPLACEMENT);
+			continue;
+		}
+		units.push(u);
+	}
+	const out = new Uint8Array(units.length * 2);
+	for (let i = 0; i < units.length; i++) {
+		const code = units[i];
+		const o = i * 2;
+		out[o] = code & 255;
+		out[o + 1] = code >>> 8;
+	}
+	return out;
+}
+function encodeASCII(str) {
+	const out = new Uint8Array(str.length);
+	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 127;
+	return out;
+}
+function encodeLatin1(str) {
+	const out = new Uint8Array(str.length);
+	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 255;
+	return out;
+}
+function encodeWindows1252(str) {
+	const out = new Uint8Array(str.length);
+	for (let i = 0; i < str.length; i++) {
+		const ch = str[i];
+		const code = ch.charCodeAt(0);
+		if (WINDOWS_1252_REVERSE[ch] !== void 0) {
+			out[i] = WINDOWS_1252_REVERSE[ch];
+			continue;
+		}
+		if (code >= 0 && code <= 127 || code >= 160 && code <= 255) {
+			out[i] = code;
+			continue;
+		}
+		out[i] = 63;
+	}
+	return out;
+}
+// node_modules/token-types/dist/lib/index.js
+function dv(array) {
+	return new DataView(array.buffer, array.byteOffset, array.byteLength);
+}
+const UINT8 = {
+	len: 1,
+	get(array, offset) {
+		return dv(array).getUint8(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setUint8(offset, value);
+		return offset + 1;
+	}
+};
+/**
+* 16-bit unsigned integer, Little Endian byte order
+*/
+const UINT16_LE = {
+	len: 2,
+	get(array, offset) {
+		return dv(array).getUint16(offset, true);
+	},
+	put(array, offset, value) {
+		dv(array).setUint16(offset, value, true);
+		return offset + 2;
+	}
+};
+/**
+* 16-bit unsigned integer, Big Endian byte order
+*/
+const UINT16_BE = {
+	len: 2,
+	get(array, offset) {
+		return dv(array).getUint16(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setUint16(offset, value);
+		return offset + 2;
+	}
+};
+/**
+* 32-bit unsigned integer, Little Endian byte order
+*/
+const UINT32_LE = {
+	len: 4,
+	get(array, offset) {
+		return dv(array).getUint32(offset, true);
+	},
+	put(array, offset, value) {
+		dv(array).setUint32(offset, value, true);
+		return offset + 4;
+	}
+};
+/**
+* 32-bit unsigned integer, Big Endian byte order
+*/
+const UINT32_BE = {
+	len: 4,
+	get(array, offset) {
+		return dv(array).getUint32(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setUint32(offset, value);
+		return offset + 4;
+	}
+};
+/**
+* 32-bit signed integer, Big Endian byte order
+*/
+const INT32_BE = {
+	len: 4,
+	get(array, offset) {
+		return dv(array).getInt32(offset);
+	},
+	put(array, offset, value) {
+		dv(array).setInt32(offset, value);
+		return offset + 4;
+	}
+};
+/**
+* 64-bit unsigned integer, Little Endian byte order
+*/
+const UINT64_LE = {
+	len: 8,
+	get(array, offset) {
+		return dv(array).getBigUint64(offset, true);
+	},
+	put(array, offset, value) {
+		dv(array).setBigUint64(offset, value, true);
+		return offset + 8;
+	}
+};
+/**
+* Decode or encode a fixed number of bytes as a string with a specified encoding.
+* Supports all encodings supported by TextDecoder, plus 'windows-1252'.
+*/
+var StringType = class {
+	constructor(len, encoding) {
+		this.len = len;
+		this.encoding = encoding;
+	}
+	get(data, offset = 0) {
+		return textDecode(data.subarray(offset, offset + this.len), this.encoding);
+	}
+	put(array, offset, value) {
+		const bytes = textEncode(value, this.encoding);
+		if (bytes.length !== this.len) throw new RangeError(`Expected an encoded value of ${this.len} byte(s), got ${bytes.length}`);
+		array.set(bytes, offset);
+		return offset + this.len;
+	}
+};
+// node_modules/strtok3/lib/stream/Errors.js
+const defaultMessages = "End-Of-Stream";
+/**
+* Thrown on read operation of the end of file or stream has been reached
+*/
+var EndOfStreamError = class extends Error {
+	constructor() {
+		super(defaultMessages);
+		this.name = "EndOfStreamError";
+	}
+};
+var AbortError = class extends Error {
+	constructor(message = "The operation was aborted") {
+		super(message);
+		this.name = "AbortError";
+	}
+};
+// node_modules/strtok3/lib/AbortSignal.js
+/** Reject an already-cancelled operation before acquiring tokenizer resources. */
+function throwIfAborted(signal) {
+	if (signal?.aborted) throw new AbortError();
+}
+// node_modules/strtok3/lib/BufferSizeError.js
+/** Thrown before a tokenizer or writer buffer exceeds its configured limit. */
+var BufferSizeError = class extends RangeError {
+	/**
+	* Create an error describing an allocation that exceeds the configured limit.
+	* @param requestedSize - Requested buffer size in bytes
+	* @param maxBufferSize - Configured maximum buffer size in bytes
+	*/
+	constructor(requestedSize, maxBufferSize) {
+		super(`Requested buffer size ${requestedSize} exceeds maxBufferSize ${maxBufferSize}`);
+		this.requestedSize = requestedSize;
+		this.maxBufferSize = maxBufferSize;
+		this.name = "BufferSizeError";
+	}
+};
+/**
+* Validate options before acquiring file handles or stream readers.
+* @param options - Tokenizer options containing the optional allocation limit
+* @returns Configured buffer limit in bytes, or Infinity when the limit is disabled
+* @throws RangeError if maxBufferSize is neither a positive safe integer nor Infinity
+*/
+function getMaxBufferSize(options) {
+	const limit = options?.maxBufferSize ?? Number.POSITIVE_INFINITY;
+	if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit <= 0)) throw new RangeError("maxBufferSize must be a positive safe integer or Infinity");
+	return limit;
+}
+// node_modules/strtok3/lib/stream/AbstractStreamReader.js
+var AbstractStreamReader = class {
+	constructor(options) {
+		this.endOfStream = false;
+		this.interrupted = false;
+		/**
+		* Store peeked data
+		* @type {Array}
+		*/
+		this.peekQueue = [];
+		this.onCloseCallback = options?.onClose;
+	}
+	async peek(uint8Array, mayBeLess = false) {
+		const bytesRead = await this.read(uint8Array, mayBeLess);
+		this.peekQueue.push(uint8Array.subarray(0, bytesRead));
+		return bytesRead;
+	}
+	async read(buffer, mayBeLess = false) {
+		if (buffer.length === 0) return 0;
+		let bytesRead = this.readFromPeekBuffer(buffer);
+		if (!this.endOfStream) bytesRead += await this.readRemainderFromStream(buffer.subarray(bytesRead), mayBeLess);
+		if (bytesRead === 0 && !mayBeLess) throw new EndOfStreamError();
+		return bytesRead;
+	}
+	/**
+	* Read chunk from stream
+	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
+	* @returns Number of bytes read
+	*/
+	readFromPeekBuffer(buffer) {
+		let remaining = buffer.length;
+		let bytesRead = 0;
+		while (this.peekQueue.length > 0 && remaining > 0) {
+			const peekData = this.peekQueue.pop();
+			const lenCopy = Math.min(peekData.length, remaining);
+			buffer.set(peekData.subarray(0, lenCopy), bytesRead);
+			bytesRead += lenCopy;
+			remaining -= lenCopy;
+			if (lenCopy < peekData.length) this.peekQueue.push(peekData.subarray(lenCopy));
+		}
+		return bytesRead;
+	}
+	async readRemainderFromStream(buffer, mayBeLess) {
+		let bytesRead = 0;
+		while (bytesRead < buffer.length && !this.endOfStream) {
+			if (this.interrupted) throw new AbortError();
+			const chunkLen = await this.readFromStream(buffer.subarray(bytesRead), mayBeLess);
+			if (chunkLen === 0) break;
+			bytesRead += chunkLen;
+		}
+		if (!mayBeLess && bytesRead < buffer.length) throw new EndOfStreamError();
+		return bytesRead;
+	}
+	/** Share resource cleanup, callback completion and failures across close calls. */
+	close() {
+		this.closePromise ?? (this.closePromise = Promise.resolve().then(async () => {
+			await this.closeResource();
+			await this.onCloseCallback?.();
+		}));
+		return this.closePromise;
+	}
+	/** Backend cleanup completes before the optional close callback. */
+	closeResource() {
+		return this.abort();
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamReader.js
+var WebStreamReader = class extends AbstractStreamReader {
+	constructor(reader, options) {
+		super(options);
+		this.reader = reader;
+		this.released = false;
+	}
+	async abort() {
+		if (!this.released) {
+			this.reader.releaseLock();
+			this.released = true;
+		}
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamByobReader.js
+/**
+* Read from a WebStream using a BYOB reader
+* Reference: https://nodejs.org/api/webstreams.html#class-readablestreambyobreader
+*/
+var WebStreamByobReader = class extends WebStreamReader {
+	/**
+	* Read from stream
+	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
+	* @param mayBeLess - If true, may fill the buffer partially
+	* @protected Bytes read
+	*/
+	async readFromStream(buffer, mayBeLess) {
+		const result = await this.reader.read(new Uint8Array(buffer.length), { min: mayBeLess ? void 0 : buffer.length });
+		this.endOfStream || (this.endOfStream = result.done);
+		if (result.value) {
+			buffer.set(result.value);
+			return result.value.length;
+		}
+		return 0;
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamDefaultReader.js
+var WebStreamDefaultReader = class extends AbstractStreamReader {
+	constructor(reader, options) {
+		super(options);
+		this.reader = reader;
+		this.buffer = null;
+	}
+	/**
+	* Copy chunk to target, and store the remainder in this.buffer
+	*/
+	writeChunk(target, chunk) {
+		const written = Math.min(chunk.length, target.length);
+		target.set(chunk.subarray(0, written));
+		this.buffer = written < chunk.length ? chunk.subarray(written) : null;
+		return written;
+	}
+	/**
+	* Read from stream
+	* @param buffer - Target Uint8Array (or Buffer) to store data read from stream in
+	* @protected Bytes read
+	*/
+	async readFromStream(buffer) {
+		let totalBytesRead = 0;
+		if (this.buffer) totalBytesRead += this.writeChunk(buffer, this.buffer);
+		while (totalBytesRead < buffer.length && !this.endOfStream) {
+			const result = await this.reader.read();
+			if (result.done) {
+				this.endOfStream = true;
+				break;
+			}
+			if (result.value) totalBytesRead += this.writeChunk(buffer.subarray(totalBytesRead), result.value);
+		}
+		return totalBytesRead;
+	}
+	abort() {
+		this.interrupted = true;
+		return this.reader.cancel();
+	}
+	async closeResource() {
+		try {
+			await this.abort();
+		} finally {
+			this.reader.releaseLock();
+		}
+	}
+};
+// node_modules/strtok3/lib/stream/WebStreamReaderFactory.js
+function makeWebStreamReader(stream, options) {
+	try {
+		const reader = stream.getReader({ mode: "byob" });
+		if (reader instanceof ReadableStreamDefaultReader) return new WebStreamDefaultReader(reader, options);
+		return new WebStreamByobReader(reader, options);
+	} catch (error) {
+		if (error instanceof TypeError) return new WebStreamDefaultReader(stream.getReader(), options);
+		throw error;
+	}
+}
+// node_modules/strtok3/lib/validate.js
+/** Validate a byte length or position before using it in buffer calculations. */
+function validateLength(value, name) {
+	if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${name} must be a non-negative safe integer`);
+}
+/** Reject reading backwards from a source without random access. */
+function validateForward(position, currentPosition) {
+	if (position < currentPosition) throw new Error("`options.position` must be equal or greater than `tokenizer.position`");
+}
+/** Return the number of bytes read, rejecting a short read unless `mayBeLess` is set. */
+function checkBytesRead(bytesRead, options) {
+	if (!options.mayBeLess && bytesRead < options.length) throw new EndOfStreamError();
+	return bytesRead;
+}
+// node_modules/strtok3/lib/AbstractTokenizer.js
+function decodeToken(token, uint8Array, bytesRead) {
+	if (bytesRead < token.len) throw new EndOfStreamError();
+	return token.get(uint8Array, 0);
+}
+/**
+* Core tokenizer
+*/
+var AbstractTokenizer = class {
+	/**
+	* Constructor
+	* @param options Tokenizer options
+	* @protected
+	*/
+	constructor(options) {
+		this.numBuffer = /* @__PURE__ */ new Uint8Array(10);
+		/**
+		* Tokenizer-stream position
+		*/
+		this.position = 0;
+		this.maxBufferSize = getMaxBufferSize(options);
+		throwIfAborted(options?.abortSignal);
+		this.onClose = options?.onClose;
+		if (options?.abortSignal) {
+			this.abortSignal = options.abortSignal;
+			this.abortListener = () => {
+				this.abort().catch(() => {});
+			};
+			this.abortSignal.addEventListener("abort", this.abortListener, { once: true });
+		}
+	}
+	removeAbortListener() {
+		if (this.abortListener) this.abortSignal?.removeEventListener("abort", this.abortListener);
+		this.abortSignal = void 0;
+		this.abortListener = void 0;
+	}
+	/**
+	* Read a token from the tokenizer-stream
+	* @param token - The token to read
+	* @param position - If provided, the desired position in the tokenizer-stream
+	* @returns Promise with token data
+	*/
+	async readToken(token, position = this.position) {
+		this.validateTokenRead(token.len, position);
+		const uint8Array = new Uint8Array(token.len);
+		return decodeToken(token, uint8Array, await this.readBuffer(uint8Array, { position }));
+	}
+	/**
+	* Peek a token from the tokenizer-stream.
+	* @param token - Token to peek from the tokenizer-stream.
+	* @param position - Offset where to begin reading within the file. If position is null, data will be read from the current file position.
+	* @returns Promise with token data
+	*/
+	async peekToken(token, position = this.position) {
+		const peekPosition = position ?? this.position;
+		this.validateTokenRead(token.len, peekPosition, true);
+		const uint8Array = new Uint8Array(token.len);
+		return decodeToken(token, uint8Array, await this.peekBuffer(uint8Array, { position: peekPosition }));
+	}
+	/**
+	* Read a numeric token from the stream
+	* @param token - Numeric token
+	* @returns Promise with number
+	*/
+	async readNumber(token) {
+		return decodeToken(token, this.numBuffer, await this.readBuffer(this.numBuffer, { length: token.len }));
+	}
+	/**
+	* Read a numeric token from the stream
+	* @param token - Numeric token
+	* @returns Promise with number
+	*/
+	async peekNumber(token) {
+		return decodeToken(token, this.numBuffer, await this.peekBuffer(this.numBuffer, { length: token.len }));
+	}
+	/**
+	* Ignore number of bytes, advances the pointer in under tokenizer-stream.
+	* @param length - Number of bytes to ignore.  Must be ≥ 0.
+	* @return resolves the number of bytes ignored, equals length if this available, otherwise the number of bytes available
+	*/
+	async ignore(length) {
+		if (length < 0) throw new RangeError("ignore length must be ≥ 0 bytes");
+		this.validateLength(length, "ignore length");
+		this.validateLength(this.position + length, "end position");
+		if (this.fileInfo.size !== void 0) {
+			const bytesLeft = Math.max(0, this.fileInfo.size - this.position);
+			if (length > bytesLeft) {
+				this.position += bytesLeft;
+				return bytesLeft;
+			}
+		}
+		this.position += length;
+		return length;
+	}
+	close() {
+		if (!this.closePromise) {
+			this.removeAbortListener();
+			this.closePromise = Promise.resolve().then(() => this.closeOnce());
+		}
+		return this.closePromise;
+	}
+	/** Perform cleanup once, sharing completion and the first error across close calls. */
+	async closeOnce() {
+		await this.abort();
+		await this.onClose?.();
+	}
+	/**
+	* Validate a byte length or position before using it in buffer calculations.
+	* @param value - Value that must be a non-negative safe integer
+	* @param name - Label used in the validation error
+	* @throws RangeError if the value is negative or not a safe integer
+	*/
+	validateLength(value, name) {
+		validateLength(value, name);
+	}
+	/**
+	* Validate a requested buffer size against the configured allocation limit.
+	* @param length - Requested buffer size in bytes
+	* @throws RangeError if the length is negative or not a safe integer
+	* @throws BufferSizeError if the length exceeds maxBufferSize
+	*/
+	validateBufferSize(length) {
+		this.validateLength(length, "buffer length");
+		if (length > this.maxBufferSize) throw new BufferSizeError(length, this.maxBufferSize);
+	}
+	/**
+	* Validate a token request before allocating a buffer or consuming input.
+	* @param length - Token length in bytes
+	* @param position - Byte offset where the token starts
+	* @param peek - Whether to include skipped stream bytes in the lookahead limit
+	* @throws RangeError if a length or position is negative or not a safe integer
+	* @throws BufferSizeError if the token buffer or stream lookahead exceeds maxBufferSize
+	* @throws Error if a stream request starts before the current position
+	* @throws EndOfStreamError if the token extends beyond the known input size
+	*/
+	validateTokenRead(length, position, peek = false) {
+		this.validateBufferSize(length);
+		this.validateLength(position, "position");
+		this.validateLength(position + length, "end position");
+		if (!this.supportsRandomAccess()) {
+			validateForward(position, this.position);
+			if (peek) this.validateBufferSize(length + position - this.position);
+		}
+		if (this.fileInfo.size !== void 0 && length > this.fileInfo.size - position) throw new EndOfStreamError();
+	}
+	/**
+	* Apply defaults and validate buffer read or peek options.
+	* @param uint8Array - Target buffer whose length is the default read length
+	* @param options - Requested length, position and partial-read behavior
+	* @returns Validated options with an explicit length, position and mayBeLess flag
+	* @throws RangeError if a length or position is invalid, or the length exceeds the target buffer
+	* @throws Error if a stream request starts before the current position
+	*/
+	normalizeOptions(uint8Array, options) {
+		const length = options?.length ?? uint8Array.length;
+		const position = options?.position ?? this.position;
+		this.validateLength(length, "length");
+		this.validateLength(position, "position");
+		this.validateLength(position + length, "end position");
+		if (length > uint8Array.length) throw new RangeError("length must not exceed the target buffer length");
+		if (!this.supportsRandomAccess()) validateForward(position, this.position);
+		return {
+			length,
+			position,
+			mayBeLess: options?.mayBeLess ?? false
+		};
+	}
+	abort() {
+		this.removeAbortListener();
+		return Promise.resolve();
+	}
+};
+// node_modules/strtok3/lib/AbstractRandomAccessTokenizer.js
+/**
+* Base for a tokenizer which can read from any position of a source of known size.
+* An implementation provides `fileInfo` and `readAt()`; the cursor, option validation and token decoding are shared.
+*/
+var AbstractRandomAccessTokenizer = class extends AbstractTokenizer {
+	/**
+	* Read buffer from tokenizer
+	* @param uint8Array - Target Uint8Array to fill with data read from the source
+	* @param options - Read behaviour options
+	* @returns Promise with number of bytes read
+	*/
+	async readBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		const bytesRead = await this.peekBuffer(uint8Array, normOptions);
+		this.position = normOptions.position + bytesRead;
+		return bytesRead;
+	}
+	/**
+	* Peek (read ahead) buffer from tokenizer
+	* @param uint8Array - Target Uint8Array to fill with data peeked from the source
+	* @param options - Read behaviour options
+	* @returns Promise with number of bytes peeked
+	*/
+	async peekBuffer(uint8Array, options) {
+		return this.readAt(uint8Array, this.normalizeOptions(uint8Array, options));
+	}
+	supportsRandomAccess() {
+		return true;
+	}
+	setPosition(position) {
+		this.validateLength(position, "position");
+		this.position = position;
+	}
+};
+// node_modules/strtok3/lib/AbortableRandomAccessTokenizer.js
+/**
+* Base of the random-access tokenizers in this package: once aborted, reads, peeks and `ignore()` reject with AbortError.
+* Separate from AbstractRandomAccessTokenizer, whose external implementations define their own abort behavior.
+*/
+var AbortableRandomAccessTokenizer = class extends AbstractRandomAccessTokenizer {
+	constructor() {
+		super(...arguments);
+		this.aborted = false;
+		/** Set once `closeOnce()` has waited for pending reads: a later `abort()` is part of the cleanup. */
+		this.cleanedUp = false;
+	}
+	/** Call before each physical read, and before using its result. */
+	assertNotAborted() {
+		if (this.aborted) throw new AbortError();
+	}
+	async readBuffer(uint8Array, options) {
+		this.assertNotAborted();
+		return super.readBuffer(uint8Array, options);
+	}
+	async peekBuffer(uint8Array, options) {
+		this.assertNotAborted();
+		const bytesRead = await super.peekBuffer(uint8Array, options);
+		this.assertNotAborted();
+		return bytesRead;
+	}
+	async readToken(token, position) {
+		this.assertNotAborted();
+		return super.readToken(token, position);
+	}
+	async peekToken(token, position) {
+		this.assertNotAborted();
+		return super.peekToken(token, position);
+	}
+	async ignore(length) {
+		this.assertNotAborted();
+		return super.ignore(length);
+	}
+	/** Reject pending and later operations. Resources are kept until `close()`. */
+	abort() {
+		this.aborted || (this.aborted = !this.cleanedUp);
+		return super.abort();
+	}
+	async closeOnce() {
+		this.cleanedUp = true;
+		await super.closeOnce();
+	}
+};
+// node_modules/strtok3/lib/BlobTokenizer.js
+var BlobTokenizer = class extends AbortableRandomAccessTokenizer {
+	/**
+	* Construct BlobTokenizer
+	* @param blob - Blob to tokenize
+	* @param options Tokenizer options
+	*/
+	constructor(blob, options) {
+		super(options);
+		this.blob = blob;
+		this.fileInfo = {
+			...options?.fileInfo,
+			size: blob.size,
+			mimeType: blob.type
+		};
+	}
+	async readAt(target, options) {
+		const bytes2read = checkBytesRead(Math.max(0, Math.min(this.blob.size - options.position, options.length)), options);
+		for (let offset = 0; offset < bytes2read;) {
+			this.assertNotAborted();
+			const chunkLength = Math.min(this.maxBufferSize, bytes2read - offset);
+			const position = options.position + offset;
+			const arrayBuffer = await this.blob.slice(position, position + chunkLength).arrayBuffer();
+			target.set(new Uint8Array(arrayBuffer), offset);
+			offset += chunkLength;
+		}
+		return bytes2read;
+	}
+};
+// node_modules/strtok3/lib/BufferTokenizer.js
+var BufferTokenizer = class extends AbortableRandomAccessTokenizer {
+	/**
+	* Construct BufferTokenizer
+	* @param uint8Array - Uint8Array to tokenize
+	* @param options Tokenizer options
+	*/
+	constructor(uint8Array, options) {
+		super(options);
+		this.uint8Array = uint8Array;
+		this.fileInfo = {
+			...options?.fileInfo,
+			size: uint8Array.length
+		};
+	}
+	async readAt(target, options) {
+		const bytes2read = checkBytesRead(Math.max(0, Math.min(this.uint8Array.length - options.position, options.length)), options);
+		target.set(this.uint8Array.subarray(options.position, options.position + bytes2read));
+		return bytes2read;
+	}
+};
+// node_modules/strtok3/lib/ReadStreamTokenizer.js
+const ignoreChunkSize = 256e3;
+var ReadStreamTokenizer = class extends AbstractTokenizer {
+	/**
+	* Constructor
+	* @param streamReader stream-reader to read from
+	* @param options Tokenizer options
+	*/
+	constructor(streamReader, options) {
+		super(options);
+		this.streamReader = streamReader;
+		this.fileInfo = options?.fileInfo ?? {};
+	}
+	/**
+	* Read buffer from tokenizer
+	* @param uint8Array - Target Uint8Array to fill with data read from the tokenizer-stream
+	* @param options - Read behaviour options
+	* @returns Promise with number of bytes read
+	*/
+	async readBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		const skipBytes = normOptions.position - this.position;
+		if (skipBytes > 0) await this.ignore(skipBytes);
+		let bytesRead = 0;
+		while (bytesRead < normOptions.length) {
+			const chunkLength = Math.min(this.maxBufferSize, normOptions.length - bytesRead);
+			const count = await this.streamReader.read(uint8Array.subarray(bytesRead, bytesRead + chunkLength), true);
+			bytesRead += count;
+			this.position += count;
+			if (count < chunkLength) break;
+		}
+		return checkBytesRead(bytesRead, normOptions);
+	}
+	/**
+	* Peek (read ahead) buffer from tokenizer
+	* @param uint8Array - Uint8Array (or Buffer) to write data to
+	* @param options - Read behaviour options
+	* @returns Promise with number of bytes peeked
+	*/
+	async peekBuffer(uint8Array, options) {
+		const normOptions = this.normalizeOptions(uint8Array, options);
+		if (normOptions.length === 0) return 0;
+		if (this.fileInfo.size !== void 0 && normOptions.position >= this.fileInfo.size) return checkBytesRead(0, normOptions);
+		const skipBytes = normOptions.position - this.position;
+		const lookaheadSize = normOptions.length + skipBytes;
+		this.validateBufferSize(lookaheadSize);
+		if (skipBytes > 0) {
+			const skipBuffer = new Uint8Array(lookaheadSize);
+			const bytesPeeked = await this.peekBuffer(skipBuffer, { mayBeLess: normOptions.mayBeLess });
+			uint8Array.set(skipBuffer.subarray(skipBytes, bytesPeeked));
+			return Math.max(0, bytesPeeked - skipBytes);
+		}
+		try {
+			const peekBuffer = new Uint8Array(normOptions.length);
+			const bytesRead = await this.streamReader.peek(peekBuffer, true);
+			uint8Array.set(peekBuffer.subarray(0, bytesRead));
+			return checkBytesRead(bytesRead, normOptions);
+		} catch (err) {
+			if (normOptions.mayBeLess && err instanceof EndOfStreamError) return 0;
+			throw err;
+		}
+	}
+	/**
+	* @param length Number of bytes to ignore. Must be ≥ 0.
+	*/
+	async ignore(length) {
+		if (length < 0) throw new RangeError("ignore length must be ≥ 0 bytes");
+		this.validateLength(length, "ignore length");
+		this.validateLength(this.position + length, "end position");
+		if (length > 0 && this.fileInfo.size !== void 0 && length > this.fileInfo.size - this.position) throw new EndOfStreamError();
+		const bufSize = Math.min(ignoreChunkSize, this.maxBufferSize, length);
+		const buf = new Uint8Array(bufSize);
+		let totBytesRead = 0;
+		while (totBytesRead < length) {
+			const remaining = length - totBytesRead;
+			totBytesRead += await this.readBuffer(buf, { length: Math.min(bufSize, remaining) });
+		}
+		return totBytesRead;
+	}
+	abort() {
+		this.removeAbortListener();
+		return this.streamReader.abort();
+	}
+	async close() {
+		this.removeAbortListener();
+		return this.streamReader.close();
+	}
+	supportsRandomAccess() {
+		return false;
+	}
+};
+// node_modules/strtok3/lib/isRandomAccessTokenizer.js
+/**
+* Check for random-access capability, position control and a known file size.
+* A known size alone does not imply random access.
+*/
+function isRandomAccessTokenizer(tokenizer) {
+	return tokenizer.supportsRandomAccess() && "setPosition" in tokenizer && typeof tokenizer.setPosition === "function" && typeof tokenizer.fileInfo.size === "number";
+}
+// node_modules/strtok3/lib/TokenizerBoundaryError.js
+/** A request exceeds a tokenizer view, rather than encountering truncated input. */
+var TokenizerBoundaryError = class extends RangeError {
+	constructor(position, length, size) {
+		super(`Range at position ${position} with length ${length} exceeds tokenizer view size ${size}`);
+		this.position = position;
+		this.length = length;
+		this.size = size;
+		this.name = "TokenizerBoundaryError";
+	}
+};
+// node_modules/strtok3/lib/TokenizerView.js
+function createTokenizerView(source, length) {
+	return isRandomAccessTokenizer(source) ? new RandomAccessTokenizerView(source, length) : new TokenizerView(source, length);
+}
+var TokenizerView = class TokenizerView {
+	constructor(source, size) {
+		this.source = source;
+		this.size = size;
+		this.closed = false;
+		this.closedPosition = 0;
+		this.busy = false;
+		validateLength(size, "length");
+		validateLength(source.position, "source position");
+		validateLength(source.position + size, "end position");
+		if (source instanceof TokenizerView) source.translateRange(size, source.position);
+		this.start = source.position;
+		this.fileInfo = { size };
+	}
+	get position() {
+		return this.closed ? this.closedPosition : this.source.position - this.start;
+	}
+	get remaining() {
+		return this.size - this.position;
+	}
+	supportsRandomAccess() {
+		return false;
+	}
+	createView(length) {
+		this.assertAvailable();
+		return createTokenizerView(this, length);
+	}
+	async readBuffer(buffer, options) {
+		return this.bufferOperation("readBuffer", buffer, options);
+	}
+	async peekBuffer(buffer, options) {
+		return this.bufferOperation("peekBuffer", buffer, options);
+	}
+	async bufferOperation(method, buffer, options) {
+		const length = options?.length ?? buffer.length;
+		const position = options?.position ?? this.position;
+		const absolutePosition = this.translateRange(length, position);
+		if (length > buffer.length) throw new RangeError("length must not exceed the target buffer length");
+		return this.run(() => this.source[method](buffer, {
+			...options,
+			length,
+			position: absolutePosition
+		}));
+	}
+	async readToken(token, position = this.position) {
+		const absolutePosition = this.translateRange(token.len, position);
+		return this.run(() => this.source.readToken(token, absolutePosition));
+	}
+	async peekToken(token, position = this.position) {
+		const absolutePosition = this.translateRange(token.len, position ?? this.position);
+		return this.run(() => this.source.peekToken(token, absolutePosition));
+	}
+	async readNumber(token) {
+		this.translateRange(token.len, this.position);
+		return this.run(() => this.source.readNumber(token));
+	}
+	async peekNumber(token) {
+		this.translateRange(token.len, this.position);
+		return this.run(() => this.source.peekNumber(token));
+	}
+	async ignore(length) {
+		this.translateRange(length, this.position);
+		return this.run(() => this.source.ignore(length));
+	}
+	async consumeRemainder() {
+		const length = this.remaining;
+		const end = this.translateRange(length, this.position) + length;
+		return this.run(async () => {
+			if (length === 0) return 0;
+			if (isRandomAccessTokenizer(this.source)) {
+				if (await this.source.peekBuffer(/* @__PURE__ */ new Uint8Array(1), { position: end - 1 }) !== 1) throw new EndOfStreamError();
+				this.source.setPosition(end);
+			} else if (await this.source.ignore(length) !== length) throw new EndOfStreamError();
+			return length;
+		});
+	}
+	/** Release this view only. Never drain, close or abort the borrowed source. */
+	async close() {
+		if (this.closed) return;
+		if (this.busy) throw new Error("Cannot close a tokenizer view during an active operation");
+		this.closedPosition = this.position;
+		this.closed = true;
+	}
+	/** Explicit cancellation propagates to the shared source and affects its other users. */
+	async abort() {
+		if (this.closed) return;
+		try {
+			await this.source.abort();
+		} finally {
+			this.closedPosition = this.position;
+			this.closed = true;
+		}
+	}
+	assertAvailable() {
+		if (this.closed) throw new Error("Tokenizer view is closed");
+		if (this.busy) throw new Error("Tokenizer views require sequential operations");
+		if (this.source instanceof TokenizerView) this.source.assertAvailable();
+	}
+	/** Check availability and validate the whole request before delegating or allowing a token allocation. */
+	translateRange(length, position) {
+		this.assertAvailable();
+		validateLength(length, "length");
+		validateLength(position, "position");
+		validateLength(position + length, "end position");
+		if (position > this.size || length > this.size - position) throw new TokenizerBoundaryError(position, length, this.size);
+		if (!this.supportsRandomAccess()) validateForward(position, this.position);
+		return this.start + position;
+	}
+	async run(operation) {
+		this.busy = true;
+		try {
+			return await operation();
+		} finally {
+			this.busy = false;
+		}
+	}
+};
+var RandomAccessTokenizerView = class extends TokenizerView {
+	supportsRandomAccess() {
+		return true;
+	}
+	setPosition(position) {
+		this.source.setPosition(this.translateRange(0, position));
+	}
+	createView(length) {
+		this.assertAvailable();
+		return createTokenizerView(this, length);
+	}
+};
+// node_modules/strtok3/lib/core.js
+/**
+* Construct ReadStreamTokenizer from given ReadableStream (WebStream API).
+* Will set fileSize, if provided given Stream has set the .path property/
+* @param webStream - Read from Node.js Stream.Readable (must be a byte stream)
+* @param options - Tokenizer options
+* @returns ReadStreamTokenizer
+*/
+function fromWebStream(webStream, options) {
+	getMaxBufferSize(options);
+	throwIfAborted(options?.abortSignal);
+	return new ReadStreamTokenizer(makeWebStreamReader(webStream), options);
+}
+/**
+* Construct ReadStreamTokenizer from given Buffer.
+* @param uint8Array - Uint8Array to tokenize
+* @param options - Tokenizer options
+* @returns BufferTokenizer
+*/
+function fromBuffer(uint8Array, options) {
+	return new BufferTokenizer(uint8Array, options);
+}
+/**
+* Construct ReadStreamTokenizer from given Blob.
+* @param blob - Uint8Array to tokenize
+* @param options - Tokenizer options
+* @returns BufferTokenizer
+*/
+function fromBlob(blob, options) {
+	return new BlobTokenizer(blob, options);
+}
+// node_modules/@tokenizer/inflate/lib/GzipHandler.js
+var GzipHandler = class {
+	constructor(tokenizer) {
+		this.tokenizer = tokenizer;
+	}
+	inflate() {
+		const tokenizer = this.tokenizer;
+		return new ReadableStream({ async pull(controller) {
+			const buffer = /* @__PURE__ */ new Uint8Array(1024);
+			const size = await tokenizer.readBuffer(buffer, { mayBeLess: true });
+			if (size === 0) {
+				controller.close();
+				return;
+			}
+			controller.enqueue(buffer.subarray(0, size));
+		} }).pipeThrough(new DecompressionStream("gzip"));
+	}
+};
+// node_modules/ms/index.js
+var require_ms = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Helpers.
+	*/
+	var s = 1e3;
+	var m = s * 60;
+	var h = m * 60;
+	var d = h * 24;
+	var w = d * 7;
+	var y = d * 365.25;
+	/**
+	* Parse or format the given `val`.
+	*
+	* Options:
+	*
+	*  - `long` verbose formatting [false]
+	*
+	* @param {String|Number} val
+	* @param {Object} [options]
+	* @throws {Error} throw an error if val is not a non-empty string or a number
+	* @return {String|Number}
+	* @api public
+	*/
+	module.exports = function(val, options) {
+		options = options || {};
+		var type = typeof val;
+		if (type === "string" && val.length > 0) return parse(val);
+		else if (type === "number" && isFinite(val)) return options.long ? fmtLong(val) : fmtShort(val);
+		throw new Error("val is not a non-empty string or a valid number. val=" + JSON.stringify(val));
+	};
+	/**
+	* Parse the given `str` and return milliseconds.
+	*
+	* @param {String} str
+	* @return {Number}
+	* @api private
+	*/
+	function parse(str) {
+		str = String(str);
+		if (str.length > 100) return;
+		var match = /^(-?(?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)?$/i.exec(str);
+		if (!match) return;
+		var n = parseFloat(match[1]);
+		switch ((match[2] || "ms").toLowerCase()) {
+			case "years":
+			case "year":
+			case "yrs":
+			case "yr":
+			case "y": return n * y;
+			case "weeks":
+			case "week":
+			case "w": return n * w;
+			case "days":
+			case "day":
+			case "d": return n * d;
+			case "hours":
+			case "hour":
+			case "hrs":
+			case "hr":
+			case "h": return n * h;
+			case "minutes":
+			case "minute":
+			case "mins":
+			case "min":
+			case "m": return n * m;
+			case "seconds":
+			case "second":
+			case "secs":
+			case "sec":
+			case "s": return n * s;
+			case "milliseconds":
+			case "millisecond":
+			case "msecs":
+			case "msec":
+			case "ms": return n;
+			default: return;
+		}
+	}
+	/**
+	* Short format for `ms`.
+	*
+	* @param {Number} ms
+	* @return {String}
+	* @api private
+	*/
+	function fmtShort(ms) {
+		var msAbs = Math.abs(ms);
+		if (msAbs >= d) return Math.round(ms / d) + "d";
+		if (msAbs >= h) return Math.round(ms / h) + "h";
+		if (msAbs >= m) return Math.round(ms / m) + "m";
+		if (msAbs >= s) return Math.round(ms / s) + "s";
+		return ms + "ms";
+	}
+	/**
+	* Long format for `ms`.
+	*
+	* @param {Number} ms
+	* @return {String}
+	* @api private
+	*/
+	function fmtLong(ms) {
+		var msAbs = Math.abs(ms);
+		if (msAbs >= d) return plural(ms, msAbs, d, "day");
+		if (msAbs >= h) return plural(ms, msAbs, h, "hour");
+		if (msAbs >= m) return plural(ms, msAbs, m, "minute");
+		if (msAbs >= s) return plural(ms, msAbs, s, "second");
+		return ms + " ms";
+	}
+	/**
+	* Pluralization helper.
+	*/
+	function plural(ms, msAbs, n, name) {
+		var isPlural = msAbs >= n * 1.5;
+		return Math.round(ms / n) + " " + name + (isPlural ? "s" : "");
+	}
+}));
+// node_modules/debug/src/common.js
+var require_common = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* This is the common logic for both the Node.js and web browser
+	* implementations of `debug()`.
+	*/
+	function setup(env) {
+		createDebug.debug = createDebug;
+		createDebug.default = createDebug;
+		createDebug.coerce = coerce;
+		createDebug.disable = disable;
+		createDebug.enable = enable;
+		createDebug.enabled = enabled;
+		createDebug.humanize = require_ms();
+		createDebug.destroy = destroy;
+		Object.keys(env).forEach((key) => {
+			createDebug[key] = env[key];
+		});
+		/**
+		* The currently active debug mode names, and names to skip.
+		*/
+		createDebug.names = [];
+		createDebug.skips = [];
+		/**
+		* Map of special "%n" handling functions, for the debug "format" argument.
+		*
+		* Valid key names are a single, lower or upper-case letter, i.e. "n" and "N".
+		*/
+		createDebug.formatters = {};
+		/**
+		* Selects a color for a debug namespace
+		* @param {String} namespace The namespace string for the debug instance to be colored
+		* @return {Number|String} An ANSI color code for the given namespace
+		* @api private
+		*/
+		function selectColor(namespace) {
+			let hash = 0;
+			for (let i = 0; i < namespace.length; i++) {
+				hash = (hash << 5) - hash + namespace.charCodeAt(i);
+				hash |= 0;
+			}
+			return createDebug.colors[Math.abs(hash) % createDebug.colors.length];
+		}
+		createDebug.selectColor = selectColor;
+		/**
+		* Create a debugger with the given `namespace`.
+		*
+		* @param {String} namespace
+		* @return {Function}
+		* @api public
+		*/
+		function createDebug(namespace) {
+			let prevTime;
+			let enableOverride = null;
+			let namespacesCache;
+			let enabledCache;
+			function debug(...args) {
+				if (!debug.enabled) return;
+				const self = debug;
+				const curr = Number(/* @__PURE__ */ new Date());
+				self.diff = curr - (prevTime || curr);
+				self.prev = prevTime;
+				self.curr = curr;
+				prevTime = curr;
+				args[0] = createDebug.coerce(args[0]);
+				if (typeof args[0] !== "string") args.unshift("%O");
+				let index = 0;
+				args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format) => {
+					if (match === "%%") return "%";
+					index++;
+					const formatter = createDebug.formatters[format];
+					if (typeof formatter === "function") {
+						const val = args[index];
+						match = formatter.call(self, val);
+						args.splice(index, 1);
+						index--;
+					}
+					return match;
+				});
+				createDebug.formatArgs.call(self, args);
+				(self.log || createDebug.log).apply(self, args);
+			}
+			debug.namespace = namespace;
+			debug.useColors = createDebug.useColors();
+			debug.color = createDebug.selectColor(namespace);
+			debug.extend = extend;
+			debug.destroy = createDebug.destroy;
+			Object.defineProperty(debug, "enabled", {
+				enumerable: true,
+				configurable: false,
+				get: () => {
+					if (enableOverride !== null) return enableOverride;
+					if (namespacesCache !== createDebug.namespaces) {
+						namespacesCache = createDebug.namespaces;
+						enabledCache = createDebug.enabled(namespace);
+					}
+					return enabledCache;
+				},
+				set: (v) => {
+					enableOverride = v;
+				}
+			});
+			if (typeof createDebug.init === "function") createDebug.init(debug);
+			return debug;
+		}
+		function extend(namespace, delimiter) {
+			const newDebug = createDebug(this.namespace + (typeof delimiter === "undefined" ? ":" : delimiter) + namespace);
+			newDebug.log = this.log;
+			return newDebug;
+		}
+		/**
+		* Enables a debug mode by namespaces. This can include modes
+		* separated by a colon and wildcards.
+		*
+		* @param {String} namespaces
+		* @api public
+		*/
+		function enable(namespaces) {
+			createDebug.save(namespaces);
+			createDebug.namespaces = namespaces;
+			createDebug.names = [];
+			createDebug.skips = [];
+			const split = (typeof namespaces === "string" ? namespaces : "").trim().replace(/\s+/g, ",").split(",").filter(Boolean);
+			for (const ns of split) if (ns[0] === "-") createDebug.skips.push(ns.slice(1));
+			else createDebug.names.push(ns);
+		}
+		/**
+		* Checks if the given string matches a namespace template, honoring
+		* asterisks as wildcards.
+		*
+		* @param {String} search
+		* @param {String} template
+		* @return {Boolean}
+		*/
+		function matchesTemplate(search, template) {
+			let searchIndex = 0;
+			let templateIndex = 0;
+			let starIndex = -1;
+			let matchIndex = 0;
+			while (searchIndex < search.length) if (templateIndex < template.length && (template[templateIndex] === search[searchIndex] || template[templateIndex] === "*")) {
+				if (template[templateIndex] === "*") {
+					starIndex = templateIndex;
+					matchIndex = searchIndex;
+					templateIndex++;
+				} else {
+					searchIndex++;
+					templateIndex++;
+				}
+			} else if (starIndex !== -1) {
+				templateIndex = starIndex + 1;
+				matchIndex++;
+				searchIndex = matchIndex;
+			} else return false;
+			while (templateIndex < template.length && template[templateIndex] === "*") templateIndex++;
+			return templateIndex === template.length;
+		}
+		/**
+		* Disable debug output.
+		*
+		* @return {String} namespaces
+		* @api public
+		*/
+		function disable() {
+			const namespaces = [...createDebug.names, ...createDebug.skips.map((namespace) => "-" + namespace)].join(",");
+			createDebug.enable("");
+			return namespaces;
+		}
+		/**
+		* Returns true if the given mode name is enabled, false otherwise.
+		*
+		* @param {String} name
+		* @return {Boolean}
+		* @api public
+		*/
+		function enabled(name) {
+			for (const skip of createDebug.skips) if (matchesTemplate(name, skip)) return false;
+			for (const ns of createDebug.names) if (matchesTemplate(name, ns)) return true;
+			return false;
+		}
+		/**
+		* Coerce `val`.
+		*
+		* @param {Mixed} val
+		* @return {Mixed}
+		* @api private
+		*/
+		function coerce(val) {
+			if (val instanceof Error) return val.stack || val.message;
+			return val;
+		}
+		/**
+		* XXX DO NOT USE. This is a temporary stub function.
+		* XXX It WILL be removed in the next major release.
+		*/
+		function destroy() {
+			console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+		}
+		createDebug.enable(createDebug.load());
+		return createDebug;
+	}
+	module.exports = setup;
+}));
+// node_modules/debug/src/browser.js
+var require_browser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* This is the web browser implementation of `debug()`.
+	*/
+	exports.formatArgs = formatArgs;
+	exports.save = save;
+	exports.load = load;
+	exports.useColors = useColors;
+	exports.storage = localstorage();
+	exports.destroy = (() => {
+		let warned = false;
+		return () => {
+			if (!warned) {
+				warned = true;
+				console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+			}
+		};
+	})();
+	/**
+	* Colors.
+	*/
+	exports.colors = [
+		"#0000CC",
+		"#0000FF",
+		"#0033CC",
+		"#0033FF",
+		"#0066CC",
+		"#0066FF",
+		"#0099CC",
+		"#0099FF",
+		"#00CC00",
+		"#00CC33",
+		"#00CC66",
+		"#00CC99",
+		"#00CCCC",
+		"#00CCFF",
+		"#3300CC",
+		"#3300FF",
+		"#3333CC",
+		"#3333FF",
+		"#3366CC",
+		"#3366FF",
+		"#3399CC",
+		"#3399FF",
+		"#33CC00",
+		"#33CC33",
+		"#33CC66",
+		"#33CC99",
+		"#33CCCC",
+		"#33CCFF",
+		"#6600CC",
+		"#6600FF",
+		"#6633CC",
+		"#6633FF",
+		"#66CC00",
+		"#66CC33",
+		"#9900CC",
+		"#9900FF",
+		"#9933CC",
+		"#9933FF",
+		"#99CC00",
+		"#99CC33",
+		"#CC0000",
+		"#CC0033",
+		"#CC0066",
+		"#CC0099",
+		"#CC00CC",
+		"#CC00FF",
+		"#CC3300",
+		"#CC3333",
+		"#CC3366",
+		"#CC3399",
+		"#CC33CC",
+		"#CC33FF",
+		"#CC6600",
+		"#CC6633",
+		"#CC9900",
+		"#CC9933",
+		"#CCCC00",
+		"#CCCC33",
+		"#FF0000",
+		"#FF0033",
+		"#FF0066",
+		"#FF0099",
+		"#FF00CC",
+		"#FF00FF",
+		"#FF3300",
+		"#FF3333",
+		"#FF3366",
+		"#FF3399",
+		"#FF33CC",
+		"#FF33FF",
+		"#FF6600",
+		"#FF6633",
+		"#FF9900",
+		"#FF9933",
+		"#FFCC00",
+		"#FFCC33"
+	];
+	/**
+	* Currently only WebKit-based Web Inspectors, Firefox >= v31,
+	* and the Firebug extension (any Firefox version) are known
+	* to support "%c" CSS customizations.
+	*
+	* TODO: add a `localStorage` variable to explicitly enable/disable colors
+	*/
+	function useColors() {
+		if (typeof window !== "undefined" && window.process && (window.process.type === "renderer" || window.process.__nwjs)) return true;
+		if (typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/(edge|trident)\/(\d+)/)) return false;
+		let m;
+		return typeof document !== "undefined" && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance || typeof window !== "undefined" && window.console && (window.console.firebug || window.console.exception && window.console.table) || typeof navigator !== "undefined" && navigator.userAgent && (m = navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/)) && parseInt(m[1], 10) >= 31 || typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/);
+	}
+	/**
+	* Colorize log arguments if enabled.
+	*
+	* @api public
+	*/
+	function formatArgs(args) {
+		args[0] = (this.useColors ? "%c" : "") + this.namespace + (this.useColors ? " %c" : " ") + args[0] + (this.useColors ? "%c " : " ") + "+" + module.exports.humanize(this.diff);
+		if (!this.useColors) return;
+		const c = "color: " + this.color;
+		args.splice(1, 0, c, "color: inherit");
+		let index = 0;
+		let lastC = 0;
+		args[0].replace(/%[a-zA-Z%]/g, (match) => {
+			if (match === "%%") return;
+			index++;
+			if (match === "%c") lastC = index;
+		});
+		args.splice(lastC, 0, c);
+	}
+	/**
+	* Invokes `console.debug()` when available.
+	* No-op when `console.debug` is not a "function".
+	* If `console.debug` is not available, falls back
+	* to `console.log`.
+	*
+	* @api public
+	*/
+	exports.log = console.debug || console.log || (() => {});
+	/**
+	* Save `namespaces`.
+	*
+	* @param {String} namespaces
+	* @api private
+	*/
+	function save(namespaces) {
+		try {
+			if (namespaces) exports.storage.setItem("debug", namespaces);
+			else exports.storage.removeItem("debug");
+		} catch (error) {}
+	}
+	/**
+	* Load `namespaces`.
+	*
+	* @return {String} returns the previously persisted debug modes
+	* @api private
+	*/
+	function load() {
+		let r;
+		try {
+			r = exports.storage.getItem("debug") || exports.storage.getItem("DEBUG");
+		} catch (error) {}
+		if (!r && typeof process !== "undefined" && "env" in process) r = process.env.DEBUG;
+		return r;
+	}
+	/**
+	* Localstorage attempts to return the localstorage.
+	*
+	* This is necessary because safari throws
+	* when a user disables cookies/localstorage
+	* and you attempt to access it.
+	*
+	* @return {LocalStorage}
+	* @api private
+	*/
+	function localstorage() {
+		try {
+			return localStorage;
+		} catch (error) {}
+	}
+	module.exports = require_common()(exports);
+	const { formatters } = module.exports;
+	/**
+	* Map %j to `JSON.stringify()`, since no Web Inspectors do that by default.
+	*/
+	formatters.j = function(v) {
+		try {
+			return JSON.stringify(v);
+		} catch (error) {
+			return "[UnexpectedJSONParseError]: " + error.message;
+		}
+	};
+}));
+// node_modules/debug/src/node.js
+var require_node = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Module dependencies.
+	*/
+	const tty = __require("tty");
+	const util = __require("util");
+	/**
+	* This is the Node.js implementation of `debug()`.
+	*/
+	exports.init = init;
+	exports.log = log;
+	exports.formatArgs = formatArgs;
+	exports.save = save;
+	exports.load = load;
+	exports.useColors = useColors;
+	exports.destroy = util.deprecate(() => {}, "Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+	/**
+	* Colors.
+	*/
+	exports.colors = [
+		6,
+		2,
+		3,
+		4,
+		5,
+		1
+	];
+	try {
+		const supportsColor = __require("supports-color");
+		if (supportsColor && (supportsColor.stderr || supportsColor).level >= 2) exports.colors = [
+			20,
+			21,
+			26,
+			27,
+			32,
+			33,
+			38,
+			39,
+			40,
+			41,
+			42,
+			43,
+			44,
+			45,
+			56,
+			57,
+			62,
+			63,
+			68,
+			69,
+			74,
+			75,
+			76,
+			77,
+			78,
+			79,
+			80,
+			81,
+			92,
+			93,
+			98,
+			99,
+			112,
+			113,
+			128,
+			129,
+			134,
+			135,
+			148,
+			149,
+			160,
+			161,
+			162,
+			163,
+			164,
+			165,
+			166,
+			167,
+			168,
+			169,
+			170,
+			171,
+			172,
+			173,
+			178,
+			179,
+			184,
+			185,
+			196,
+			197,
+			198,
+			199,
+			200,
+			201,
+			202,
+			203,
+			204,
+			205,
+			206,
+			207,
+			208,
+			209,
+			214,
+			215,
+			220,
+			221
+		];
+	} catch (error) {}
+	/**
+	* Build up the default `inspectOpts` object from the environment variables.
+	*
+	*   $ DEBUG_COLORS=no DEBUG_DEPTH=10 DEBUG_SHOW_HIDDEN=enabled node script.js
+	*/
+	exports.inspectOpts = Object.keys(process.env).filter((key) => {
+		return /^debug_/i.test(key);
+	}).reduce((obj, key) => {
+		const prop = key.substring(6).toLowerCase().replace(/_([a-z])/g, (_, k) => {
+			return k.toUpperCase();
+		});
+		let val = process.env[key];
+		if (/^(yes|on|true|enabled)$/i.test(val)) val = true;
+		else if (/^(no|off|false|disabled)$/i.test(val)) val = false;
+		else if (val === "null") val = null;
+		else val = Number(val);
+		obj[prop] = val;
+		return obj;
+	}, {});
+	/**
+	* Is stdout a TTY? Colored output is enabled when `true`.
+	*/
+	function useColors() {
+		return "colors" in exports.inspectOpts ? Boolean(exports.inspectOpts.colors) : tty.isatty(process.stderr.fd);
+	}
+	/**
+	* Adds ANSI color escape codes if enabled.
+	*
+	* @api public
+	*/
+	function formatArgs(args) {
+		const { namespace: name, useColors } = this;
+		if (useColors) {
+			const c = this.color;
+			const colorCode = "\x1B[3" + (c < 8 ? c : "8;5;" + c);
+			const prefix = `  ${colorCode};1m${name} \u001B[0m`;
+			args[0] = prefix + args[0].split("\n").join("\n" + prefix);
+			args.push(colorCode + "m+" + module.exports.humanize(this.diff) + "\x1B[0m");
+		} else args[0] = getDate() + name + " " + args[0];
+	}
+	function getDate() {
+		if (exports.inspectOpts.hideDate) return "";
+		return (/* @__PURE__ */ new Date()).toISOString() + " ";
+	}
+	/**
+	* Invokes `util.formatWithOptions()` with the specified arguments and writes to stderr.
+	*/
+	function log(...args) {
+		return process.stderr.write(util.formatWithOptions(exports.inspectOpts, ...args) + "\n");
+	}
+	/**
+	* Save `namespaces`.
+	*
+	* @param {String} namespaces
+	* @api private
+	*/
+	function save(namespaces) {
+		if (namespaces) process.env.DEBUG = namespaces;
+		else delete process.env.DEBUG;
+	}
+	/**
+	* Load `namespaces`.
+	*
+	* @return {String} returns the previously persisted debug modes
+	* @api private
+	*/
+	function load() {
+		return process.env.DEBUG;
+	}
+	/**
+	* Init logic for `debug` instances.
+	*
+	* Create a new `inspectOpts` object in case `useColors` is set
+	* differently for a particular `debug` instance.
+	*/
+	function init(debug) {
+		debug.inspectOpts = {};
+		const keys = Object.keys(exports.inspectOpts);
+		for (let i = 0; i < keys.length; i++) debug.inspectOpts[keys[i]] = exports.inspectOpts[keys[i]];
+	}
+	module.exports = require_common()(exports);
+	const { formatters } = module.exports;
+	/**
+	* Map %o to `util.inspect()`, all on a single line.
+	*/
+	formatters.o = function(v) {
+		this.inspectOpts.colors = this.useColors;
+		return util.inspect(v, this.inspectOpts).split("\n").map((str) => str.trim()).join(" ");
+	};
+	/**
+	* Map %O to `util.inspect()`, allowing multiple lines if needed.
+	*/
+	formatters.O = function(v) {
+		this.inspectOpts.colors = this.useColors;
+		return util.inspect(v, this.inspectOpts);
+	};
+}));
+// node_modules/@tokenizer/inflate/lib/ZipLimitError.js
+var import_src = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Detect Electron renderer / nwjs process, which is node, but we should
+	* treat as a browser.
+	*/
+	if (typeof process === "undefined" || process.type === "renderer" || process.browser === true || process.__nwjs) module.exports = require_browser();
+	else module.exports = require_node();
+})))(), 1);
+/** A configured ZIP processing limit was exceeded. */
+var ZipLimitError = class extends RangeError {
+	constructor(limit, requestedSize, maxSize) {
+		super(`ZIP ${limit} exceeded: ${requestedSize} exceeds limit of ${maxSize}`);
+		this.limit = limit;
+		this.requestedSize = requestedSize;
+		this.maxSize = maxSize;
+		this.name = "ZipLimitError";
+	}
+};
+// node_modules/@tokenizer/inflate/lib/ZipToken.js
+/**
+* Ref https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
+*/
+const Signature = {
+	LocalFileHeader: 67324752,
+	DataDescriptor: 0x8074b50,
+	CentralFileHeader: 33639248,
+	EndOfCentralDirectory: 0x6054b50
+};
+const DataDescriptor = {
+	get(array) {
+		return {
+			signature: UINT32_LE.get(array, 0),
+			compressedSize: UINT32_LE.get(array, 8),
+			uncompressedSize: UINT32_LE.get(array, 12)
+		};
+	},
+	len: 16
+};
+/**
+* First part of the ZIP Local File Header
+* Offset | Bytes| Description
+* -------|------+-------------------------------------------------------------------
+*      0 |    4 | Signature (0x04034b50)
+*      4 |    2 | Minimum version needed to extract
+*      6 |    2 | Bit flag
+*      8 |    2 | Compression method
+*     10 |    2 | File last modification time (MS-DOS format)
+*     12 |    2 | File last modification date (MS-DOS format)
+*     14 |    4 | CRC-32 of uncompressed data
+*     18 |    4 | Compressed size
+*     22 |    4 | Uncompressed size
+*     26 |    2 | File name length (n)
+*     28 |    2 | Extra field length (m)
+*     30 |    n | File name
+* 30 + n |    m | Extra field
+*/
+const LocalFileHeaderToken = {
+	get(array) {
+		const flags = UINT16_LE.get(array, 6);
+		return {
+			signature: UINT32_LE.get(array, 0),
+			minVersion: UINT16_LE.get(array, 4),
+			dataDescriptor: !!(flags & 8),
+			compressedMethod: UINT16_LE.get(array, 8),
+			compressedSize: UINT32_LE.get(array, 18),
+			uncompressedSize: UINT32_LE.get(array, 22),
+			filenameLength: UINT16_LE.get(array, 26),
+			extraFieldLength: UINT16_LE.get(array, 28),
+			filename: null
+		};
+	},
+	len: 30
+};
+/**
+* 4.3.16  End of central directory record:
+*  end of central dir signature (0x06064b50)                                      4 bytes
+*  number of this disk                                                            2 bytes
+*  number of the disk with the start of the central directory                     2 bytes
+*  total number of entries in the central directory on this disk                  2 bytes
+*  total number of entries in the size of the central directory                   2 bytes
+*  sizeOfTheCentralDirectory                                                      4 bytes
+*  offset of start of central directory with respect to the starting disk number  4 bytes
+*  .ZIP file comment length                                                       2 bytes
+*  .ZIP file comment       (variable size)
+*/
+const EndOfCentralDirectoryRecordToken = {
+	get(array) {
+		return {
+			signature: UINT32_LE.get(array, 0),
+			nrOfThisDisk: UINT16_LE.get(array, 4),
+			nrOfThisDiskWithTheStart: UINT16_LE.get(array, 6),
+			nrOfEntriesOnThisDisk: UINT16_LE.get(array, 8),
+			nrOfEntriesOfSize: UINT16_LE.get(array, 10),
+			sizeOfCd: UINT32_LE.get(array, 12),
+			offsetOfStartOfCd: UINT32_LE.get(array, 16),
+			zipFileCommentLength: UINT16_LE.get(array, 20)
+		};
+	},
+	len: 22
+};
+/**
+* File header:
+*    central file header signature   4 bytes   0 (0x02014b50)
+*    version made by                 2 bytes   4
+*    version needed to extract       2 bytes   6
+*    general purpose bit flag        2 bytes   8
+*    compression method              2 bytes  10
+*    last mod file time              2 bytes  12
+*    last mod file date              2 bytes  14
+*    crc-32                          4 bytes  16
+*    compressed size                 4 bytes  20
+*    uncompressed size               4 bytes  24
+*    file name length                2 bytes  28
+*    extra field length              2 bytes  30
+*    file comment length             2 bytes  32
+*    disk number start               2 bytes  34
+*    internal file attributes        2 bytes  36
+*    external file attributes        4 bytes  38
+*    relative offset of local header 4 bytes  42
+*/
+const FileHeader = {
+	get(array) {
+		const flags = UINT16_LE.get(array, 8);
+		return {
+			signature: UINT32_LE.get(array, 0),
+			minVersion: UINT16_LE.get(array, 6),
+			dataDescriptor: !!(flags & 8),
+			compressedMethod: UINT16_LE.get(array, 10),
+			compressedSize: UINT32_LE.get(array, 20),
+			uncompressedSize: UINT32_LE.get(array, 24),
+			filenameLength: UINT16_LE.get(array, 28),
+			extraFieldLength: UINT16_LE.get(array, 30),
+			fileCommentLength: UINT16_LE.get(array, 32),
+			relativeOffsetOfLocalHeader: UINT32_LE.get(array, 42),
+			filename: null
+		};
+	},
+	len: 46
+};
+// node_modules/@tokenizer/inflate/lib/ZipHandler.js
+function signatureToArray(signature) {
+	const signatureBytes = new Uint8Array(UINT32_LE.len);
+	UINT32_LE.put(signatureBytes, 0, signature);
+	return signatureBytes;
+}
+const debug = (0, import_src.default)("tokenizer:inflate");
+const syncBufferSize = 262144;
+const eocdSignatureBytes = signatureToArray(Signature.EndOfCentralDirectory);
+var ZipHandler = class {
+	constructor(tokenizer, options = {}) {
+		this.tokenizer = tokenizer;
+		this.syncBuffer = new Uint8Array(syncBufferSize);
+		this.scannedBytes = 0;
+		this.descriptorScannedBytes = 0;
+		this.limits = {
+			maxEntryCount: options.maxEntryCount ?? Number.POSITIVE_INFINITY,
+			maxTotalScanBytes: options.maxTotalScanBytes ?? Number.POSITIVE_INFINITY,
+			maxTotalDataDescriptorScanBytes: options.maxTotalDataDescriptorScanBytes ?? Number.POSITIVE_INFINITY,
+			maxSkippedEntrySize: options.maxSkippedEntrySize ?? Number.POSITIVE_INFINITY,
+			maxDataDescriptorScanBytes: options.maxDataDescriptorScanBytes ?? Number.POSITIVE_INFINITY,
+			maxCompressedSize: options.maxCompressedSize ?? Number.POSITIVE_INFINITY,
+			maxUncompressedSize: options.maxUncompressedSize ?? Number.POSITIVE_INFINITY
+		};
+		this.useCentralDirectory = options.useCentralDirectory ?? true;
+		this.allowTruncatedDataDescriptor = options.allowTruncatedDataDescriptor ?? false;
+		if (typeof this.useCentralDirectory !== "boolean") throw new TypeError("useCentralDirectory must be a boolean");
+		if (typeof this.allowTruncatedDataDescriptor !== "boolean") throw new TypeError("allowTruncatedDataDescriptor must be a boolean");
+		for (const [name, limit] of Object.entries(this.limits)) if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit <= 0)) throw new RangeError(`${name} must be a positive safe integer or Infinity`);
+	}
+	/** Reject oversized entries before retaining data or allocating a combined buffer. */
+	checkLimit(limit, size) {
+		if (size > this.limits[limit]) throw new ZipLimitError(limit, size, this.limits[limit]);
+	}
+	resetTraversal() {
+		this.scannedBytes = 0;
+		this.descriptorScannedBytes = 0;
+	}
+	consumeBytes(length) {
+		this.checkLimit("maxTotalScanBytes", this.scannedBytes + length);
+		this.scannedBytes += length;
+	}
+	readToken(token, input = this.tokenizer) {
+		this.consumeBytes(token.len);
+		return input.readToken(token);
+	}
+	ignore(length, input = this.tokenizer) {
+		this.consumeBytes(length);
+		return input.ignore(length);
+	}
+	readData(length) {
+		this.consumeBytes(length);
+		const data = new Uint8Array(length);
+		return this.tokenizer.readBuffer(data).then(() => data);
+	}
+	checkEntrySize(header) {
+		this.checkLimit("maxCompressedSize", header.compressedSize);
+		this.checkLimit("maxUncompressedSize", header.uncompressedSize);
+		if (header.compressedMethod === 0) this.checkLimit("maxUncompressedSize", header.compressedSize);
+	}
+	async isZip() {
+		const signature = await this.peekSignature();
+		return signature === Signature.LocalFileHeader || signature === Signature.EndOfCentralDirectory;
+	}
+	peekSignature() {
+		return this.tokenizer.peekToken(UINT32_LE);
+	}
+	async findEndOfCentralDirectoryLocator() {
+		const randomReadTokenizer = this.tokenizer;
+		const chunkLength = Math.min(16384, randomReadTokenizer.fileInfo.size);
+		const buffer = this.syncBuffer.subarray(0, chunkLength);
+		this.consumeBytes(chunkLength);
+		await this.tokenizer.readBuffer(buffer, { position: randomReadTokenizer.fileInfo.size - chunkLength });
+		for (let i = buffer.length - 4; i >= 0; i--) if (buffer[i] === eocdSignatureBytes[0] && buffer[i + 1] === eocdSignatureBytes[1] && buffer[i + 2] === eocdSignatureBytes[2] && buffer[i + 3] === eocdSignatureBytes[3]) return randomReadTokenizer.fileInfo.size - chunkLength + i;
+		return -1;
+	}
+	async readCentralDirectory() {
+		this.resetTraversal();
+		const entries = await this.centralDirectoryEntries();
+		if (!entries) return;
+		const files = [];
+		for await (const entry of entries) files.push(entry);
+		return files;
+	}
+	async centralDirectoryEntries() {
+		if (!this.tokenizer.supportsRandomAccess()) {
+			debug("Cannot reading central-directory without random-read support");
+			return;
+		}
+		debug("Reading central-directory...");
+		const pos = this.tokenizer.position;
+		try {
+			const offset = await this.findEndOfCentralDirectoryLocator();
+			if (offset >= 0) {
+				debug("Central-directory 32-bit signature found");
+				this.tokenizer.setPosition(offset);
+				const eocdHeader = await this.readToken(EndOfCentralDirectoryRecordToken);
+				return this.iterateDirectory(eocdHeader.offsetOfStartOfCd, eocdHeader.sizeOfCd, eocdHeader.nrOfEntriesOfSize);
+			}
+		} finally {
+			this.tokenizer.setPosition(pos);
+		}
+	}
+	async *iterateDirectory(offset, size, count) {
+		const source = this.tokenizer;
+		const pos = source.position;
+		let directory;
+		let position = 0;
+		try {
+			source.setPosition(offset);
+			directory = createTokenizerView(source, size);
+			for (let n = 0; n < count; ++n) {
+				this.checkLimit("maxEntryCount", n + 1);
+				directory.setPosition(position);
+				const entry = await this.readToken(FileHeader, directory);
+				if (entry.signature !== Signature.CentralFileHeader) throw new Error("Expected Central-File-Header signature");
+				entry.filename = await this.readToken(new StringType(entry.filenameLength, "utf-8"), directory);
+				await this.ignore(entry.extraFieldLength, directory);
+				await this.ignore(entry.fileCommentLength, directory);
+				position = directory.position;
+				yield entry;
+			}
+		} finally {
+			try {
+				await directory?.close();
+			} finally {
+				source.setPosition(pos);
+			}
+		}
+	}
+	async unzip(fileCb) {
+		this.resetTraversal();
+		const entries = this.useCentralDirectory ? await this.centralDirectoryEntries() : void 0;
+		if (entries) return this.iterateOverCentralDirectory(entries, fileCb);
+		let stop = false;
+		let entryCount = 0;
+		do {
+			const zipHeader = await this.readLocalFileHeader();
+			if (!zipHeader) break;
+			this.checkLimit("maxEntryCount", ++entryCount);
+			const next = fileCb(zipHeader);
+			stop = !!next.stop;
+			let fileData;
+			await this.ignore(zipHeader.extraFieldLength);
+			if (next.handler) this.checkEntrySize(zipHeader);
+			else this.checkLimit("maxSkippedEntrySize", zipHeader.compressedSize);
+			if (zipHeader.dataDescriptor && zipHeader.compressedSize === 0) {
+				const chunks = [];
+				let totalSize = 0;
+				const scanLimit = Math.min(this.limits.maxDataDescriptorScanBytes, this.limits.maxTotalDataDescriptorScanBytes - this.descriptorScannedBytes, this.limits.maxTotalScanBytes - this.scannedBytes, next.handler ? Number.POSITIVE_INFINITY : this.limits.maxSkippedEntrySize, next.handler ? this.limits.maxCompressedSize : Number.POSITIVE_INFINITY, next.handler && zipHeader.compressedMethod === 0 ? this.limits.maxUncompressedSize : Number.POSITIVE_INFINITY);
+				debug("Compressed-file-size unknown, scanning for next data-descriptor-signature....");
+				while (true) {
+					const peekLength = Math.min(syncBufferSize, scanLimit - totalSize + DataDescriptor.len);
+					const len = await this.tokenizer.peekBuffer(this.syncBuffer.subarray(0, peekLength), { mayBeLess: true });
+					const allowTruncated = this.allowTruncatedDataDescriptor && len < peekLength;
+					const nextHeaderIndex = findDescriptor(this.syncBuffer.subarray(0, len), totalSize, allowTruncated);
+					if (nextHeaderIndex < 0 && len < DataDescriptor.len && !allowTruncated) throw new Error("Expected data-descriptor-signature before end of input");
+					const size = nextHeaderIndex >= 0 ? nextHeaderIndex : allowTruncated ? len : len - DataDescriptor.len + 1;
+					if (size === 0) break;
+					this.checkLimit("maxDataDescriptorScanBytes", totalSize + size);
+					this.checkLimit("maxTotalDataDescriptorScanBytes", this.descriptorScannedBytes + size);
+					if (!next.handler) this.checkLimit("maxSkippedEntrySize", totalSize + size);
+					if (next.handler) {
+						this.checkLimit("maxCompressedSize", totalSize + size);
+						if (zipHeader.compressedMethod === 0) this.checkLimit("maxUncompressedSize", totalSize + size);
+						if (size > 0) {
+							const data = await this.readData(size);
+							chunks.push(data);
+						}
+					} else await this.ignore(size);
+					totalSize += size;
+					this.descriptorScannedBytes += size;
+					if (nextHeaderIndex >= 0) break;
+				}
+				debug(`Found data-descriptor-signature at pos=${this.tokenizer.position}`);
+				if (next.handler) {
+					this.checkLimit("maxCompressedSize", totalSize);
+					await this.inflate(zipHeader, mergeArrays(chunks), next.handler);
+				}
+			} else if (next.handler) {
+				debug(`Reading compressed-file-data: ${zipHeader.compressedSize} bytes`);
+				fileData = await this.readData(zipHeader.compressedSize);
+				await this.inflate(zipHeader, fileData, next.handler);
+			} else {
+				debug(`Ignoring compressed-file-data: ${zipHeader.compressedSize} bytes`);
+				await this.ignore(zipHeader.compressedSize);
+			}
+			debug(`Reading data-descriptor at pos=${this.tokenizer.position}`);
+			if (zipHeader.dataDescriptor) {
+				if ((await this.readToken(DataDescriptor)).signature !== 0x8074b50) throw new Error(`Expected data-descriptor-signature at position ${this.tokenizer.position - DataDescriptor.len}`);
+			}
+		} while (!stop);
+	}
+	async iterateOverCentralDirectory(entries, fileCb) {
+		for await (const fileHeader of entries) {
+			const next = fileCb(fileHeader);
+			if (next.handler) {
+				this.tokenizer.setPosition(fileHeader.relativeOffsetOfLocalHeader);
+				const zipHeader = await this.readLocalFileHeader();
+				if (!zipHeader) throw new Error(`Expected local-file-header at offset ${fileHeader.relativeOffsetOfLocalHeader}`);
+				await this.ignore(zipHeader.extraFieldLength);
+				this.checkEntrySize(fileHeader);
+				this.checkEntrySize(zipHeader);
+				const fileData = await this.readData(fileHeader.compressedSize);
+				await this.inflate(zipHeader, fileData, next.handler);
+			}
+			if (next.stop) break;
+		}
+	}
+	async inflate(zipHeader, fileData, cb) {
+		if (zipHeader.compressedMethod === 0) {
+			this.checkLimit("maxUncompressedSize", fileData.length);
+			return cb(fileData);
+		}
+		if (zipHeader.compressedMethod !== 8) throw new Error(`Unsupported ZIP compression method: ${zipHeader.compressedMethod}`);
+		debug(`Decompress filename=${zipHeader.filename}, compressed-size=${fileData.length}`);
+		return cb(await this.decompressDeflateRaw(fileData));
+	}
+	async decompressDeflateRaw(data) {
+		const input = new ReadableStream({ start(controller) {
+			controller.enqueue(data);
+			controller.close();
+		} });
+		const ds = new DecompressionStream("deflate-raw");
+		const reader = input.pipeThrough(ds).getReader();
+		const chunks = [];
+		let totalSize = 0;
+		try {
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				this.checkLimit("maxUncompressedSize", totalSize + value.length);
+				totalSize += value.length;
+				chunks.push(value);
+			}
+			this.checkLimit("maxUncompressedSize", totalSize);
+			return mergeArrays(chunks);
+		} catch (err) {
+			await reader.cancel(err).catch(() => {});
+			if (err instanceof ZipLimitError) throw err;
+			if (err instanceof Error && "code" in err && err.code === "ERR_TRAILING_JUNK_AFTER_STREAM_END") return mergeArrays(chunks);
+			const message = err instanceof Error ? `Failed to deflate ZIP entry: ${err.message}` : "Unknown decompression error in ZIP entry";
+			throw new TypeError(message);
+		} finally {
+			reader.releaseLock();
+		}
+	}
+	async readLocalFileHeader() {
+		const signature = await this.tokenizer.peekToken(UINT32_LE);
+		if (signature === Signature.LocalFileHeader) {
+			const header = await this.readToken(LocalFileHeaderToken);
+			header.filename = await this.readToken(new StringType(header.filenameLength, "utf-8"));
+			return header;
+		}
+		if (signature === Signature.CentralFileHeader || signature === Signature.EndOfCentralDirectory) return false;
+		if (signature === 0xe011cfd0) throw new Error("Encrypted ZIP");
+		throw new Error("Unexpected signature");
+	}
+};
+function findDescriptor(buffer, consumed, allowTruncated) {
+	for (let i = 0; i <= buffer.length - (allowTruncated ? 4 : DataDescriptor.len); i++) if (UINT32_LE.get(buffer, i) === Signature.DataDescriptor && (buffer.length - i < 12 || UINT32_LE.get(buffer, i + 8) === consumed + i)) return i;
+	return -1;
+}
+function mergeArrays(chunks) {
+	const totalLength = chunks.reduce((acc, curr) => acc + curr.length, 0);
+	const mergedArray = new Uint8Array(totalLength);
+	let offset = 0;
+	for (const chunk of chunks) {
+		mergedArray.set(chunk, offset);
+		offset += chunk.length;
+	}
+	return mergedArray;
+}
+// node_modules/uint8array-extras/index.js
+const objectToString = Object.prototype.toString;
+const uint8ArrayStringified = "[object Uint8Array]";
+const arrayBufferStringified = "[object ArrayBuffer]";
+function isType(value, typeConstructor, typeStringified) {
+	if (!value) return false;
+	if (value.constructor === typeConstructor) return true;
+	return objectToString.call(value) === typeStringified;
+}
+function isUint8Array(value) {
+	return isType(value, Uint8Array, uint8ArrayStringified);
+}
+function isArrayBuffer(value) {
+	return isType(value, ArrayBuffer, arrayBufferStringified);
+}
+function isUint8ArrayOrArrayBuffer(value) {
+	return isUint8Array(value) || isArrayBuffer(value);
+}
+function toUint8ArrayIfArrayBuffer(value) {
+	return isArrayBuffer(value) ? new Uint8Array(value) : value;
+}
+function assertUint8ArrayOrArrayBuffer(value) {
+	if (!isUint8ArrayOrArrayBuffer(value)) throw new TypeError(`Expected \`Uint8Array\` or \`ArrayBuffer\`, got \`${typeof value}\``);
+}
+function concatUint8Arrays(arrays, totalLength) {
+	if (arrays.length === 0) return /* @__PURE__ */ new Uint8Array(0);
+	totalLength ??= arrays.reduce((accumulator, currentValue) => accumulator + currentValue.byteLength, 0);
+	const returnValue = new Uint8Array(totalLength);
+	let offset = 0;
+	for (let array of arrays) {
+		assertUint8ArrayOrArrayBuffer(array);
+		array = toUint8ArrayIfArrayBuffer(array);
+		returnValue.set(array, offset);
+		offset += array.length;
+	}
+	return returnValue;
+}
+new globalThis.TextDecoder("utf8");
+new globalThis.TextEncoder();
+Array.from({ length: 256 }, (_, index) => index.toString(16).padStart(2, "0"));
+/**
+@param {DataView} view
+@returns {number}
+*/
+function getUintBE(view) {
+	const { byteLength } = view;
+	if (byteLength === 6) return view.getUint16(0) * 2 ** 32 + view.getUint32(2);
+	if (byteLength === 5) return view.getUint8(0) * 2 ** 32 + view.getUint32(1);
+	if (byteLength === 4) return view.getUint32(0);
+	if (byteLength === 3) return view.getUint8(0) * 2 ** 16 + view.getUint16(1);
+	if (byteLength === 2) return view.getUint16(0);
+	if (byteLength === 1) return view.getUint8(0);
+}
+// node_modules/file-type/source/tokens.js
+function stringToBytes(string, encoding) {
+	if (encoding === "utf-16le") {
+		const bytes = [];
+		for (let index = 0; index < string.length; index++) {
+			const code = string.charCodeAt(index);
+			bytes.push(code & 255, code >> 8 & 255);
+		}
+		return bytes;
+	}
+	if (encoding === "utf-16be") {
+		const bytes = [];
+		for (let index = 0; index < string.length; index++) {
+			const code = string.charCodeAt(index);
+			bytes.push(code >> 8 & 255, code & 255);
+		}
+		return bytes;
+	}
+	return [...string].map((character) => character.charCodeAt(0));
+}
+/**
+Checks whether the TAR checksum is valid.
+
+@param {Uint8Array} arrayBuffer - The TAR header `[offset ... offset + 512]`.
+@param {number} offset - Position of the TAR header in `arrayBuffer`.
+@returns {boolean} `true` if the TAR checksum is valid, otherwise `false`.
+*/
+function tarHeaderChecksumMatches(arrayBuffer, offset = 0) {
+	const readSum = Number.parseInt(new StringType(6).get(arrayBuffer, 148), 8);
+	if (Number.isNaN(readSum)) return false;
+	let sum = 256;
+	for (let index = offset; index < offset + 148; index++) sum += arrayBuffer[index];
+	for (let index = offset + 156; index < offset + 512; index++) sum += arrayBuffer[index];
+	return readSum === sum;
+}
+/**
+ID3 UINT32 sync-safe tokenizer token.
+28 bits (representing up to 256MB) integer, the msb is 0 to avoid "false syncsignals".
+*/
+const uint32SyncSafeToken = {
+	get: (buffer, offset) => buffer[offset + 3] & 127 | (buffer[offset + 2] & 127) << 7 | (buffer[offset + 1] & 127) << 14 | (buffer[offset] & 127) << 21,
+	len: 4
+};
+// node_modules/file-type/source/supported.js
+const extensions = [
+	"jpg",
+	"png",
+	"apng",
+	"gif",
+	"webp",
+	"flif",
+	"xcf",
+	"cr2",
+	"cr3",
+	"orf",
+	"arw",
+	"dng",
+	"nef",
+	"rw2",
+	"raf",
+	"tif",
+	"bmp",
+	"icns",
+	"jxr",
+	"psd",
+	"indd",
+	"zip",
+	"tar",
+	"rar",
+	"gz",
+	"bz2",
+	"7z",
+	"dmg",
+	"mp4",
+	"mid",
+	"mkv",
+	"webm",
+	"mov",
+	"avi",
+	"mpg",
+	"mp2",
+	"mp3",
+	"m4a",
+	"oga",
+	"ogg",
+	"ogv",
+	"opus",
+	"flac",
+	"wav",
+	"spx",
+	"amr",
+	"pdf",
+	"epub",
+	"elf",
+	"macho",
+	"exe",
+	"swf",
+	"rtf",
+	"wasm",
+	"woff",
+	"woff2",
+	"eot",
+	"ttf",
+	"otf",
+	"ttc",
+	"ico",
+	"flv",
+	"ps",
+	"xz",
+	"sqlite",
+	"nes",
+	"crx",
+	"xpi",
+	"cab",
+	"deb",
+	"ar",
+	"rpm",
+	"Z",
+	"lz",
+	"cfb",
+	"mxf",
+	"mts",
+	"blend",
+	"bpg",
+	"docx",
+	"pptx",
+	"xlsx",
+	"3gp",
+	"3g2",
+	"j2c",
+	"jp2",
+	"jpm",
+	"jpx",
+	"mj2",
+	"aif",
+	"caf",
+	"qcp",
+	"odt",
+	"ods",
+	"odp",
+	"xml",
+	"mobi",
+	"heic",
+	"cur",
+	"ktx",
+	"ape",
+	"wv",
+	"dcm",
+	"ics",
+	"glb",
+	"pcap",
+	"dsf",
+	"dff",
+	"lnk",
+	"alias",
+	"voc",
+	"ac3",
+	"m4v",
+	"m4p",
+	"m4b",
+	"f4v",
+	"f4p",
+	"f4b",
+	"f4a",
+	"mie",
+	"asf",
+	"ogm",
+	"ogx",
+	"mpc",
+	"arrow",
+	"shp",
+	"aac",
+	"mp1",
+	"it",
+	"s3m",
+	"xm",
+	"skp",
+	"avif",
+	"eps",
+	"lzh",
+	"pgp",
+	"asar",
+	"stl",
+	"chm",
+	"3mf",
+	"zst",
+	"jxl",
+	"vcf",
+	"jls",
+	"pst",
+	"dwg",
+	"parquet",
+	"class",
+	"arj",
+	"cpio",
+	"ace",
+	"avro",
+	"icc",
+	"fbx",
+	"vsdx",
+	"vtt",
+	"apk",
+	"drc",
+	"lz4",
+	"potx",
+	"xltx",
+	"dotx",
+	"xltm",
+	"ott",
+	"ots",
+	"otp",
+	"odg",
+	"otg",
+	"xlsm",
+	"docm",
+	"dotm",
+	"potm",
+	"pptm",
+	"jar",
+	"jmp",
+	"rm",
+	"sav",
+	"ppsm",
+	"ppsx",
+	"tar.gz",
+	"reg",
+	"dat",
+	"key",
+	"numbers",
+	"pages",
+	"iso"
+];
+const mimeTypes = [
+	"image/jpeg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+	"image/flif",
+	"image/x-xcf",
+	"image/x-canon-cr2",
+	"image/x-canon-cr3",
+	"image/tiff",
+	"image/bmp",
+	"image/vnd.ms-photo",
+	"image/vnd.adobe.photoshop",
+	"application/x-indesign",
+	"application/epub+zip",
+	"application/x-xpinstall",
+	"application/vnd.ms-powerpoint.slideshow.macroenabled.12",
+	"application/vnd.oasis.opendocument.text",
+	"application/vnd.oasis.opendocument.spreadsheet",
+	"application/vnd.oasis.opendocument.presentation",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	"application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+	"application/zip",
+	"application/x-tar",
+	"application/x-rar-compressed",
+	"application/gzip",
+	"application/x-bzip2",
+	"application/x-7z-compressed",
+	"application/x-apple-diskimage",
+	"application/vnd.apache.arrow.file",
+	"video/mp4",
+	"audio/midi",
+	"video/matroska",
+	"video/webm",
+	"video/quicktime",
+	"video/vnd.avi",
+	"audio/wav",
+	"audio/qcelp",
+	"audio/x-ms-asf",
+	"video/x-ms-asf",
+	"application/vnd.ms-asf",
+	"video/mpeg",
+	"video/3gpp",
+	"audio/mpeg",
+	"audio/mp4",
+	"video/ogg",
+	"audio/ogg",
+	"audio/ogg; codecs=opus",
+	"application/ogg",
+	"audio/flac",
+	"audio/ape",
+	"audio/wavpack",
+	"audio/amr",
+	"application/pdf",
+	"application/x-elf",
+	"application/x-mach-binary",
+	"application/x-msdownload",
+	"application/x-shockwave-flash",
+	"application/rtf",
+	"application/wasm",
+	"font/woff",
+	"font/woff2",
+	"application/vnd.ms-fontobject",
+	"font/ttf",
+	"font/otf",
+	"font/collection",
+	"image/x-icon",
+	"video/x-flv",
+	"application/postscript",
+	"application/eps",
+	"application/x-xz",
+	"application/x-sqlite3",
+	"application/x-nintendo-nes-rom",
+	"application/x-google-chrome-extension",
+	"application/vnd.ms-cab-compressed",
+	"application/x-deb",
+	"application/x-unix-archive",
+	"application/x-rpm",
+	"application/x-compress",
+	"application/lzip",
+	"application/x-cfb",
+	"application/x-mie",
+	"application/mxf",
+	"video/mp2t",
+	"application/x-blender",
+	"image/bpg",
+	"image/j2c",
+	"image/jp2",
+	"image/jpx",
+	"image/jpm",
+	"image/mj2",
+	"audio/aiff",
+	"audio/x-caf",
+	"application/xml",
+	"application/x-mobipocket-ebook",
+	"image/heif",
+	"image/heif-sequence",
+	"image/heic",
+	"image/heic-sequence",
+	"image/icns",
+	"image/ktx",
+	"application/dicom",
+	"audio/x-musepack",
+	"text/calendar",
+	"text/vcard",
+	"text/vtt",
+	"model/gltf-binary",
+	"application/vnd.tcpdump.pcap",
+	"audio/x-dsf",
+	"audio/x-dff",
+	"application/x-ms-shortcut",
+	"application/x-ft-apple.alias",
+	"audio/x-voc",
+	"audio/vnd.dolby.dd-raw",
+	"audio/x-m4a",
+	"image/apng",
+	"image/x-olympus-orf",
+	"image/x-sony-arw",
+	"image/x-adobe-dng",
+	"image/x-nikon-nef",
+	"image/x-panasonic-rw2",
+	"image/x-fujifilm-raf",
+	"video/x-m4v",
+	"video/3gpp2",
+	"application/x-esri-shape",
+	"audio/aac",
+	"audio/x-it",
+	"audio/x-s3m",
+	"audio/x-xm",
+	"video/MP1S",
+	"video/MP2P",
+	"application/vnd.sketchup.skp",
+	"image/avif",
+	"application/x-lzh-compressed",
+	"application/pgp-encrypted",
+	"application/x-asar",
+	"model/stl",
+	"application/vnd.ms-htmlhelp",
+	"model/3mf",
+	"image/jxl",
+	"application/zstd",
+	"image/jls",
+	"application/vnd.ms-outlook",
+	"image/vnd.dwg",
+	"application/vnd.apache.parquet",
+	"application/java-vm",
+	"application/x-arj",
+	"application/x-cpio",
+	"application/x-ace-compressed",
+	"application/avro",
+	"application/vnd.iccprofile",
+	"application/x-ft-fbx",
+	"application/vnd.visio",
+	"application/vnd.android.package-archive",
+	"application/x-ft-draco",
+	"application/x-lz4",
+	"application/vnd.openxmlformats-officedocument.presentationml.template",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.template",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+	"application/vnd.ms-excel.template.macroenabled.12",
+	"application/vnd.oasis.opendocument.text-template",
+	"application/vnd.oasis.opendocument.spreadsheet-template",
+	"application/vnd.oasis.opendocument.presentation-template",
+	"application/vnd.oasis.opendocument.graphics",
+	"application/vnd.oasis.opendocument.graphics-template",
+	"application/vnd.ms-excel.sheet.macroenabled.12",
+	"application/vnd.ms-word.document.macroenabled.12",
+	"application/vnd.ms-word.template.macroenabled.12",
+	"application/vnd.ms-powerpoint.template.macroenabled.12",
+	"application/vnd.ms-powerpoint.presentation.macroenabled.12",
+	"application/java-archive",
+	"application/vnd.rn-realmedia",
+	"application/x-spss-sav",
+	"application/x-ms-regedit",
+	"application/x-ft-windows-registry-hive",
+	"application/x-jmp-data",
+	"application/vnd.apple.keynote",
+	"application/vnd.apple.numbers",
+	"application/vnd.apple.pages",
+	"application/x-iso9660-image"
+];
+// node_modules/file-type/source/parser.js
+const maximumUntrustedSkipSizeInBytes = 16777216;
+var ParserHardLimitError = class extends Error {};
+function getSafeBound(value, maximum, reason) {
+	if (!Number.isFinite(value) || value < 0 || value > maximum) throw new ParserHardLimitError(`${reason} has invalid size ${value} (maximum ${maximum} bytes)`);
+	return value;
+}
+async function safeIgnore(tokenizer, length, { maximumLength = maximumUntrustedSkipSizeInBytes, reason = "skip" } = {}) {
+	const safeLength = getSafeBound(length, maximumLength, reason);
+	await tokenizer.ignore(safeLength);
+}
+async function safeReadBuffer(tokenizer, buffer, options, { maximumLength = buffer.length, reason = "read" } = {}) {
+	const safeLength = getSafeBound(options?.length ?? buffer.length, maximumLength, reason);
+	return tokenizer.readBuffer(buffer, {
+		...options,
+		length: safeLength
+	});
+}
+function checkBytes(buffer, headers, options) {
+	options = {
+		offset: 0,
+		...options
+	};
+	for (const [index, header] of headers.entries()) if (options.mask) {
+		if (header !== (options.mask[index] & buffer[index + options.offset])) return false;
+	} else if (header !== buffer[index + options.offset]) return false;
+	return true;
+}
+function hasUnknownFileSize(tokenizer) {
+	const fileSize = tokenizer.fileInfo.size;
+	return !Number.isFinite(fileSize) || fileSize === Number.MAX_SAFE_INTEGER;
+}
+function hasExceededUnknownSizeScanBudget(tokenizer, startOffset, maximumBytes) {
+	return hasUnknownFileSize(tokenizer) && tokenizer.position - startOffset > maximumBytes;
+}
+// node_modules/file-type/source/detectors/zip.js
+const maximumZipEntrySizeInBytes = 1048576;
+const maximumZipEntryCount = 1024;
+const maximumZipTextEntrySizeInBytes = maximumZipEntrySizeInBytes;
+const recoverableZipErrorMessages = /* @__PURE__ */ new Set([
+	"Unexpected signature",
+	"Encrypted ZIP",
+	"Expected Central-File-Header signature"
+]);
+const recoverableZipErrorMessagePrefixes = ["Unsupported ZIP compression method:", "Expected data-descriptor-signature at position "];
+const recoverableZipErrorCodes = /* @__PURE__ */ new Set([
+	"Z_BUF_ERROR",
+	"Z_DATA_ERROR",
+	"ERR_INVALID_STATE"
+]);
+function isRecoverableZipError(error) {
+	if (error instanceof EndOfStreamError) return true;
+	if (error instanceof ParserHardLimitError || error instanceof ZipLimitError) return true;
+	if (!(error instanceof Error)) return false;
+	if (error instanceof TypeError && error.message.startsWith("Failed to deflate ZIP entry:")) return true;
+	if (recoverableZipErrorMessages.has(error.message)) return true;
+	if (recoverableZipErrorCodes.has(error.code)) return true;
+	for (const prefix of recoverableZipErrorMessagePrefixes) if (error.message.startsWith(prefix)) return true;
+	return false;
+}
+function isZipScanLimitError(error) {
+	return error instanceof ZipLimitError && [
+		"maxTotalScanBytes",
+		"maxTotalDataDescriptorScanBytes",
+		"maxDataDescriptorScanBytes",
+		"maxSkippedEntrySize"
+	].includes(error.limit);
+}
+function canReadZipEntryForDetection(zipHeader, maximumSize = maximumZipEntrySizeInBytes) {
+	const sizes = [zipHeader.compressedSize, zipHeader.uncompressedSize];
+	for (const size of sizes) if (!Number.isFinite(size) || size < 0 || size > maximumSize) return false;
+	return true;
+}
+function createIWorkZipDetectionState() {
+	return {
+		hasDocumentEntry: false,
+		hasMasterSlideEntry: false,
+		hasTablesEntry: false,
+		hasCalculationEngineEntry: false
+	};
+}
+function updateIWorkZipDetectionStateFromFilename(iWorkState, filename) {
+	if (filename === "Index/Document.iwa") iWorkState.hasDocumentEntry = true;
+	if (filename.startsWith("Index/MasterSlide")) iWorkState.hasMasterSlideEntry = true;
+	if (filename.startsWith("Index/Tables/")) iWorkState.hasTablesEntry = true;
+	if (filename === "Index/CalculationEngine.iwa") iWorkState.hasCalculationEngineEntry = true;
+}
+function getIWorkFileTypeFromZipEntries(iWorkState) {
+	if (!iWorkState.hasDocumentEntry) return;
+	if (iWorkState.hasMasterSlideEntry) return {
+		ext: "key",
+		mime: "application/vnd.apple.keynote"
+	};
+	if (iWorkState.hasTablesEntry) return {
+		ext: "numbers",
+		mime: "application/vnd.apple.numbers"
+	};
+	return {
+		ext: "pages",
+		mime: "application/vnd.apple.pages"
+	};
+}
+function getFileTypeFromMimeType(mimeType) {
+	mimeType = mimeType.toLowerCase();
+	switch (mimeType) {
+		case "application/epub+zip": return {
+			ext: "epub",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.text": return {
+			ext: "odt",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.text-template": return {
+			ext: "ott",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.spreadsheet": return {
+			ext: "ods",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.spreadsheet-template": return {
+			ext: "ots",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.presentation": return {
+			ext: "odp",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.presentation-template": return {
+			ext: "otp",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.graphics": return {
+			ext: "odg",
+			mime: mimeType
+		};
+		case "application/vnd.oasis.opendocument.graphics-template": return {
+			ext: "otg",
+			mime: mimeType
+		};
+		case "application/vnd.openxmlformats-officedocument.presentationml.slideshow": return {
+			ext: "ppsx",
+			mime: mimeType
+		};
+		case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": return {
+			ext: "xlsx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-excel.sheet.macroenabled": return {
+			ext: "xlsm",
+			mime: "application/vnd.ms-excel.sheet.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.spreadsheetml.template": return {
+			ext: "xltx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-excel.template.macroenabled": return {
+			ext: "xltm",
+			mime: "application/vnd.ms-excel.template.macroenabled.12"
+		};
+		case "application/vnd.ms-powerpoint.slideshow.macroenabled": return {
+			ext: "ppsm",
+			mime: "application/vnd.ms-powerpoint.slideshow.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": return {
+			ext: "docx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-word.document.macroenabled": return {
+			ext: "docm",
+			mime: "application/vnd.ms-word.document.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.wordprocessingml.template": return {
+			ext: "dotx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-word.template.macroenabledtemplate": return {
+			ext: "dotm",
+			mime: "application/vnd.ms-word.template.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.presentationml.template": return {
+			ext: "potx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-powerpoint.template.macroenabled": return {
+			ext: "potm",
+			mime: "application/vnd.ms-powerpoint.template.macroenabled.12"
+		};
+		case "application/vnd.openxmlformats-officedocument.presentationml.presentation": return {
+			ext: "pptx",
+			mime: mimeType
+		};
+		case "application/vnd.ms-powerpoint.presentation.macroenabled": return {
+			ext: "pptm",
+			mime: "application/vnd.ms-powerpoint.presentation.macroenabled.12"
+		};
+		case "application/vnd.ms-visio.drawing": return {
+			ext: "vsdx",
+			mime: "application/vnd.visio"
+		};
+		case "application/vnd.ms-package.3dmanufacturing-3dmodel+xml": return {
+			ext: "3mf",
+			mime: "model/3mf"
+		};
+	}
+}
+function createOpenXmlZipDetectionState() {
+	return {
+		hasContentTypesEntry: false,
+		hasParsedContentTypesEntry: false,
+		isParsingContentTypes: false,
+		hasUnparseableContentTypes: false,
+		hasWordDirectory: false,
+		hasPresentationDirectory: false,
+		hasSpreadsheetDirectory: false,
+		hasThreeDimensionalModelEntry: false
+	};
+}
+function updateOpenXmlZipDetectionStateFromFilename(openXmlState, filename) {
+	if (filename.startsWith("word/")) openXmlState.hasWordDirectory = true;
+	if (filename.startsWith("ppt/")) openXmlState.hasPresentationDirectory = true;
+	if (filename.startsWith("xl/")) openXmlState.hasSpreadsheetDirectory = true;
+	if (filename.startsWith("3D/") && filename.endsWith(".model")) openXmlState.hasThreeDimensionalModelEntry = true;
+}
+function getOpenXmlFileTypeFromDirectoryNames(openXmlState) {
+	if (openXmlState.hasWordDirectory) return {
+		ext: "docx",
+		mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	};
+	if (openXmlState.hasPresentationDirectory) return {
+		ext: "pptx",
+		mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+	};
+	if (openXmlState.hasSpreadsheetDirectory) return {
+		ext: "xlsx",
+		mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	};
+	if (openXmlState.hasThreeDimensionalModelEntry) return {
+		ext: "3mf",
+		mime: "model/3mf"
+	};
+}
+function getOpenXmlFileTypeFromZipEntries(openXmlState) {
+	if (!openXmlState.hasContentTypesEntry || openXmlState.hasUnparseableContentTypes || openXmlState.isParsingContentTypes || openXmlState.hasParsedContentTypesEntry) return;
+	return getOpenXmlFileTypeFromDirectoryNames(openXmlState);
+}
+function getOpenXmlMimeTypeFromContentTypesXml(xmlContent) {
+	const endPosition = xmlContent.indexOf(".main+xml\"");
+	if (endPosition === -1) {
+		const mimeType = "application/vnd.ms-package.3dmanufacturing-3dmodel+xml";
+		if (xmlContent.includes(`ContentType="${mimeType}"`)) return mimeType;
+		return;
+	}
+	const truncatedContent = xmlContent.slice(0, endPosition);
+	const firstQuotePosition = truncatedContent.lastIndexOf("\"");
+	return truncatedContent.slice(firstQuotePosition + 1);
+}
+async function detectZip(tokenizer) {
+	let fileType;
+	const openXmlState = createOpenXmlZipDetectionState();
+	const iWorkState = createIWorkZipDetectionState();
+	try {
+		await new ZipHandler(tokenizer, {
+			useCentralDirectory: false,
+			allowTruncatedDataDescriptor: true,
+			maxEntryCount: maximumZipEntryCount,
+			maxTotalScanBytes: hasUnknownFileSize(tokenizer) ? maximumUntrustedSkipSizeInBytes : 1e400,
+			maxTotalDataDescriptorScanBytes: hasUnknownFileSize(tokenizer) ? 1e400 : maximumZipEntrySizeInBytes,
+			maxSkippedEntrySize: hasUnknownFileSize(tokenizer) ? maximumZipEntrySizeInBytes : 1e400,
+			maxDataDescriptorScanBytes: maximumZipEntrySizeInBytes,
+			maxCompressedSize: maximumZipTextEntrySizeInBytes,
+			maxUncompressedSize: maximumZipTextEntrySizeInBytes
+		}).unzip((zipHeader) => {
+			updateOpenXmlZipDetectionStateFromFilename(openXmlState, zipHeader.filename);
+			updateIWorkZipDetectionStateFromFilename(iWorkState, zipHeader.filename);
+			if (iWorkState.hasDocumentEntry && (iWorkState.hasMasterSlideEntry || iWorkState.hasTablesEntry)) {
+				fileType = getIWorkFileTypeFromZipEntries(iWorkState);
+				return { stop: true };
+			}
+			const isOpenXmlContentTypesEntry = zipHeader.filename === "[Content_Types].xml";
+			const openXmlFileTypeFromEntries = getOpenXmlFileTypeFromZipEntries(openXmlState);
+			if (!isOpenXmlContentTypesEntry && openXmlFileTypeFromEntries) {
+				fileType = openXmlFileTypeFromEntries;
+				return { stop: true };
+			}
+			switch (zipHeader.filename) {
+				case "META-INF/mozilla.rsa":
+					fileType = {
+						ext: "xpi",
+						mime: "application/x-xpinstall"
+					};
+					return { stop: true };
+				case "META-INF/MANIFEST.MF":
+					fileType = {
+						ext: "jar",
+						mime: "application/java-archive"
+					};
+					return { stop: true };
+				case "mimetype":
+					if (!canReadZipEntryForDetection(zipHeader, maximumZipTextEntrySizeInBytes)) return {};
+					return {
+						async handler(fileData) {
+							fileType = getFileTypeFromMimeType(new TextDecoder("utf-8").decode(fileData).trim());
+						},
+						stop: true
+					};
+				case "[Content_Types].xml":
+					openXmlState.hasContentTypesEntry = true;
+					if (!canReadZipEntryForDetection(zipHeader, maximumZipTextEntrySizeInBytes)) {
+						openXmlState.hasUnparseableContentTypes = true;
+						return {};
+					}
+					openXmlState.isParsingContentTypes = true;
+					return {
+						async handler(fileData) {
+							const mimeType = getOpenXmlMimeTypeFromContentTypesXml(new TextDecoder("utf-8").decode(fileData));
+							if (mimeType) fileType = getFileTypeFromMimeType(mimeType);
+							openXmlState.hasParsedContentTypesEntry = true;
+							openXmlState.isParsingContentTypes = false;
+						},
+						stop: true
+					};
+				default:
+					if (/classes\d*\.dex/v.test(zipHeader.filename)) {
+						fileType = {
+							ext: "apk",
+							mime: "application/vnd.android.package-archive"
+						};
+						return { stop: true };
+					}
+					return {};
+			}
+		});
+	} catch (error) {
+		if (!isRecoverableZipError(error)) throw error;
+		if (openXmlState.isParsingContentTypes) {
+			openXmlState.isParsingContentTypes = false;
+			openXmlState.hasUnparseableContentTypes = true;
+		}
+		if (!fileType && (error instanceof EndOfStreamError || error instanceof ParserHardLimitError || isZipScanLimitError(error)) && !openXmlState.hasContentTypesEntry) fileType = getOpenXmlFileTypeFromDirectoryNames(openXmlState);
+	}
+	const iWorkFileType = hasUnknownFileSize(tokenizer) && iWorkState.hasDocumentEntry && !iWorkState.hasMasterSlideEntry && !iWorkState.hasTablesEntry && !iWorkState.hasCalculationEngineEntry ? void 0 : getIWorkFileTypeFromZipEntries(iWorkState);
+	return fileType ?? getOpenXmlFileTypeFromZipEntries(openXmlState) ?? iWorkFileType ?? {
+		ext: "zip",
+		mime: "application/zip"
+	};
+}
+// node_modules/file-type/source/detectors/ebml.js
+const maximumEbmlDocumentTypeSizeInBytes = 64;
+const maximumEbmlElementPayloadSizeInBytes = 1048576;
+const maximumEbmlElementCount = 256;
+async function detectEbml(tokenizer) {
+	async function readField(input) {
+		const msb = await input.peekNumber(UINT8);
+		let mask = 128;
+		let ic = 0;
+		while (mask !== 0 && (msb & mask) === 0) {
+			++ic;
+			mask >>= 1;
+		}
+		const id = new Uint8Array(ic + 1);
+		await safeReadBuffer(input, id, void 0, {
+			maximumLength: id.length,
+			reason: "EBML field"
+		});
+		return id;
+	}
+	async function readElement(input) {
+		const idField = await readField(input);
+		const lengthField = await readField(input);
+		lengthField[0] ^= 128 >> lengthField.length - 1;
+		const nrLength = Math.min(6, lengthField.length);
+		const idView = new DataView(idField.buffer);
+		const lengthView = new DataView(lengthField.buffer, lengthField.length - nrLength, nrLength);
+		return {
+			id: getUintBE(idView),
+			len: getUintBE(lengthView)
+		};
+	}
+	const isUnknownFileSize = hasUnknownFileSize(tokenizer);
+	async function readChildren(header) {
+		let ebmlElementCount = 0;
+		while (header.remaining > 0) {
+			ebmlElementCount++;
+			if (ebmlElementCount > maximumEbmlElementCount) return;
+			if (hasExceededUnknownSizeScanBudget(tokenizer, ebmlScanStart, 16777216)) return;
+			const previousPosition = tokenizer.position;
+			const element = await readElement(header);
+			if (element.id === 17026) {
+				if (element.len > maximumEbmlDocumentTypeSizeInBytes) return;
+				const documentTypeLength = getSafeBound(element.len, maximumEbmlDocumentTypeSizeInBytes, "EBML DocType");
+				return (await header.readToken(new StringType(documentTypeLength))).split("\0", 1)[0];
+			}
+			if (isUnknownFileSize && (!Number.isFinite(element.len) || element.len < 0 || element.len > maximumEbmlElementPayloadSizeInBytes)) return;
+			await safeIgnore(header, element.len, {
+				maximumLength: isUnknownFileSize ? maximumEbmlElementPayloadSizeInBytes : tokenizer.fileInfo.size,
+				reason: "EBML payload"
+			});
+			if (tokenizer.position <= previousPosition) return;
+		}
+	}
+	const rootElement = await readElement(tokenizer);
+	const ebmlScanStart = tokenizer.position;
+	const header = createTokenizerView(tokenizer, rootElement.len);
+	let documentType;
+	try {
+		documentType = await readChildren(header);
+	} catch (error) {
+		if (error instanceof TokenizerBoundaryError) return;
+		throw error;
+	} finally {
+		await header.close();
+	}
+	switch (documentType) {
+		case "webm": return {
+			ext: "webm",
+			mime: "video/webm"
+		};
+		case "matroska": return {
+			ext: "mkv",
+			mime: "video/matroska"
+		};
+	}
+}
+// node_modules/file-type/source/detectors/png.js
+const maximumPngChunkCount = 512;
+const maximumPngStreamScanBudgetInBytes = 16777216;
+const maximumPngChunkSizeInBytes = 1048576;
+function isPngAncillaryChunk(type) {
+	return (type.codePointAt(0) & 32) !== 0;
+}
+async function detectPng(tokenizer) {
+	const pngFileType = {
+		ext: "png",
+		mime: "image/png"
+	};
+	const apngFileType = {
+		ext: "apng",
+		mime: "image/apng"
+	};
+	await tokenizer.ignore(8);
+	async function readChunkHeader() {
+		return {
+			length: await tokenizer.readToken(INT32_BE),
+			type: await tokenizer.readToken(new StringType(4, "latin1"))
+		};
+	}
+	const isUnknownPngStream = hasUnknownFileSize(tokenizer);
+	const pngScanStart = tokenizer.position;
+	let pngChunkCount = 0;
+	let hasSeenImageHeader = false;
+	do {
+		pngChunkCount++;
+		if (pngChunkCount > maximumPngChunkCount) break;
+		if (hasExceededUnknownSizeScanBudget(tokenizer, pngScanStart, maximumPngStreamScanBudgetInBytes)) break;
+		const previousPosition = tokenizer.position;
+		const chunk = await readChunkHeader();
+		if (chunk.length < 0) return;
+		if (chunk.type === "IHDR") {
+			if (chunk.length !== 13) return;
+			hasSeenImageHeader = true;
+		}
+		switch (chunk.type) {
+			case "IDAT": return pngFileType;
+			case "acTL": return apngFileType;
+			default:
+				if (!hasSeenImageHeader && chunk.type !== "CgBI") return;
+				if (isUnknownPngStream && chunk.length > maximumPngChunkSizeInBytes) return hasSeenImageHeader && isPngAncillaryChunk(chunk.type) ? pngFileType : void 0;
+				try {
+					await safeIgnore(tokenizer, chunk.length + 4, {
+						maximumLength: isUnknownPngStream ? 1048580 : tokenizer.fileInfo.size,
+						reason: "PNG chunk payload"
+					});
+				} catch (error) {
+					if (!isUnknownPngStream && (error instanceof ParserHardLimitError || error instanceof EndOfStreamError)) return pngFileType;
+					throw error;
+				}
+		}
+		if (tokenizer.position <= previousPosition) break;
+	} while (tokenizer.position + 8 < tokenizer.fileInfo.size);
+	return pngFileType;
+}
+// node_modules/file-type/source/detectors/asf.js
+const maximumAsfHeaderObjectCount = 512;
+const maximumAsfHeaderPayloadSizeInBytes = 1048576;
+async function detectAsf(tokenizer) {
+	let isMalformedAsf = false;
+	try {
+		async function readHeader() {
+			const guid = /* @__PURE__ */ new Uint8Array(16);
+			await safeReadBuffer(tokenizer, guid, void 0, {
+				maximumLength: guid.length,
+				reason: "ASF header GUID"
+			});
+			return {
+				id: guid,
+				size: Number(await tokenizer.readToken(UINT64_LE))
+			};
+		}
+		await safeIgnore(tokenizer, 30, {
+			maximumLength: 30,
+			reason: "ASF header prelude"
+		});
+		const isUnknownFileSize = hasUnknownFileSize(tokenizer);
+		const asfHeaderScanStart = tokenizer.position;
+		let asfHeaderObjectCount = 0;
+		while (tokenizer.position + 24 < tokenizer.fileInfo.size) {
+			asfHeaderObjectCount++;
+			if (asfHeaderObjectCount > maximumAsfHeaderObjectCount) break;
+			if (hasExceededUnknownSizeScanBudget(tokenizer, asfHeaderScanStart, 16777216)) break;
+			const previousPosition = tokenizer.position;
+			const header = await readHeader();
+			let payload = header.size - 24;
+			if (!Number.isFinite(payload) || payload < 0) {
+				isMalformedAsf = true;
+				break;
+			}
+			if (checkBytes(header.id, [
+				145,
+				7,
+				220,
+				183,
+				183,
+				169,
+				207,
+				17,
+				142,
+				230,
+				0,
+				192,
+				12,
+				32,
+				83,
+				101
+			])) {
+				const typeId = /* @__PURE__ */ new Uint8Array(16);
+				payload -= await safeReadBuffer(tokenizer, typeId, void 0, {
+					maximumLength: typeId.length,
+					reason: "ASF stream type GUID"
+				});
+				if (checkBytes(typeId, [
+					64,
+					158,
+					105,
+					248,
+					77,
+					91,
+					207,
+					17,
+					168,
+					253,
+					0,
+					128,
+					95,
+					92,
+					68,
+					43
+				])) return {
+					ext: "asf",
+					mime: "audio/x-ms-asf"
+				};
+				if (checkBytes(typeId, [
+					192,
+					239,
+					25,
+					188,
+					77,
+					91,
+					207,
+					17,
+					168,
+					253,
+					0,
+					128,
+					95,
+					92,
+					68,
+					43
+				])) return {
+					ext: "asf",
+					mime: "video/x-ms-asf"
+				};
+				break;
+			}
+			if (isUnknownFileSize && payload > maximumAsfHeaderPayloadSizeInBytes) {
+				isMalformedAsf = true;
+				break;
+			}
+			await safeIgnore(tokenizer, payload, {
+				maximumLength: isUnknownFileSize ? maximumAsfHeaderPayloadSizeInBytes : tokenizer.fileInfo.size,
+				reason: "ASF header payload"
+			});
+			if (tokenizer.position <= previousPosition) {
+				isMalformedAsf = true;
+				break;
+			}
+		}
+	} catch (error) {
+		if (error instanceof EndOfStreamError || error instanceof ParserHardLimitError) {
+			if (hasUnknownFileSize(tokenizer)) isMalformedAsf = true;
+		} else throw error;
+	}
+	if (isMalformedAsf) return;
+	return {
+		ext: "asf",
+		mime: "application/vnd.ms-asf"
+	};
+}
+// node_modules/file-type/source/index.js
+/**
+Primary entry point, Node.js specific entry point is index.js
+*/
+const reasonableDetectionSizeInBytes = 4100;
+const maximumMpegOffsetTolerance = 4096;
+const maximumNestedGzipDetectionSizeInBytes = maximumUntrustedSkipSizeInBytes;
+const maximumNestedGzipProbeDepth = 1;
+const unknownSizeGzipProbeTimeoutInMilliseconds = 100;
+const maximumId3HeaderSizeInBytes = maximumUntrustedSkipSizeInBytes;
+const maximumTiffTagCount = 512;
+const maximumDetectionReentryCount = 256;
+const maximumTiffStreamIfdOffsetInBytes = 1048576;
+const maximumTiffIfdOffsetInBytes = maximumUntrustedSkipSizeInBytes;
+function normalizeSampleSize(sampleSize) {
+	if (!Number.isFinite(sampleSize)) return reasonableDetectionSizeInBytes;
+	return Math.max(1, Math.trunc(sampleSize));
+}
+function normalizeMpegOffsetTolerance(mpegOffsetTolerance) {
+	if (!Number.isFinite(mpegOffsetTolerance)) return 0;
+	return Math.max(0, Math.min(maximumMpegOffsetTolerance, Math.trunc(mpegOffsetTolerance)));
+}
+function getKnownFileSizeOrMaximum(fileSize) {
+	if (!Number.isFinite(fileSize)) return Number.MAX_SAFE_INTEGER;
+	return Math.max(0, fileSize);
+}
+function importAtRuntime(specifier) {
+	return import(
+		/* @vite-ignore */
+		/* webpackIgnore: true */
+		specifier
+);
+}
+function toDefaultStream(stream) {
+	return stream.pipeThrough(new TransformStream());
+}
+function createByteLimitedReadableStream(stream, maximumBytes) {
+	const reader = stream.getReader();
+	let emittedBytes = 0;
+	let isSourceDone = false;
+	let isSourceCanceled = false;
+	const cancelSource = async (reason) => {
+		if (isSourceDone || isSourceCanceled) return;
+		isSourceCanceled = true;
+		await reader.cancel(reason);
+	};
+	return new ReadableStream({
+		async pull(controller) {
+			if (emittedBytes >= maximumBytes) {
+				controller.close();
+				await cancelSource();
+				return;
+			}
+			const { done, value } = await reader.read();
+			if (done || !value) {
+				isSourceDone = true;
+				controller.close();
+				return;
+			}
+			const remainingBytes = maximumBytes - emittedBytes;
+			if (value.length > remainingBytes) {
+				controller.enqueue(value.subarray(0, remainingBytes));
+				emittedBytes += remainingBytes;
+				controller.close();
+				await cancelSource();
+				return;
+			}
+			controller.enqueue(value);
+			emittedBytes += value.length;
+		},
+		async cancel(reason) {
+			await cancelSource(reason);
+		}
+	});
+}
+async function fileTypeFromBuffer(input, options) {
+	return new FileTypeParser(options).fromBuffer(input);
+}
+var FileTypeParser = class FileTypeParser {
+	buffer;
+	tokenizer;
+	detectionReentryCount;
+	constructor(options) {
+		const normalizedMpegOffsetTolerance = normalizeMpegOffsetTolerance(options?.mpegOffsetTolerance);
+		const maxBufferSize = options?.maxBufferSize ?? 1e400;
+		if (maxBufferSize !== 1e400 && (!Number.isSafeInteger(maxBufferSize) || maxBufferSize <= 0)) throw new RangeError("maxBufferSize must be a positive safe integer or Infinity");
+		this.options = {
+			...options,
+			mpegOffsetTolerance: normalizedMpegOffsetTolerance
+		};
+		this.detectors = [
+			...this.options.customDetectors ?? [],
+			{
+				id: "core",
+				detect: (tokenizer) => this.detectConfident(tokenizer)
+			},
+			{
+				id: "core.imprecise",
+				detect: (tokenizer) => this.detectImprecise(tokenizer)
+			}
+		];
+		this.tokenizerOptions = {
+			abortSignal: this.options.signal,
+			maxBufferSize
+		};
+		this.gzipProbeDepth = 0;
+	}
+	getTokenizerOptions() {
+		return { ...this.tokenizerOptions };
+	}
+	createTokenizerFromWebStream(stream) {
+		return fromWebStream(toDefaultStream(stream), this.getTokenizerOptions());
+	}
+	async parseTokenizer(tokenizer, detectionReentryCount = 0) {
+		this.detectionReentryCount = detectionReentryCount;
+		const initialPosition = tokenizer.position;
+		for (const detector of this.detectors) {
+			let fileType;
+			try {
+				fileType = await detector.detect(tokenizer);
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				if (error instanceof ParserHardLimitError) return;
+				throw error;
+			}
+			if (fileType) return fileType;
+			if (initialPosition !== tokenizer.position) return;
+		}
+	}
+	async fromTokenizer(tokenizer) {
+		try {
+			return await this.parseTokenizer(tokenizer);
+		} catch (error) {
+			this.options.signal?.throwIfAborted();
+			throw error;
+		} finally {
+			await tokenizer.close();
+		}
+	}
+	async fromBuffer(input) {
+		if (!(input instanceof Uint8Array || input instanceof ArrayBuffer)) throw new TypeError(`Expected the \`input\` argument to be of type \`Uint8Array\` or \`ArrayBuffer\`, got \`${typeof input}\``);
+		const buffer = input instanceof Uint8Array ? input : new Uint8Array(input);
+		if (!(buffer?.length > 1)) return;
+		return this.fromTokenizer(fromBuffer(buffer, this.getTokenizerOptions()));
+	}
+	async fromBlob(blob) {
+		this.options.signal?.throwIfAborted();
+		const tokenizer = fromBlob(blob, this.getTokenizerOptions());
+		return this.fromTokenizer(tokenizer);
+	}
+	async fromStream(stream) {
+		this.options.signal?.throwIfAborted();
+		const tokenizer = this.createTokenizerFromWebStream(stream);
+		return this.fromTokenizer(tokenizer);
+	}
+	async fromFile(path) {
+		this.options.signal?.throwIfAborted();
+		const { fromFile, NotRegularFileError } = await importAtRuntime("strtok3");
+		let tokenizer;
+		try {
+			tokenizer = await fromFile(path, {
+				...this.getTokenizerOptions(),
+				regularFileOnly: true
+			});
+		} catch (error) {
+			if (error instanceof NotRegularFileError) return;
+			throw error;
+		}
+		return this.fromTokenizer(tokenizer);
+	}
+	async toDetectionStream(stream, options) {
+		this.options.signal?.throwIfAborted();
+		const sampleSize = normalizeSampleSize(options?.sampleSize ?? 4100);
+		let detectedFileType;
+		let hasStreamEnded = false;
+		const reader = stream.getReader();
+		const { signal } = this.options;
+		const onAbort = () => {
+			reader.cancel(signal.reason).catch(() => {});
+		};
+		const chunks = [];
+		let totalSize = 0;
+		try {
+			signal?.addEventListener("abort", onAbort, { once: true });
+			signal?.throwIfAborted();
+			while (totalSize < sampleSize) {
+				const { value, done } = await reader.read();
+				signal?.throwIfAborted();
+				if (done || !value) {
+					hasStreamEnded = true;
+					break;
+				}
+				chunks.push(value);
+				totalSize += value.length;
+			}
+			if (!hasStreamEnded && totalSize === sampleSize) {
+				const { value, done } = await reader.read();
+				signal?.throwIfAborted();
+				if (done || !value) hasStreamEnded = true;
+				else {
+					chunks.push(value);
+					totalSize += value.length;
+				}
+			}
+		} finally {
+			signal?.removeEventListener("abort", onAbort);
+			reader.releaseLock();
+		}
+		if (totalSize > 0) {
+			const sample = chunks.length === 1 ? chunks[0] : concatUint8Arrays(chunks);
+			try {
+				detectedFileType = await this.fromBuffer(sample.subarray(0, sampleSize));
+			} catch (error) {
+				if (!(error instanceof EndOfStreamError)) throw error;
+				detectedFileType = void 0;
+			}
+			if (!hasStreamEnded && detectedFileType?.ext === "pages") detectedFileType = {
+				ext: "zip",
+				mime: "application/zip"
+			};
+		}
+		const transformStream = new TransformStream({
+			start(controller) {
+				for (const chunk of chunks) controller.enqueue(chunk);
+			},
+			transform(chunk, controller) {
+				controller.enqueue(chunk);
+			}
+		});
+		const newStream = stream.pipeThrough(transformStream);
+		newStream.fileType = detectedFileType;
+		return newStream;
+	}
+	async detectGzip(tokenizer) {
+		if (this.gzipProbeDepth >= maximumNestedGzipProbeDepth) return {
+			ext: "gz",
+			mime: "application/gzip"
+		};
+		const limitedInflatedStream = createByteLimitedReadableStream(new GzipHandler(tokenizer).inflate(), maximumNestedGzipDetectionSizeInBytes);
+		const hasUnknownSize = hasUnknownFileSize(tokenizer);
+		let timeout;
+		let probeSignal = this.options.signal;
+		let probeParser;
+		let compressedFileType;
+		if (hasUnknownSize) {
+			const timeoutController = new AbortController();
+			timeout = setTimeout(() => {
+				timeoutController.abort(new DOMException(`Operation timed out after ${unknownSizeGzipProbeTimeoutInMilliseconds} ms`, "TimeoutError"));
+			}, unknownSizeGzipProbeTimeoutInMilliseconds);
+			probeSignal = this.options.signal === void 0 ? timeoutController.signal : AbortSignal.any([this.options.signal, timeoutController.signal]);
+			probeParser = new FileTypeParser({
+				...this.options,
+				signal: probeSignal
+			});
+			probeParser.gzipProbeDepth = this.gzipProbeDepth + 1;
+		} else this.gzipProbeDepth++;
+		try {
+			compressedFileType = await (probeParser ?? this).fromStream(limitedInflatedStream);
+		} catch (error) {
+			if (error?.name === "AbortError" && !probeSignal?.aborted) throw error;
+		} finally {
+			clearTimeout(timeout);
+			if (!hasUnknownSize) this.gzipProbeDepth--;
+		}
+		this.options.signal?.throwIfAborted();
+		if (compressedFileType?.ext === "tar") return {
+			ext: "tar.gz",
+			mime: "application/gzip"
+		};
+		return {
+			ext: "gz",
+			mime: "application/gzip"
+		};
+	}
+	check(header, options) {
+		return checkBytes(this.buffer, header, options);
+	}
+	checkString(header, options) {
+		return this.check(stringToBytes(header, options?.encoding), options);
+	}
+	async detectConfident(tokenizer) {
+		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
+		if (tokenizer.fileInfo.size === void 0) tokenizer.fileInfo.size = Number.MAX_SAFE_INTEGER;
+		this.tokenizer = tokenizer;
+		if (hasUnknownFileSize(tokenizer)) {
+			await tokenizer.peekBuffer(this.buffer, {
+				length: 3,
+				mayBeLess: true
+			});
+			if (this.check([
+				31,
+				139,
+				8
+			])) return this.detectGzip(tokenizer);
+		}
+		await tokenizer.peekBuffer(this.buffer, {
+			length: 32,
+			mayBeLess: true
+		});
+		if (this.check([66, 77])) return {
+			ext: "bmp",
+			mime: "image/bmp"
+		};
+		if (this.check([11, 119])) return {
+			ext: "ac3",
+			mime: "audio/vnd.dolby.dd-raw"
+		};
+		if (this.check([120, 1])) return {
+			ext: "dmg",
+			mime: "application/x-apple-diskimage"
+		};
+		if (this.check([77, 90])) return {
+			ext: "exe",
+			mime: "application/x-msdownload"
+		};
+		if (this.check([37, 33])) {
+			await tokenizer.peekBuffer(this.buffer, {
+				length: 24,
+				mayBeLess: true
+			});
+			if (this.checkString("PS-Adobe-", { offset: 2 }) && this.checkString(" EPSF-", { offset: 14 })) return {
+				ext: "eps",
+				mime: "application/eps"
+			};
+			return {
+				ext: "ps",
+				mime: "application/postscript"
+			};
+		}
+		if (this.check([31, 160]) || this.check([31, 157])) return {
+			ext: "Z",
+			mime: "application/x-compress"
+		};
+		if (this.check([199, 113])) return {
+			ext: "cpio",
+			mime: "application/x-cpio"
+		};
+		if (this.check([96, 234])) return {
+			ext: "arj",
+			mime: "application/x-arj"
+		};
+		if (this.check([
+			239,
+			187,
+			191
+		])) {
+			if (this.detectionReentryCount >= maximumDetectionReentryCount) return;
+			this.detectionReentryCount++;
+			await this.tokenizer.ignore(3);
+			return this.detectConfident(tokenizer);
+		}
+		if (this.check([
+			71,
+			73,
+			70
+		])) return {
+			ext: "gif",
+			mime: "image/gif"
+		};
+		if (this.check([
+			73,
+			73,
+			188
+		])) return {
+			ext: "jxr",
+			mime: "image/vnd.ms-photo"
+		};
+		if (this.check([
+			31,
+			139,
+			8
+		])) return this.detectGzip(tokenizer);
+		if (this.check([
+			66,
+			90,
+			104
+		])) return {
+			ext: "bz2",
+			mime: "application/x-bzip2"
+		};
+		if (this.checkString("ID3")) {
+			await safeIgnore(tokenizer, 6, {
+				maximumLength: 6,
+				reason: "ID3 header prefix"
+			});
+			const id3HeaderLength = await tokenizer.readToken(uint32SyncSafeToken);
+			const isUnknownFileSize = hasUnknownFileSize(tokenizer);
+			if (!Number.isFinite(id3HeaderLength) || id3HeaderLength < 0 || isUnknownFileSize && (id3HeaderLength > maximumId3HeaderSizeInBytes || tokenizer.position + id3HeaderLength > maximumId3HeaderSizeInBytes)) return;
+			if (tokenizer.position + id3HeaderLength > tokenizer.fileInfo.size) {
+				if (isUnknownFileSize) return;
+				return {
+					ext: "mp3",
+					mime: "audio/mpeg"
+				};
+			}
+			try {
+				await safeIgnore(tokenizer, id3HeaderLength, {
+					maximumLength: isUnknownFileSize ? maximumId3HeaderSizeInBytes : tokenizer.fileInfo.size,
+					reason: "ID3 payload"
+				});
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				throw error;
+			}
+			if (this.detectionReentryCount >= maximumDetectionReentryCount) return;
+			this.detectionReentryCount++;
+			return this.parseTokenizer(tokenizer, this.detectionReentryCount);
+		}
+		if (this.checkString("MP+")) return {
+			ext: "mpc",
+			mime: "audio/x-musepack"
+		};
+		if ((this.buffer[0] === 67 || this.buffer[0] === 70) && this.check([87, 83], { offset: 1 })) return {
+			ext: "swf",
+			mime: "application/x-shockwave-flash"
+		};
+		if (this.check([
+			255,
+			216,
+			255
+		])) {
+			if (this.check([247], { offset: 3 })) return {
+				ext: "jls",
+				mime: "image/jls"
+			};
+			return {
+				ext: "jpg",
+				mime: "image/jpeg"
+			};
+		}
+		if (this.check([
+			79,
+			98,
+			106,
+			1
+		])) return {
+			ext: "avro",
+			mime: "application/avro"
+		};
+		if (this.checkString("FLIF")) return {
+			ext: "flif",
+			mime: "image/flif"
+		};
+		if (this.checkString("8BPS")) return {
+			ext: "psd",
+			mime: "image/vnd.adobe.photoshop"
+		};
+		if (this.checkString("MPCK")) return {
+			ext: "mpc",
+			mime: "audio/x-musepack"
+		};
+		if (this.checkString("FORM") && (this.checkString("AIFF", { offset: 8 }) || this.checkString("AIFC", { offset: 8 }))) return {
+			ext: "aif",
+			mime: "audio/aiff"
+		};
+		if (this.checkString("caff") && this.check([0, 1], { offset: 4 }) && this.checkString("desc", { offset: 8 })) return {
+			ext: "caf",
+			mime: "audio/x-caf"
+		};
+		if (this.checkString("icns", { offset: 0 })) return {
+			ext: "icns",
+			mime: "image/icns"
+		};
+		if (this.check([
+			80,
+			75,
+			3,
+			4
+		])) return detectZip(tokenizer);
+		if (this.checkString("OggS")) {
+			await tokenizer.ignore(28);
+			const type = /* @__PURE__ */ new Uint8Array(8);
+			await tokenizer.readBuffer(type);
+			if (checkBytes(type, [
+				79,
+				112,
+				117,
+				115,
+				72,
+				101,
+				97,
+				100
+			])) return {
+				ext: "opus",
+				mime: "audio/ogg; codecs=opus"
+			};
+			if (checkBytes(type, [
+				128,
+				116,
+				104,
+				101,
+				111,
+				114,
+				97
+			])) return {
+				ext: "ogv",
+				mime: "video/ogg"
+			};
+			if (checkBytes(type, [
+				1,
+				118,
+				105,
+				100,
+				101,
+				111,
+				0
+			])) return {
+				ext: "ogm",
+				mime: "video/ogg"
+			};
+			if (checkBytes(type, [
+				127,
+				70,
+				76,
+				65,
+				67
+			])) return {
+				ext: "oga",
+				mime: "audio/ogg"
+			};
+			if (checkBytes(type, [
+				83,
+				112,
+				101,
+				101,
+				120,
+				32,
+				32
+			])) return {
+				ext: "spx",
+				mime: "audio/ogg"
+			};
+			if (checkBytes(type, [
+				1,
+				118,
+				111,
+				114,
+				98,
+				105,
+				115
+			])) return {
+				ext: "ogg",
+				mime: "audio/ogg"
+			};
+			return {
+				ext: "ogx",
+				mime: "application/ogg"
+			};
+		}
+		if (this.check([80, 75]) && [
+			3,
+			5,
+			7
+		].includes(this.buffer[2]) && [
+			4,
+			6,
+			8
+		].includes(this.buffer[3])) return {
+			ext: "zip",
+			mime: "application/zip"
+		};
+		if (this.checkString("MThd")) return {
+			ext: "mid",
+			mime: "audio/midi"
+		};
+		if (this.checkString("wOFF") && (this.check([
+			0,
+			1,
+			0,
+			0
+		], { offset: 4 }) || this.checkString("OTTO", { offset: 4 }))) return {
+			ext: "woff",
+			mime: "font/woff"
+		};
+		if (this.checkString("wOF2") && (this.check([
+			0,
+			1,
+			0,
+			0
+		], { offset: 4 }) || this.checkString("OTTO", { offset: 4 }))) return {
+			ext: "woff2",
+			mime: "font/woff2"
+		};
+		if (this.check([
+			212,
+			195,
+			178,
+			161
+		]) || this.check([
+			161,
+			178,
+			195,
+			212
+		])) return {
+			ext: "pcap",
+			mime: "application/vnd.tcpdump.pcap"
+		};
+		if (this.checkString("DSD ")) return {
+			ext: "dsf",
+			mime: "audio/x-dsf"
+		};
+		if (this.checkString("LZIP")) return {
+			ext: "lz",
+			mime: "application/lzip"
+		};
+		if (this.checkString("fLaC")) return {
+			ext: "flac",
+			mime: "audio/flac"
+		};
+		if (this.check([
+			66,
+			80,
+			71,
+			251
+		])) return {
+			ext: "bpg",
+			mime: "image/bpg"
+		};
+		if (this.checkString("wvpk")) return {
+			ext: "wv",
+			mime: "audio/wavpack"
+		};
+		if (this.checkString("%PDF")) return {
+			ext: "pdf",
+			mime: "application/pdf"
+		};
+		if (this.check([
+			0,
+			97,
+			115,
+			109
+		])) return {
+			ext: "wasm",
+			mime: "application/wasm"
+		};
+		if (this.check([73, 73])) {
+			const fileType = await this.readTiffHeader(false);
+			if (fileType) return fileType;
+		}
+		if (this.check([77, 77])) {
+			const fileType = await this.readTiffHeader(true);
+			if (fileType) return fileType;
+		}
+		if (this.checkString("MAC ")) return {
+			ext: "ape",
+			mime: "audio/ape"
+		};
+		if (this.check([
+			26,
+			69,
+			223,
+			163
+		])) return detectEbml(tokenizer);
+		if (this.checkString("SQLi")) return {
+			ext: "sqlite",
+			mime: "application/x-sqlite3"
+		};
+		if (this.check([
+			78,
+			69,
+			83,
+			26
+		])) return {
+			ext: "nes",
+			mime: "application/x-nintendo-nes-rom"
+		};
+		if (this.checkString("Cr24")) return {
+			ext: "crx",
+			mime: "application/x-google-chrome-extension"
+		};
+		if (this.checkString("MSCF") || this.checkString("ISc(")) return {
+			ext: "cab",
+			mime: "application/vnd.ms-cab-compressed"
+		};
+		if (this.check([
+			237,
+			171,
+			238,
+			219
+		])) return {
+			ext: "rpm",
+			mime: "application/x-rpm"
+		};
+		if (this.check([
+			197,
+			208,
+			211,
+			198
+		])) return {
+			ext: "eps",
+			mime: "application/eps"
+		};
+		if (this.check([
+			40,
+			181,
+			47,
+			253
+		])) return {
+			ext: "zst",
+			mime: "application/zstd"
+		};
+		if (this.check([
+			127,
+			69,
+			76,
+			70
+		])) return {
+			ext: "elf",
+			mime: "application/x-elf"
+		};
+		if (this.check([
+			33,
+			66,
+			68,
+			78
+		])) return {
+			ext: "pst",
+			mime: "application/vnd.ms-outlook"
+		};
+		if (this.checkString("PAR1") || this.checkString("PARE")) return {
+			ext: "parquet",
+			mime: "application/vnd.apache.parquet"
+		};
+		if (this.checkString("ttcf")) return {
+			ext: "ttc",
+			mime: "font/collection"
+		};
+		if (this.check([
+			254,
+			237,
+			250,
+			206
+		]) || this.check([
+			254,
+			237,
+			250,
+			207
+		]) || this.check([
+			206,
+			250,
+			237,
+			254
+		]) || this.check([
+			207,
+			250,
+			237,
+			254
+		])) return {
+			ext: "macho",
+			mime: "application/x-mach-binary"
+		};
+		if (this.check([
+			4,
+			34,
+			77,
+			24
+		])) return {
+			ext: "lz4",
+			mime: "application/x-lz4"
+		};
+		if (this.checkString("regf")) return {
+			ext: "dat",
+			mime: "application/x-ft-windows-registry-hive"
+		};
+		if (this.checkString("$FL2") || this.checkString("$FL3")) return {
+			ext: "sav",
+			mime: "application/x-spss-sav"
+		};
+		if (this.check([
+			79,
+			84,
+			84,
+			79,
+			0
+		])) return {
+			ext: "otf",
+			mime: "font/otf"
+		};
+		if (this.checkString("#!AMR")) return {
+			ext: "amr",
+			mime: "audio/amr"
+		};
+		if (this.checkString(String.raw`{\rtf`)) return {
+			ext: "rtf",
+			mime: "application/rtf"
+		};
+		if (this.check([
+			70,
+			76,
+			86,
+			1
+		])) return {
+			ext: "flv",
+			mime: "video/x-flv"
+		};
+		if (this.checkString("IMPM")) return {
+			ext: "it",
+			mime: "audio/x-it"
+		};
+		if (this.checkString("-lh0-", { offset: 2 }) || this.checkString("-lh1-", { offset: 2 }) || this.checkString("-lh2-", { offset: 2 }) || this.checkString("-lh3-", { offset: 2 }) || this.checkString("-lh4-", { offset: 2 }) || this.checkString("-lh5-", { offset: 2 }) || this.checkString("-lh6-", { offset: 2 }) || this.checkString("-lh7-", { offset: 2 }) || this.checkString("-lzs-", { offset: 2 }) || this.checkString("-lz4-", { offset: 2 }) || this.checkString("-lz5-", { offset: 2 }) || this.checkString("-lhd-", { offset: 2 })) return {
+			ext: "lzh",
+			mime: "application/x-lzh-compressed"
+		};
+		if (this.check([
+			0,
+			0,
+			1,
+			186
+		])) {
+			if (this.check([33], {
+				offset: 4,
+				mask: [241]
+			})) return {
+				ext: "mpg",
+				mime: "video/MP1S"
+			};
+			if (this.check([68], {
+				offset: 4,
+				mask: [196]
+			})) return {
+				ext: "mpg",
+				mime: "video/MP2P"
+			};
+		}
+		if (this.checkString("ITSF")) return {
+			ext: "chm",
+			mime: "application/vnd.ms-htmlhelp"
+		};
+		if (this.check([
+			202,
+			254,
+			186,
+			190
+		])) {
+			const machOArchitectureCount = UINT32_BE.get(this.buffer, 4);
+			if (machOArchitectureCount > 0 && machOArchitectureCount <= 30) return {
+				ext: "macho",
+				mime: "application/x-mach-binary"
+			};
+			if (UINT16_BE.get(this.buffer, 6) > 30) return {
+				ext: "class",
+				mime: "application/java-vm"
+			};
+		}
+		if (this.checkString(".RMF")) return {
+			ext: "rm",
+			mime: "application/vnd.rn-realmedia"
+		};
+		if (this.checkString("DRACO")) return {
+			ext: "drc",
+			mime: "application/x-ft-draco"
+		};
+		if (this.check([
+			253,
+			55,
+			122,
+			88,
+			90,
+			0
+		])) return {
+			ext: "xz",
+			mime: "application/x-xz"
+		};
+		if (this.checkString("<?xml ")) return {
+			ext: "xml",
+			mime: "application/xml"
+		};
+		if (this.check([
+			55,
+			122,
+			188,
+			175,
+			39,
+			28
+		])) return {
+			ext: "7z",
+			mime: "application/x-7z-compressed"
+		};
+		if (this.check([
+			82,
+			97,
+			114,
+			33,
+			26,
+			7
+		]) && (this.buffer[6] === 0 || this.buffer[6] === 1)) return {
+			ext: "rar",
+			mime: "application/x-rar-compressed"
+		};
+		if (this.checkString("solid ")) return {
+			ext: "stl",
+			mime: "model/stl"
+		};
+		if (this.checkString("AC")) {
+			const version = new StringType(4, "latin1").get(this.buffer, 2);
+			if (/^\d+$/v.test(version) && version >= 1e3 && version <= 1050) return {
+				ext: "dwg",
+				mime: "image/vnd.dwg"
+			};
+		}
+		if (this.checkString("070701") || this.checkString("070702") || this.checkString("070707")) return {
+			ext: "cpio",
+			mime: "application/x-cpio"
+		};
+		if (this.checkString("BLENDER")) return {
+			ext: "blend",
+			mime: "application/x-blender"
+		};
+		if (this.checkString("!<arch>")) {
+			await tokenizer.ignore(8);
+			if (await tokenizer.readToken(new StringType(13, "ascii")) === "debian-binary") return {
+				ext: "deb",
+				mime: "application/x-deb"
+			};
+			return {
+				ext: "ar",
+				mime: "application/x-unix-archive"
+			};
+		}
+		if (this.checkString("WEBVTT") && [
+			"\n",
+			"\r",
+			"	",
+			" ",
+			"\0"
+		].some((char7) => this.checkString(char7, { offset: 6 }))) return {
+			ext: "vtt",
+			mime: "text/vtt"
+		};
+		if (this.check([
+			137,
+			80,
+			78,
+			71,
+			13,
+			10,
+			26,
+			10
+		])) return detectPng(tokenizer);
+		if (this.check([
+			65,
+			82,
+			82,
+			79,
+			87,
+			49,
+			0,
+			0
+		])) return {
+			ext: "arrow",
+			mime: "application/vnd.apache.arrow.file"
+		};
+		if (this.check([
+			103,
+			108,
+			84,
+			70,
+			2,
+			0,
+			0,
+			0
+		])) return {
+			ext: "glb",
+			mime: "model/gltf-binary"
+		};
+		if (this.check([
+			102,
+			114,
+			101,
+			101
+		], { offset: 4 }) || this.check([
+			109,
+			100,
+			97,
+			116
+		], { offset: 4 }) || this.check([
+			109,
+			111,
+			111,
+			118
+		], { offset: 4 }) || this.check([
+			119,
+			105,
+			100,
+			101
+		], { offset: 4 })) return {
+			ext: "mov",
+			mime: "video/quicktime"
+		};
+		if (this.check([
+			73,
+			73,
+			82,
+			79,
+			8,
+			0,
+			0,
+			0,
+			24
+		])) return {
+			ext: "orf",
+			mime: "image/x-olympus-orf"
+		};
+		if (this.checkString("gimp xcf ")) return {
+			ext: "xcf",
+			mime: "image/x-xcf"
+		};
+		if (this.checkString("ftyp", { offset: 4 }) && (this.buffer[8] & 96) !== 0) {
+			const brandMajor = new StringType(4, "latin1").get(this.buffer, 8).replace("\0", " ").trim();
+			switch (brandMajor) {
+				case "avif":
+				case "avis": return {
+					ext: "avif",
+					mime: "image/avif"
+				};
+				case "mif1": return {
+					ext: "heic",
+					mime: "image/heif"
+				};
+				case "msf1": return {
+					ext: "heic",
+					mime: "image/heif-sequence"
+				};
+				case "heic":
+				case "heix": return {
+					ext: "heic",
+					mime: "image/heic"
+				};
+				case "hevc":
+				case "hevx": return {
+					ext: "heic",
+					mime: "image/heic-sequence"
+				};
+				case "qt": return {
+					ext: "mov",
+					mime: "video/quicktime"
+				};
+				case "M4V":
+				case "M4VH":
+				case "M4VP": return {
+					ext: "m4v",
+					mime: "video/x-m4v"
+				};
+				case "M4P": return {
+					ext: "m4p",
+					mime: "video/mp4"
+				};
+				case "M4B": return {
+					ext: "m4b",
+					mime: "audio/mp4"
+				};
+				case "M4A": return {
+					ext: "m4a",
+					mime: "audio/x-m4a"
+				};
+				case "F4V": return {
+					ext: "f4v",
+					mime: "video/mp4"
+				};
+				case "F4P": return {
+					ext: "f4p",
+					mime: "video/mp4"
+				};
+				case "F4A": return {
+					ext: "f4a",
+					mime: "audio/mp4"
+				};
+				case "F4B": return {
+					ext: "f4b",
+					mime: "audio/mp4"
+				};
+				case "crx": return {
+					ext: "cr3",
+					mime: "image/x-canon-cr3"
+				};
+				default:
+					if (brandMajor.startsWith("3g")) {
+						if (brandMajor.startsWith("3g2")) return {
+							ext: "3g2",
+							mime: "video/3gpp2"
+						};
+						return {
+							ext: "3gp",
+							mime: "video/3gpp"
+						};
+					}
+					return {
+						ext: "mp4",
+						mime: "video/mp4"
+					};
+			}
+		}
+		if (this.checkString("REGEDIT4\r\n")) return {
+			ext: "reg",
+			mime: "application/x-ms-regedit"
+		};
+		if (this.check([
+			82,
+			73,
+			70,
+			70
+		])) {
+			if (this.checkString("WEBP", { offset: 8 })) return {
+				ext: "webp",
+				mime: "image/webp"
+			};
+			if (this.check([
+				65,
+				86,
+				73
+			], { offset: 8 })) return {
+				ext: "avi",
+				mime: "video/vnd.avi"
+			};
+			if (this.check([
+				87,
+				65,
+				86,
+				69
+			], { offset: 8 })) return {
+				ext: "wav",
+				mime: "audio/wav"
+			};
+			if (this.check([
+				81,
+				76,
+				67,
+				77
+			], { offset: 8 })) return {
+				ext: "qcp",
+				mime: "audio/qcelp"
+			};
+		}
+		if (this.check([
+			73,
+			73,
+			85,
+			0,
+			24,
+			0,
+			0,
+			0,
+			136,
+			231,
+			116,
+			216
+		])) return {
+			ext: "rw2",
+			mime: "image/x-panasonic-rw2"
+		};
+		if (this.check([
+			48,
+			38,
+			178,
+			117,
+			142,
+			102,
+			207,
+			17,
+			166,
+			217
+		])) return detectAsf(tokenizer);
+		if (this.check([
+			171,
+			75,
+			84,
+			88,
+			32,
+			49,
+			49,
+			187,
+			13,
+			10,
+			26,
+			10
+		])) return {
+			ext: "ktx",
+			mime: "image/ktx"
+		};
+		if ((this.check([
+			126,
+			16,
+			4
+		]) || this.check([
+			126,
+			24,
+			4
+		])) && this.check([
+			48,
+			77,
+			73,
+			69
+		], { offset: 4 })) return {
+			ext: "mie",
+			mime: "application/x-mie"
+		};
+		if (this.check([
+			39,
+			10,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		], { offset: 2 })) return {
+			ext: "shp",
+			mime: "application/x-esri-shape"
+		};
+		if (this.check([
+			255,
+			79,
+			255,
+			81
+		])) return {
+			ext: "j2c",
+			mime: "image/j2c"
+		};
+		if (this.check([
+			0,
+			0,
+			0,
+			12,
+			106,
+			80,
+			32,
+			32,
+			13,
+			10,
+			135,
+			10
+		])) {
+			await tokenizer.ignore(20);
+			switch (await tokenizer.readToken(new StringType(4, "ascii"))) {
+				case "jp2 ": return {
+					ext: "jp2",
+					mime: "image/jp2"
+				};
+				case "jpx ": return {
+					ext: "jpx",
+					mime: "image/jpx"
+				};
+				case "jpm ": return {
+					ext: "jpm",
+					mime: "image/jpm"
+				};
+				case "mjp2": return {
+					ext: "mj2",
+					mime: "image/mj2"
+				};
+				default: return;
+			}
+		}
+		if (this.check([255, 10]) || this.check([
+			0,
+			0,
+			0,
+			12,
+			74,
+			88,
+			76,
+			32,
+			13,
+			10,
+			135,
+			10
+		])) return {
+			ext: "jxl",
+			mime: "image/jxl"
+		};
+		if (this.check([254, 255])) {
+			if (this.checkString("<?xml ", {
+				offset: 2,
+				encoding: "utf-16be"
+			})) return {
+				ext: "xml",
+				mime: "application/xml"
+			};
+			return;
+		}
+		if (this.check([
+			208,
+			207,
+			17,
+			224,
+			161,
+			177,
+			26,
+			225
+		])) return {
+			ext: "cfb",
+			mime: "application/x-cfb"
+		};
+		if (this.checkString("FRM8") && this.checkString("DSD ", { offset: 12 })) return {
+			ext: "dff",
+			mime: "audio/x-dff"
+		};
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(256, tokenizer.fileInfo.size),
+			mayBeLess: true
+		});
+		if (this.check([
+			97,
+			99,
+			115,
+			112
+		], { offset: 36 })) return {
+			ext: "icc",
+			mime: "application/vnd.iccprofile"
+		};
+		if (this.checkString("**ACE", { offset: 7 }) && this.checkString("**", { offset: 12 })) return {
+			ext: "ace",
+			mime: "application/x-ace-compressed"
+		};
+		if (this.checkString("BEGIN:")) {
+			if (this.checkString("VCARD", { offset: 6 })) return {
+				ext: "vcf",
+				mime: "text/vcard"
+			};
+			if (this.checkString("VCALENDAR", { offset: 6 })) return {
+				ext: "ics",
+				mime: "text/calendar"
+			};
+		}
+		if (this.checkString("FUJIFILMCCD-RAW")) return {
+			ext: "raf",
+			mime: "image/x-fujifilm-raf"
+		};
+		if (this.checkString("Extended Module:")) return {
+			ext: "xm",
+			mime: "audio/x-xm"
+		};
+		if (this.checkString("Creative Voice File")) return {
+			ext: "voc",
+			mime: "audio/x-voc"
+		};
+		if (this.check([
+			4,
+			0,
+			0,
+			0
+		]) && this.buffer.length >= 16) {
+			const jsonSize = new DataView(this.buffer.buffer).getUint32(12, true);
+			if (jsonSize > 12 && this.buffer.length >= jsonSize + 16) try {
+				const header = new TextDecoder().decode(this.buffer.subarray(16, jsonSize + 16));
+				if (JSON.parse(header).files) return {
+					ext: "asar",
+					mime: "application/x-asar"
+				};
+			} catch {}
+		}
+		if (this.check([
+			6,
+			14,
+			43,
+			52,
+			2,
+			5,
+			1,
+			1,
+			13,
+			1,
+			2,
+			1,
+			1,
+			2
+		])) return {
+			ext: "mxf",
+			mime: "application/mxf"
+		};
+		if (this.checkString("SCRM", { offset: 44 })) return {
+			ext: "s3m",
+			mime: "audio/x-s3m"
+		};
+		if (this.check([71]) && this.check([71], { offset: 188 })) return {
+			ext: "mts",
+			mime: "video/mp2t"
+		};
+		if (this.check([71], { offset: 4 }) && this.check([71], { offset: 196 })) return {
+			ext: "mts",
+			mime: "video/mp2t"
+		};
+		if (this.check([
+			66,
+			79,
+			79,
+			75,
+			77,
+			79,
+			66,
+			73
+		], { offset: 60 })) return {
+			ext: "mobi",
+			mime: "application/x-mobipocket-ebook"
+		};
+		if (this.check([
+			68,
+			73,
+			67,
+			77
+		], { offset: 128 })) return {
+			ext: "dcm",
+			mime: "application/dicom"
+		};
+		if (this.check([
+			76,
+			0,
+			0,
+			0,
+			1,
+			20,
+			2,
+			0,
+			0,
+			0,
+			0,
+			0,
+			192,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			70
+		])) return {
+			ext: "lnk",
+			mime: "application/x-ms-shortcut"
+		};
+		if (this.check([
+			98,
+			111,
+			111,
+			107,
+			0,
+			0,
+			0,
+			0,
+			109,
+			97,
+			114,
+			107,
+			0,
+			0,
+			0,
+			0
+		])) return {
+			ext: "alias",
+			mime: "application/x-ft-apple.alias"
+		};
+		if (this.checkString("Kaydara FBX Binary  \0")) return {
+			ext: "fbx",
+			mime: "application/x-ft-fbx"
+		};
+		if (this.check([76, 80], { offset: 34 }) && (this.check([
+			0,
+			0,
+			1
+		], { offset: 8 }) || this.check([
+			1,
+			0,
+			2
+		], { offset: 8 }) || this.check([
+			2,
+			0,
+			2
+		], { offset: 8 }))) return {
+			ext: "eot",
+			mime: "application/vnd.ms-fontobject"
+		};
+		if (this.check([
+			6,
+			6,
+			237,
+			245,
+			216,
+			29,
+			70,
+			229,
+			189,
+			49,
+			239,
+			231,
+			254,
+			116,
+			183,
+			29
+		])) return {
+			ext: "indd",
+			mime: "application/x-indesign"
+		};
+		if (this.check([
+			255,
+			255,
+			0,
+			0,
+			7,
+			0,
+			0,
+			0,
+			4,
+			0,
+			0,
+			0,
+			1,
+			0,
+			1,
+			0
+		]) || this.check([
+			0,
+			0,
+			255,
+			255,
+			0,
+			0,
+			0,
+			7,
+			0,
+			0,
+			0,
+			4,
+			0,
+			1,
+			0,
+			1
+		])) return {
+			ext: "jmp",
+			mime: "application/x-jmp-data"
+		};
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(512, tokenizer.fileInfo.size),
+			mayBeLess: true
+		});
+		if (this.checkString("ustar", { offset: 257 }) && (this.checkString("\0", { offset: 262 }) || this.checkString(" ", { offset: 262 })) || this.check([
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		], { offset: 257 }) && tarHeaderChecksumMatches(this.buffer)) return {
+			ext: "tar",
+			mime: "application/x-tar"
+		};
+		if (this.check([255, 254])) {
+			const encoding = "utf-16le";
+			if (this.checkString("<?xml ", {
+				offset: 2,
+				encoding
+			})) return {
+				ext: "xml",
+				mime: "application/xml"
+			};
+			if (this.check([255, 14], { offset: 2 }) && this.checkString("SketchUp Model", {
+				offset: 4,
+				encoding
+			})) return {
+				ext: "skp",
+				mime: "application/vnd.sketchup.skp"
+			};
+			if (this.checkString("Windows Registry Editor Version 5.00\r\n", {
+				offset: 2,
+				encoding
+			})) return {
+				ext: "reg",
+				mime: "application/x-ms-regedit"
+			};
+			return;
+		}
+		if (this.checkString("-----BEGIN PGP MESSAGE-----")) return {
+			ext: "pgp",
+			mime: "application/pgp-encrypted"
+		};
+		const isoStandardIdentifierOffset = 32769;
+		const isoStandardIdentifierLength = 5;
+		if (tokenizer.supportsRandomAccess() && tokenizer.fileInfo.size >= 32774) {
+			const isoStandardIdentifier = new Uint8Array(isoStandardIdentifierLength);
+			await tokenizer.peekBuffer(isoStandardIdentifier, {
+				position: isoStandardIdentifierOffset,
+				length: isoStandardIdentifierLength,
+				mayBeLess: true
+			});
+			if (checkBytes(isoStandardIdentifier, stringToBytes("CD001"))) return {
+				ext: "iso",
+				mime: "application/x-iso9660-image"
+			};
+		}
+	}
+	async detectImprecise(tokenizer) {
+		this.buffer = new Uint8Array(reasonableDetectionSizeInBytes);
+		const fileSize = getKnownFileSizeOrMaximum(tokenizer.fileInfo.size);
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(8, fileSize),
+			mayBeLess: true
+		});
+		if (this.check([
+			0,
+			0,
+			1,
+			186
+		]) || this.check([
+			0,
+			0,
+			1,
+			179
+		])) return {
+			ext: "mpg",
+			mime: "video/mpeg"
+		};
+		if (this.check([
+			0,
+			1,
+			0,
+			0,
+			0
+		])) return {
+			ext: "ttf",
+			mime: "font/ttf"
+		};
+		if (this.check([
+			0,
+			0,
+			1,
+			0
+		])) return {
+			ext: "ico",
+			mime: "image/x-icon"
+		};
+		if (this.check([
+			0,
+			0,
+			2,
+			0
+		])) return {
+			ext: "cur",
+			mime: "image/x-icon"
+		};
+		await tokenizer.peekBuffer(this.buffer, {
+			length: Math.min(4 + this.options.mpegOffsetTolerance, fileSize),
+			mayBeLess: true
+		});
+		if (this.buffer.length >= 4 + this.options.mpegOffsetTolerance) for (let depth = 0; depth <= this.options.mpegOffsetTolerance; ++depth) {
+			const type = this.scanMpeg(depth);
+			if (type) return type;
+		}
+	}
+	async readTiffTag(isBigEndian) {
+		const tagId = await this.tokenizer.readToken(isBigEndian ? UINT16_BE : UINT16_LE);
+		await this.tokenizer.ignore(10);
+		switch (tagId) {
+			case 50341: return {
+				ext: "arw",
+				mime: "image/x-sony-arw"
+			};
+			case 50706: return {
+				ext: "dng",
+				mime: "image/x-adobe-dng"
+			};
+		}
+	}
+	async readTiffIFD(isBigEndian) {
+		const numberOfTags = await this.tokenizer.readToken(isBigEndian ? UINT16_BE : UINT16_LE);
+		if (numberOfTags > maximumTiffTagCount) return;
+		if (hasUnknownFileSize(this.tokenizer) && 2 + numberOfTags * 12 > maximumTiffIfdOffsetInBytes) return;
+		for (let n = 0; n < numberOfTags; ++n) {
+			const fileType = await this.readTiffTag(isBigEndian);
+			if (fileType) return fileType;
+		}
+	}
+	async readTiffHeader(isBigEndian) {
+		const tiffFileType = {
+			ext: "tif",
+			mime: "image/tiff"
+		};
+		const version = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 2);
+		const ifdOffset = (isBigEndian ? UINT32_BE : UINT32_LE).get(this.buffer, 4);
+		if (version === 42) {
+			if (ifdOffset >= 6) {
+				if (this.checkString("CR", { offset: 8 })) return {
+					ext: "cr2",
+					mime: "image/x-canon-cr2"
+				};
+				if (ifdOffset >= 8) {
+					const someId1 = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 8);
+					const someId2 = (isBigEndian ? UINT16_BE : UINT16_LE).get(this.buffer, 10);
+					if (someId1 === 28 && someId2 === 254 || someId1 === 31 && someId2 === 11) return {
+						ext: "nef",
+						mime: "image/x-nikon-nef"
+					};
+				}
+			}
+			if (hasUnknownFileSize(this.tokenizer) && ifdOffset > maximumTiffStreamIfdOffsetInBytes) return tiffFileType;
+			const maximumTiffOffset = hasUnknownFileSize(this.tokenizer) ? maximumTiffIfdOffsetInBytes : this.tokenizer.fileInfo.size;
+			try {
+				await safeIgnore(this.tokenizer, ifdOffset, {
+					maximumLength: maximumTiffOffset,
+					reason: "TIFF IFD offset"
+				});
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				throw error;
+			}
+			let fileType;
+			try {
+				fileType = await this.readTiffIFD(isBigEndian);
+			} catch (error) {
+				if (error instanceof EndOfStreamError) return;
+				throw error;
+			}
+			return fileType ?? tiffFileType;
+		}
+		if (version === 43) return tiffFileType;
+	}
+	/**
+	Scan check MPEG 1 or 2 Layer 3 header, or 'layer 0' for ADTS (MPEG sync-word 0xFFE).
+	
+	@param {number} offset - Offset to scan for sync-preamble.
+	@returns {{ext: string, mime: string} | undefined} The detected file type, if any.
+	*/
+	scanMpeg(offset) {
+		if (this.check([255, 224], {
+			offset,
+			mask: [255, 224]
+		})) {
+			if (this.check([16], {
+				offset: offset + 1,
+				mask: [22]
+			})) return {
+				ext: "aac",
+				mime: "audio/aac"
+			};
+			if (this.check([255, 254], { offset })) return;
+			if (this.check([8], {
+				offset: offset + 1,
+				mask: [24]
+			})) return;
+			if (this.check([240], {
+				offset: offset + 2,
+				mask: [240]
+			})) return;
+			if (this.check([12], {
+				offset: offset + 2,
+				mask: [12]
+			})) return;
+			if (this.check([2], {
+				offset: offset + 1,
+				mask: [6]
+			})) return {
+				ext: "mp3",
+				mime: "audio/mpeg"
+			};
+			if (this.check([4], {
+				offset: offset + 1,
+				mask: [6]
+			})) return {
+				ext: "mp2",
+				mime: "audio/mpeg"
+			};
+			if (this.check([6], {
+				offset: offset + 1,
+				mask: [6]
+			})) return {
+				ext: "mp1",
+				mime: "audio/mpeg"
+			};
+		}
+	}
+};
+new Set(extensions);
+new Set(mimeTypes);
 // src/sync/asset-files.js
 const MAX_FILE_KIB = 5e4;
 const MERMAID = "mermaid";
@@ -107381,21 +107298,6 @@ function resolveRepoTag(configuration, repository) {
 	return repoTag;
 }
 /**
-* Creates the renderer of the Mermaid diagrams, with Chrome or with Kroki.
-* @returns {{render: (source: string) => Promise<Buffer>, close?: () => Promise<void>}|undefined}
-*   Nothing when diagrams stay code blocks.
-*/
-function createDiagramRenderer({ mermaid, krokiUrl }, { fetch, script }) {
-	if (mermaid) return createMermaidRenderer({ script });
-	if (krokiUrl) {
-		const kroki = createKrokiClient({
-			url: krokiUrl,
-			fetch
-		});
-		return { render: (source) => kroki.render("mermaid", source) };
-	}
-}
-/**
 * Loads the configuration, connects to BookStack and syncs all targets.
 * @param {typeof core} actions
 * @param {{fetch?: typeof globalThis.fetch, cwd: string, repository?: string, location?: import("./sync/links.js").RepositoryLocation, mermaidScript?: string, dryRun: boolean, deleteOrphans: boolean}} options
@@ -107416,10 +107318,7 @@ async function runSync(actions, { fetch, cwd, repository, mermaidScript, ...sett
 		tokenSecret,
 		fetch
 	});
-	const diagrams = createDiagramRenderer(configuration, {
-		fetch,
-		script: mermaidScript
-	});
+	const diagrams = configuration.mermaid ? createMermaidRenderer({ script: mermaidScript }) : void 0;
 	try {
 		return await syncRepository({
 			client,
@@ -107430,7 +107329,7 @@ async function runSync(actions, { fetch, cwd, repository, mermaidScript, ...sett
 			...settings
 		});
 	} finally {
-		await diagrams?.close?.();
+		await diagrams?.close();
 	}
 }
 /**
