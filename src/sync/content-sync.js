@@ -1,7 +1,7 @@
 import { createChapter } from "./chapters.js";
 import { findExisting } from "./matching.js";
 import { ENDPOINTS, KIND, STATUS } from "./operations.js";
-import { trackedTags } from "./tracking.js";
+import { checkTrackingInputs, trackedTags } from "./tracking.js";
 
 // BookStack rejects a page without content.
 const EMPTY_PAGE = "<!-- Empty page -->";
@@ -94,7 +94,8 @@ async function syncEntry(options) {
     const warn = options.warn ?? (() => {});
 
     const tags = trackedTags(item, content, repoTag);
-    const { existing, adopted } = await findExisting({ ...options, warn });
+    const { existing, adopted } =
+        options.match ?? (await findExisting({ ...options, warn }));
     const chapterId = placement.chapter_id ?? null;
     if (isUnchanged({ existing, kind, chapterId, tags })) {
         return { status: STATUS.skipped, id: existing.id };
@@ -116,6 +117,35 @@ async function syncEntry(options) {
 }
 
 /**
+ * Finds the page that a Markdown file syncs to, without writing anything.
+ *
+ * Its result can be passed to syncPage as `match`, so the page is looked up
+ * only once when uploads have to happen in between.
+ * @param {object} options
+ * @param {{request: Function}} options.client
+ * @param {{pages: object[]}} options.inventory From loadBookInventory.
+ * @param {{source: string, name: string, id?: string, tags: object[]}} options.page
+ * @param {string|false} options.repoTag
+ * @param {(message: string) => void} [options.warn]
+ * @param {number} [options.adoptWithin] Chapter that an untracked page must be
+ *   in to be taken over, set for a chapter target.
+ * @returns {Promise<{existing?: object, adopted: boolean}>}
+ */
+export async function findPage(options) {
+    const { client, inventory, page, repoTag, warn, adoptWithin } = options;
+    checkTrackingInputs(page);
+    return findExisting({
+        client,
+        entries: inventory.pages,
+        kind: KIND.page,
+        item: page,
+        repoTag,
+        warn: warn ?? (() => {}),
+        adoptWithin,
+    });
+}
+
+/**
  * Creates, updates, adopts or skips the page of a Markdown file. The page is
  * placed in `chapterId`, or at the book level when it is `null`.
  * @param {object} options
@@ -128,9 +158,19 @@ async function syncEntry(options) {
  * @param {string|false} options.repoTag
  * @param {Perform} [options.perform]
  * @param {(message: string) => void} [options.warn]
+ * @param {Awaited<ReturnType<typeof findPage>>} [options.match] The result of
+ *   findPage, when the page was looked up before.
+ * @param {{name: string, value: string}[]} [options.assetTags] The upload
+ *   records of the page.
  * @returns {Promise<{status: string, id: number|string}>} A `STATUS` other than deleted or failed.
  */
-export async function syncPage({ inventory, page, chapterId, ...options }) {
+export async function syncPage({
+    inventory,
+    page,
+    chapterId,
+    assetTags,
+    ...options
+}) {
     const { name, markdown, priority, tags } = page;
     const placement =
         chapterId === undefined || chapterId === null
@@ -141,7 +181,7 @@ export async function syncPage({ inventory, page, chapterId, ...options }) {
         ...options,
         entries: inventory.pages,
         kind: KIND.page,
-        item: page,
+        item: { ...page, assetTags },
         content: { name, markdown: markdown || EMPTY_PAGE, priority, tags },
         placement,
         create: (body) =>

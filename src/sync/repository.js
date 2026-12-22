@@ -1,12 +1,13 @@
 import { readFile, realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { selectTargetFiles } from "../config/target-files.js";
+import { syncPageWithAssets } from "./assets.js";
 import { planTargetLayout, readChapterMetadata } from "./chapters.js";
 import { cleanupTarget } from "./cleanup.js";
-import { syncChapter, syncPage } from "./content-sync.js";
+import { syncChapter } from "./content-sync.js";
 import { resolveDestination } from "./destinations.js";
 import { findTrackedContent, loadBookInventory } from "./inventory.js";
-import { KIND } from "./operations.js";
+import { isReported, KIND, unreported } from "./operations.js";
 import { parsePage, validatePageIds } from "./page.js";
 import { createTargetRun, repoPath } from "./target-run.js";
 import { createWriteController } from "./writes.js";
@@ -23,6 +24,8 @@ import { createWriteController } from "./writes.js";
  * @property {boolean} dryRun
  * @property {boolean} deleteOrphans
  * @property {string[]} targetPaths Real paths of all targets, for cleanup.
+ * @property {string} baseUrl Base URL of the BookStack installation, without
+ *   a trailing slash.
  */
 
 /**
@@ -81,7 +84,7 @@ async function prepareTarget(context, run) {
         const source = repoPath(context.workspace, file);
         try {
             const page = parsePage(source, await readFile(file, "utf8"));
-            run.pages.set(file, { ...page, file: source, source });
+            run.pages.set(file, { ...page, file: source, source, path: file });
         } catch (error) {
             run.fail(KIND.page, source, error);
         }
@@ -143,7 +146,11 @@ async function connectTargets({ client, dryRun }, runs) {
             run.inventory = inventories.get(bookId);
             run.perform = createWriteController({
                 dryRun,
-                onOperation: (operation) => run.record(operation),
+                onOperation: (operation) => {
+                    if (isReported(operation)) {
+                        run.record(operation);
+                    }
+                },
             });
         } catch (error) {
             run.failAll(error);
@@ -167,22 +174,50 @@ function syncOptions(context, run) {
 }
 
 /**
- * Syncs files as pages at the book level, or inside `chapterId` when given.
+ * Wraps a write hook so that page writes are not recorded.
+ *
+ * A page with images can be written several times, so syncPages records only
+ * its final result.
+ * @param {import("./content-sync.js").Perform} perform
+ */
+function withoutPageRecords(perform) {
+    return (operation, write) =>
+        perform(
+            operation.kind === KIND.page ? unreported(operation) : operation,
+            write,
+        );
+}
+
+/**
+ * Syncs files as pages at the book level, or inside `chapterId` when given,
+ * together with the local images they link to.
  * @param {SyncContext} context
  * @param {TargetRun} run
  * @param {string[]} files Absolute paths.
  * @param {number|string} [chapterId]
  */
 async function syncPages(context, run, files, chapterId) {
+    const options = syncOptions(context, run);
     for (const page of run.syncablePages(files)) {
         try {
-            const result = await syncPage({
-                ...syncOptions(context, run),
+            const result = await syncPageWithAssets({
+                ...options,
+                perform: withoutPageRecords(options.perform),
                 page,
+                file: page.path,
+                workspace: context.workspace,
+                baseUrl: context.baseUrl,
+                dryRun: context.dryRun,
                 chapterId,
                 adoptWithin: run.target.chapterId,
             });
-            run.recordSkip(KIND.page, page, result);
+            run.record({
+                status: result.status,
+                kind: KIND.page,
+                source: page.source,
+                name: page.name,
+                id: result.id,
+            });
         } catch (error) {
             run.fail(KIND.page, page.source, error);
         }
@@ -307,6 +342,8 @@ async function cleanupTargets(context, connected, runs) {
  * @param {object} options
  * @param {{request: Function}} options.client
  * @param {Awaited<ReturnType<import("../config/targets.js").loadTargets>>} options.configuration
+ * @param {string} options.baseUrl Base URL of the BookStack installation,
+ *   for links to uploads.
  * @param {string|false} options.repoTag
  * @param {boolean} options.deleteOrphans
  * @param {boolean} options.dryRun
@@ -317,6 +354,7 @@ export async function syncRepository({ configuration, ...settings }) {
     const context = {
         ...settings,
         workspace: await realpath(configuration.cwd),
+        baseUrl: settings.baseUrl?.replace(/\/+$/, ""),
     };
     const runs = await prepareTargets(context, configuration);
     rejectDuplicateIds(runs);

@@ -52,14 +52,21 @@ async function runSync(actions, { fetch, cwd, repository, ...flags }) {
         cwd,
     });
     const repoTag = resolveRepoTag(configuration, repository);
+    const baseUrl = actions.getInput(INPUTS.url, { required: true });
     const client = createBookStackClient({
-        baseUrl: actions.getInput(INPUTS.url, { required: true }),
+        baseUrl,
         tokenId: actions.getInput(INPUTS.tokenId, { required: true }),
         tokenSecret,
         fetch,
     });
 
-    return syncRepository({ client, configuration, repoTag, ...flags });
+    return syncRepository({
+        client,
+        configuration,
+        repoTag,
+        baseUrl,
+        ...flags,
+    });
 }
 
 /**

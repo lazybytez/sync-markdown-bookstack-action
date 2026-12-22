@@ -48,6 +48,7 @@ jobs:
 | Markdown file | A page. The title comes from the frontmatter, the first H1 or the file name. |
 | Numeric prefix like `02-setup.md` | The sort priority `2`. The prefix is left out of the title. |
 | `chapter.yaml` in a chapter directory | Name, description, priority and tags of the chapter. |
+| Image linked with a relative path | An image in the gallery of the page. |
 
 The configuration can be inline in the `config` input as above, or in a `bookstack.yaml` file in the repository root. See the [configuration reference](docs/configuration.md) for all keys.
 

@@ -70,9 +70,19 @@ function apiPath(apiUrl, url) {
     return `${url.pathname.slice(apiUrl.pathname.length - 1)}${url.search}`;
 }
 
+/**
+ * Builds the fetch options of a request.
+ *
+ * A `FormData` body is sent as multipart, with the boundary set by fetch.
+ * Any other body is sent as JSON.
+ */
 function requestInit(method, headers, body, failure) {
     const init = { method, headers: { ...headers }, redirect: "manual" };
     if (body === undefined) {
+        return init;
+    }
+    if (body instanceof FormData) {
+        init.body = body;
         return init;
     }
 

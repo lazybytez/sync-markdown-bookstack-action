@@ -386,3 +386,15 @@ test("reports a body that cannot be serialized without sending it", async () => 
     ).rejects.toThrow("POST /pages failed: could not serialize request body");
     expect(fetch).not.toHaveBeenCalled();
 });
+
+test("sends a multipart body unchanged so fetch sets the boundary", async () => {
+    const { client, fetch } = setup();
+    const body = new FormData();
+    body.set("type", "gallery");
+    fetch.mockResolvedValueOnce(Response.json({ id: 1 }));
+
+    await client.request("POST", "/image-gallery", { body });
+    const [, init] = fetch.mock.calls[0];
+    expect(init.body).toBe(body);
+    expect(init.headers).not.toHaveProperty("Content-Type");
+});

@@ -162,7 +162,7 @@ The frontmatter follows these rules.
 
 - Only the four fields above are allowed. Any other key fails the file, also keys that other documentation tools use, such as `description` or `sidebar_position`. This way a typo does not go unnoticed.
 - Frontmatter that starts with a `---` line must end with a second `---` line, or the file fails.
-- The tag names `sync-source`, `sync-hash`, `sync-repo` and `sync-id` are reserved for tracking and cannot be used.
+- The tag names `sync-source`, `sync-hash`, `sync-repo`, `sync-id` and `sync-asset` are reserved for tracking and cannot be used.
 - Tag names, tag values and the `id` can have at most 191 characters, because BookStack cuts longer tag values. The same limit applies to the path of the file in the repository.
 
 ## Numbers in file and directory names
@@ -184,3 +184,17 @@ When the title of a page or the name of a chapter comes from its file or directo
 | `02-operations` | Operations | `2` |
 
 The frontmatter, or `chapter.yaml` for a chapter, overrides both. To keep the number in a title, set the title there, such as `title: "ADR 7: Caching"`. The priority still comes from the name.
+
+## Images
+
+A page can show images from the repository. Link an image with a relative path, such as `![Setup](img/setup.png)`. The action uploads the image to the gallery of the page and points the link to the upload.
+
+The gallery accepts JPEG, PNG, GIF, WebP and AVIF. BookStack does not accept SVG.
+
+An image fails its page unless it meets these rules.
+
+- It is inside the repository and outside `.git`.
+- It is at most 50 MB, the default limit of BookStack.
+- Its content matches its extension.
+
+Every page gets its own copy of an image, also when several pages link the same file. [Sync behavior](sync-behavior.md#images) explains when an image is uploaded again.

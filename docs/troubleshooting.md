@@ -54,6 +54,19 @@ These errors fail one page or chapter.
 | `<file>: each tag must be a name or a name/value pair` | Write tags as plain names or as objects with `name` and `value`. See [page frontmatter](configuration.md#page-frontmatter). |
 | `chapter metadata must be a regular file inside the chapter directory` | `chapter.yaml` is a directory or a symlink to a file outside its chapter directory. |
 
+## Images
+
+These errors fail the page that links the image. See [images](configuration.md#images).
+
+| Message | Cause and fix |
+| --- | --- |
+| `Could not read image "<link>": ENOENT` | The linked file does not exist. Fix the path, which is relative to the Markdown file. |
+| `... resolves outside the workspace` or `... resolves inside Git metadata` | The link, or a symlink in it, leads outside the repository or into `.git`. Such files are never uploaded. |
+| `... must be a regular file no larger than 50000 KiB` | The file is a directory, a device or larger than 50 MB. |
+| `file contents do not match the image format` | The content of the image does not fit its extension, such as a JPEG named `.png`. Rename or convert it. |
+| `BookStack did not return a valid image for "<path>"` | BookStack answered the upload with something unexpected, for example after a plugin changed the upload. The next run tries again. |
+| `image ownership changed during sync` or `image changed during sync` | Someone changed the page or the upload in BookStack while the action replaced it. The next run tries again. |
+
 ## BookStack requests
 
 | Message | Cause and fix |
@@ -84,5 +97,4 @@ Warnings do not fail the run.
 | --- | --- |
 | A page was created again instead of updated after a move | Files without a frontmatter `id` are tracked by their path. Add an `id` before moving a file. See [tracking](sync-behavior.md#tracking). |
 | Tags added in BookStack disappeared | The action replaces all tags of its pages. Set tags in the frontmatter or `chapter.yaml`. |
-| Images are broken | Local image files are not uploaded yet. Use image URLs that BookStack readers can open. |
 | Links between Markdown files are broken in BookStack | Relative links are sent unchanged and do not resolve in BookStack yet. |
