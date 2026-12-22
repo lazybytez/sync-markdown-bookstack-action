@@ -94,7 +94,7 @@ async function syncPageContent(context, run, { page, chapterId, markdown }) {
         workspace: context.workspace,
         baseUrl: context.baseUrl,
         attachments: context.attachments,
-        kroki: context.kroki,
+        diagrams: context.diagrams,
         dryRun: context.dryRun,
         chapterId,
         adoptWithin: run.target.chapterId,

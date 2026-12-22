@@ -170,16 +170,16 @@ async function uploadDestinations(markdown, file, workspace, globs) {
 }
 
 /**
- * Returns the Mermaid diagrams of a page as images that Kroki renders.
+ * Returns the Mermaid diagrams of a page as images that are rendered.
  *
  * A diagram is identified by its position on the page, so a changed diagram
  * replaces its image. Its source stands in for the content, so an unchanged
  * diagram is never rendered again.
  * @param {string} markdown
  * @param {string} pageSource Repository path of the Markdown file.
- * @param {{render: (type: string, source: string) => Promise<Buffer>}} kroki
+ * @param {{render: (source: string) => Promise<Buffer>}} diagrams
  */
-function mermaidDiagrams(markdown, pageSource, kroki) {
+function mermaidDiagrams(markdown, pageSource, diagrams) {
     return codeBlocks(markdown, MERMAID, DIAGRAM_ALT).map((block, index) => {
         const source = `${pageSource}#diagram-${index + 1}`;
         const asset = {
@@ -190,7 +190,7 @@ function mermaidDiagrams(markdown, pageSource, kroki) {
             hash: sha256(block.code),
             extension: "png",
             render: () =>
-                kroki.render(MERMAID, block.code).catch((error) => {
+                diagrams.render(block.code).catch((error) => {
                     throw new Error(
                         `Could not render diagram ${index + 1}: ${error.message}`,
                     );
@@ -202,7 +202,7 @@ function mermaidDiagrams(markdown, pageSource, kroki) {
 
 /**
  * Reads the local files that a page uploads, as images or attachments, and
- * its Mermaid diagrams when Kroki is configured.
+ * its Mermaid diagrams when a renderer is configured.
  *
  * Each file is read once per kind, however often the page links it.
  * @param {string} markdown
@@ -211,16 +211,16 @@ function mermaidDiagrams(markdown, pageSource, kroki) {
  * @param {object} [options]
  * @param {string[]} [options.attachments] Globs of the files uploaded as
  *   attachments, relative to the workspace.
- * @param {{render: Function}} [options.kroki] Renders Mermaid diagrams.
+ * @param {{render: Function}} [options.diagrams] Renders Mermaid diagrams.
  * @param {string} [options.pageSource] Repository path of the Markdown file,
  *   which names its diagrams.
  * @returns {Promise<(import("./markdown-links.js").Destination & {asset: LocalAsset})[]>}
  */
 export async function localAssets(markdown, file, workspace, options = {}) {
-    const { attachments = [], kroki, pageSource } = options;
+    const { attachments = [], diagrams, pageSource } = options;
     const assets = new Map();
-    const references = kroki
-        ? mermaidDiagrams(markdown, pageSource, kroki)
+    const references = diagrams
+        ? mermaidDiagrams(markdown, pageSource, diagrams)
         : [];
     const found = await uploadDestinations(
         markdown,

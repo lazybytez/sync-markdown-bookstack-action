@@ -352,40 +352,17 @@ test.each(["'*.pdf'", "['']", "[1]"])(
     },
 );
 
-test("reads the URL of the Kroki server", async () => {
+test("renders Mermaid diagrams only when enabled", async () => {
     await expect(
-        loadTargets({
-            cwd,
-            config: `kroki-url: " http://localhost:8000 "\n${example}`,
-        }),
-    ).resolves.toMatchObject({ krokiUrl: "http://localhost:8000" });
+        loadTargets({ cwd, config: `mermaid: true\n${example}` }),
+    ).resolves.toMatchObject({ mermaid: true });
+    await expect(loadTargets({ cwd, config: example })).resolves.toMatchObject({
+        mermaid: false,
+    });
 });
 
-test.each(["kroki:8000", "ftp://kroki", "true", "''"])(
-    "rejects the Kroki URL %s",
-    async (value) => {
-        await expect(
-            loadTargets({ cwd, config: `kroki-url: ${value}\n${example}` }),
-        ).rejects.toThrow(
-            "config input: kroki-url must be an http or https URL",
-        );
-    },
-);
-
-test.each([
-    ["credentials", "http://user:secret@kroki:8000"],
-    ["a query", "http://kroki:8000?token=secret"],
-    ["a fragment", "http://kroki:8000#top"],
-    ["an empty query", "http://kroki:8000?"],
-    ["an empty fragment", "http://kroki:8000#"],
-])("rejects a Kroki URL with %s without echoing it", async (_label, value) => {
-    const result = loadTargets({
-        cwd,
-        config: `kroki-url: "${value}"\n${example}`,
-    });
-
-    await expect(result).rejects.toThrow(
-        "config input: kroki-url must not contain credentials, a query or a fragment",
-    );
-    await expect(result).rejects.not.toThrow("secret");
+test("rejects a mermaid value that is not a boolean", async () => {
+    await expect(
+        loadTargets({ cwd, config: `mermaid: chrome\n${example}` }),
+    ).rejects.toThrow("config input: mermaid must be true or false");
 });
