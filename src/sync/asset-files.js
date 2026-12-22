@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { open, realpath, stat } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import { fileTypeFromBuffer } from "file-type";
-import { isGitMetadata, isWithin } from "../config/workspace.js";
+import { isGitMetadata, isMissingPath, isWithin } from "../config/workspace.js";
 import {
     IMAGE_TYPES,
     isAttachment,
@@ -25,7 +25,6 @@ const MERMAID = "mermaid";
 const DIAGRAM_ALT = "Diagram";
 const OPEN_FLAGS =
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
-const MISSING_PATH_CODES = Object.freeze(["ENOENT", "ENOTDIR"]);
 
 function extensionOf(path) {
     return extname(path).slice(1).toLowerCase();
@@ -131,7 +130,7 @@ async function attachmentSource(path, workspace, globs) {
     try {
         canonical = await realpath(path);
     } catch (error) {
-        if (MISSING_PATH_CODES.includes(error.code)) {
+        if (isMissingPath(error)) {
             return undefined;
         }
         throw error;

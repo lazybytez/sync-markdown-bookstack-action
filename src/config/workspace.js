@@ -1,5 +1,7 @@
 import { isAbsolute, relative, sep } from "node:path";
 
+const MISSING_PATH_CODES = Object.freeze(["ENOENT", "ENOTDIR"]);
+
 /**
  * Checks whether an absolute path is the root or a descendant of it.
  *
@@ -21,4 +23,12 @@ export function isGitMetadata(path) {
     return path
         .split(/[\\/]/)
         .some((segment) => segment.toLowerCase() === ".git");
+}
+
+/**
+ * Checks whether a file system error means that the path does not exist.
+ * @param {{code?: string}} error
+ */
+export function isMissingPath(error) {
+    return MISSING_PATH_CODES.includes(error.code);
 }

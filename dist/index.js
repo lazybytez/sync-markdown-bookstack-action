@@ -18523,6 +18523,7 @@ function exceedsTagLength(text) {
 	return [...text].length > 191;
 }
 // src/config/workspace.js
+const MISSING_PATH_CODES = Object.freeze(["ENOENT", "ENOTDIR"]);
 /**
 * Checks whether an absolute path is the root or a descendant of it.
 *
@@ -18541,6 +18542,13 @@ function isWithin(root, file) {
 */
 function isGitMetadata(path) {
 	return path.split(/[\\/]/).some((segment) => segment.toLowerCase() === ".git");
+}
+/**
+* Checks whether a file system error means that the path does not exist.
+* @param {{code?: string}} error
+*/
+function isMissingPath(error) {
+	return MISSING_PATH_CODES.includes(error.code);
 }
 // node_modules/yaml/dist/nodes/identity.js
 var require_identity = /* @__PURE__ */ __commonJSMin(((exports) => {
@@ -47735,7 +47743,6 @@ const TARGET = Object.freeze({
 });
 /** Kinds of Git ref that GitHub Actions names in `GITHUB_REF_NAME`. */
 const NAMED_REFS = ["branch", "tag"];
-const MISSING_PATH_CODES$1 = ["ENOENT", "ENOTDIR"];
 /**
 * @typedef {object} RepositoryLocation Where the files of the repository can
 *   be viewed on GitHub.
@@ -47904,7 +47911,7 @@ function createLinkIndex(options) {
 		try {
 			canonical = await realpath(path);
 		} catch (error) {
-			if (MISSING_PATH_CODES$1.includes(error.code)) return { kind: TARGET.missing };
+			if (isMissingPath(error)) return { kind: TARGET.missing };
 			throw error;
 		}
 		if (!isWithin(workspace, canonical) || isGitMetadata(sourceOf(canonical))) return { kind: TARGET.missing };
@@ -50615,593 +50622,6 @@ async function selectTargetFiles({ targets, source, cwd }, { continueOnError = f
 	if (failed && !continueOnError) throw failed.error;
 	return results;
 }
-// src/sync/asset-ledger.js
-/**
-* Letter that starts the tag values of each kind of upload.
-*/
-const CODES = Object.freeze({
-	[KIND.image]: "i",
-	[KIND.attachment]: "a"
-});
-/**
-* The kinds of upload that a page records.
-*/
-const ASSET_KINDS = Object.freeze(Object.keys(CODES));
-const HASH = "[a-f0-9]{64}";
-const NONCE = "[a-f0-9]{32}";
-const EXTENSIONS = Object.freeze({
-	[KIND.image]: `(${Object.keys(IMAGE_TYPES).join("|")})`,
-	[KIND.attachment]: `(${ATTACHMENT_EXTENSION_PATTERN})`
-});
-/**
-* Builds the tag value patterns of one kind. Each format carries its
-* version, which is `1` for all of them.
-*/
-function patternsOf(kind) {
-	const code = CODES[kind];
-	const extension = EXTENSIONS[kind];
-	return {
-		record: new RegExp(`^${code}1:(\\d+):(${HASH}):(${HASH}):${extension}:(${NONCE})$`),
-		upload: new RegExp(`^${code}u1:(${HASH}):(${HASH}):${extension}:(${NONCE})$`),
-		replacement: new RegExp(`^${code}r1:(\\d+)$`)
-	};
-}
-const PATTERNS = Object.freeze(Object.fromEntries(ASSET_KINDS.map((kind) => [kind, patternsOf(kind)])));
-function positiveId(text) {
-	const id = Number(text);
-	return Number.isSafeInteger(id) && id > 0 ? id : void 0;
-}
-/**
-* @typedef {object} AssetRecord An upload of a page, as its ledger records
-*   it.
-* @property {string} kind `KIND.image` or `KIND.attachment`.
-* @property {number} id ID of the image or attachment.
-* @property {string} key Hash of the file's repository path.
-* @property {string} hash Hash of the file contents.
-* @property {string} extension
-* @property {string} nonce Unique part of the upload, which names images.
-*/
-/**
-* Reads the upload records of one kind from the `sync-asset` tags of a page.
-*
-* Malformed tags are ignored. An ID that appears twice is dropped, because
-* its record is ambiguous.
-* @param {string} kind
-* @param {{name: string, value: string}[]} [tags]
-* @returns {Map<number, AssetRecord>}
-*/
-function assetRecords(kind, tags = []) {
-	const records = /* @__PURE__ */ new Map();
-	const ambiguous = /* @__PURE__ */ new Set();
-	for (const { name, value } of tags) {
-		const match = name === ASSET_TAGS.record ? PATTERNS[kind].record.exec(value) : null;
-		const id = match ? positiveId(match[1]) : void 0;
-		if (id === void 0) continue;
-		if (records.has(id)) ambiguous.add(id);
-		const [, , key, hash, extension, nonce] = match;
-		records.set(id, {
-			kind,
-			id,
-			key,
-			hash,
-			extension,
-			nonce
-		});
-	}
-	for (const id of ambiguous) records.delete(id);
-	return records;
-}
-/**
-* @typedef {object} AssetIntent A pending new upload, or a pending
-*   replacement of the upload `replacementId`.
-* @property {string} kind
-* @property {string} [key] Source key of a new upload.
-* @property {string} [hash] Content hash of a new upload.
-* @property {string} [extension] Extension of a new upload.
-* @property {string} [nonce] Unique part of a new upload.
-* @property {number} [replacementId] ID of a replaced upload.
-*/
-/**
-* Reads the pending uploads and replacements of one kind from the
-* `sync-asset-pending` tags of a page.
-* @param {string} kind
-* @param {{name: string, value: string}[]} [tags]
-* @returns {AssetIntent[]}
-*/
-function pendingAssets(kind, tags = []) {
-	const patterns = PATTERNS[kind];
-	const pending = /* @__PURE__ */ new Map();
-	for (const { name, value } of tags) {
-		if (name !== ASSET_TAGS.pending) continue;
-		const replacement = patterns.replacement.exec(value);
-		const replacementId = replacement && positiveId(replacement[1]);
-		if (replacementId) pending.set(replacementId, {
-			kind,
-			replacementId
-		});
-		const upload = patterns.upload.exec(value);
-		if (upload) {
-			const [, key, hash, extension, nonce] = upload;
-			pending.set(nonce, {
-				kind,
-				key,
-				hash,
-				extension,
-				nonce
-			});
-		}
-	}
-	return [...pending.values()];
-}
-/**
-* Creates the intent of a new upload with a unique nonce.
-* @param {{kind: string, key: string, hash: string, extension: string}} asset
-* @returns {AssetIntent}
-*/
-function newAssetIntent({ kind, key, hash, extension }) {
-	return {
-		kind,
-		key,
-		hash,
-		extension,
-		nonce: randomUUID().replaceAll("-", "")
-	};
-}
-/**
-* Builds the `sync-asset-pending` tag of an intent.
-* @param {AssetIntent} intent
-*/
-function pendingAssetTag(intent) {
-	const { kind, key, hash, extension, nonce, replacementId } = intent;
-	const code = CODES[kind];
-	const value = replacementId === void 0 ? `${code}u1:${key}:${hash}:${extension}:${nonce}` : `${code}r1:${replacementId}`;
-	return {
-		name: ASSET_TAGS.pending,
-		value
-	};
-}
-/**
-* Builds the `sync-asset` tag that records an upload.
-* @param {AssetRecord} record
-*/
-function assetTag({ kind, id, key, hash, extension, nonce }) {
-	return {
-		name: ASSET_TAGS.record,
-		value: `${CODES[kind]}1:${id}:${key}:${hash}:${extension}:${nonce}`
-	};
-}
-// src/sync/asset-types.js
-/**
-* Gallery type of the images the sync uploads.
-*/
-const GALLERY_TYPE = "gallery";
-const LINKABLE_PROTOCOLS = Object.freeze(["http:", "https:"]);
-const DEFAULT_MEDIA_TYPE = "application/octet-stream";
-/**
-* @typedef {object} AssetType How one kind of upload is named, sent, matched
-*   and linked. `IMAGE` and `ATTACHMENT` implement it.
-* @property {string} kind `KIND.image` or `KIND.attachment`.
-* @property {(record: object, local?: object) => string} nameOf The name of
-*   the upload in BookStack.
-* @property {(local: object, record: object, pageId: number, previous?: object) => FormData} form
-*   The request body that uploads a file or replaces `previous`.
-* @property {(item: object, record: object, pageId: number) => boolean} matches
-*   Whether an item from BookStack is the upload a record describes.
-* @property {(item: object) => boolean} isUsable Whether the page can link
-*   to the item.
-* @property {(item: object, baseUrl: string) => string} urlOf The URL the
-*   page links to.
-* @property {(item: object, baseUrl: string) => string[]} urlsOf Every URL
-*   that can show the item on a page, which cleanup checks before deleting.
-* @property {(client: object, id: number) => Promise<object|undefined>} read
-*   Reads one upload again.
-* @property {(client: object, items: object[], intent: object, pageId: number) => Promise<object|undefined>} findPending
-*   Finds the upload an interrupted run made for an intent.
-*/
-/**
-* Checks whether an image has an HTTP(S) URL without credentials, which
-* Markdown can link to.
-* @param {object} image
-*/
-function hasLinkableUrl(image) {
-	const url = URL.parse(image?.url ?? "");
-	return url !== null && LINKABLE_PROTOCOLS.includes(url.protocol) && !url.username && !url.password;
-}
-function fileBlob(local) {
-	return new Blob([local.bytes], { type: IMAGE_TYPES[local.extension] ?? DEFAULT_MEDIA_TYPE });
-}
-/**
-* Returns the only pending upload among the candidates, or fails when there
-* is more than one or it cannot be linked.
-*/
-function singlePending(kind, matches, isUsable) {
-	if (matches.length > 1 || matches[0] && !isUsable(matches[0])) throw new Error(`BookStack returned an ambiguous upload for a pending ${kind}`);
-	return matches[0];
-}
-/**
-* Images go to the gallery of their page. Their name holds the nonce of the
-* upload, so an interrupted upload can be found by its name.
-* @type {AssetType}
-*/
-const IMAGE = Object.freeze({
-	kind: KIND.image,
-	nameOf({ extension, nonce }) {
-		return `sync-${nonce}.${extension}`;
-	},
-	form(local, record, pageId, previous) {
-		const name = IMAGE.nameOf(record);
-		const body = new FormData();
-		body.set("name", name);
-		if (previous) body.set("_method", "PUT");
-		else {
-			body.set("type", GALLERY_TYPE);
-			body.set("uploaded_to", String(pageId));
-		}
-		body.set("image", fileBlob(local), name);
-		return body;
-	},
-	matches(item, record, pageId) {
-		return item?.id === record.id && item.uploaded_to === pageId && item.type === "gallery" && item.name === IMAGE.nameOf(record);
-	},
-	isUsable: hasLinkableUrl,
-	urlOf(item) {
-		return item.url;
-	},
-	urlsOf(item) {
-		return [item?.url, ...Object.values(item?.thumbs ?? {})];
-	},
-	read(client, id) {
-		return client.request("GET", `${ENDPOINTS.image}/${id}`);
-	},
-	async findPending(_client, items, intent, pageId) {
-		const matches = items.filter((item) => Number.isSafeInteger(item.id) && IMAGE.matches(item, {
-			...intent,
-			id: item.id
-		}, pageId));
-		return singlePending(KIND.image, matches, IMAGE.isUsable);
-	}
-});
-/**
-* Attachments keep the file name, because readers see it. An interrupted
-* upload is found by its extension and its content instead, and every
-* attachment can be linked.
-* @type {AssetType}
-*/
-const ATTACHMENT = Object.freeze({
-	kind: KIND.attachment,
-	nameOf(_record, local) {
-		return local.name;
-	},
-	form(local, _record, pageId, previous) {
-		const body = new FormData();
-		body.set("name", local.name);
-		if (previous) body.set("_method", "PUT");
-		else body.set("uploaded_to", String(pageId));
-		body.set("file", fileBlob(local), local.name);
-		return body;
-	},
-	matches(item, record, pageId) {
-		return item?.id === record.id && item.uploaded_to === pageId && item.external === false && (item.extension ?? "").toLowerCase() === record.extension;
-	},
-	isUsable() {
-		return true;
-	},
-	urlOf(item, baseUrl) {
-		return `${baseUrl}/attachments/${item.id}`;
-	},
-	urlsOf(item, baseUrl) {
-		return [ATTACHMENT.urlOf(item, baseUrl)];
-	},
-	async read(client, id) {
-		const [item] = await client.list(`${ENDPOINTS.attachment}?filter%5Bid%5D=${id}`);
-		return item;
-	},
-	async findPending(client, items, intent, pageId) {
-		const candidates = items.filter((item) => Number.isSafeInteger(item.id) && ATTACHMENT.matches(item, {
-			...intent,
-			id: item.id
-		}, pageId));
-		const matches = [];
-		for (const item of candidates) {
-			const { content } = await client.request("GET", `${ENDPOINTS.attachment}/${item.id}`);
-			if (sha256(Buffer.from(content ?? "", "base64")) === intent.hash) matches.push(item);
-		}
-		return singlePending(KIND.attachment, matches, ATTACHMENT.isUsable);
-	}
-});
-/**
-* The upload types by kind.
-* @type {Readonly<Record<string, AssetType>>}
-*/
-const ASSET_TYPES = Object.freeze({
-	[KIND.image]: IMAGE,
-	[KIND.attachment]: ATTACHMENT
-});
-/**
-* Returns the API path that lists the uploads of one kind on a page.
-* @param {string} kind
-* @param {number} pageId
-*/
-function uploadsPath(kind, pageId) {
-	return `${ENDPOINTS[kind]}?filter%5Buploaded_to%5D=${pageId}`;
-}
-// src/sync/asset-cleanup.js
-/**
-* Reads a page again and returns it only if this repository still tracks it
-* for `source`.
-*/
-async function reloadTrackedPage(client, pageId, source, repoTag) {
-	const page = await client.request("GET", `${ENDPOINTS.page}/${pageId}`);
-	const tracking = page ? readTracking(page) : {};
-	return page?.id === pageId && ownsTracking(tracking, repoTag) && tracking.source === source ? page : void 0;
-}
-function isStillRecorded(tags, record) {
-	const current = assetRecords(record.kind, tags).get(record.id);
-	return current !== void 0 && assetTag(current).value === assetTag(record).value;
-}
-/**
-* Checks whether any of the texts links to one of the URLs of an upload.
-*/
-function isReferenced(urls, texts) {
-	const linkable = urls.filter((url) => typeof url === "string" && url);
-	return texts.some((text) => typeof text === "string" && linkable.some((url) => mentionsUrl(text, url)));
-}
-/**
-* Removes the records of deleted uploads from the page tags, so the next run
-* finds the page unchanged. The write is not reported, because it only
-* follows up on the deletions.
-* @param {{client: {request: Function}, pageId: number, source: string, perform: Function}} options
-* @param {object} page The page as read before the deletions.
-* @param {import("./asset-ledger.js").AssetRecord[]} deleted
-*/
-async function forgetUploads({ client, pageId, source, perform }, page, deleted) {
-	const gone = new Set(deleted.map((record) => assetTag(record).value));
-	const tags = page.tags.filter(({ name, value }) => !(name === ASSET_TAGS.record && gone.has(value))).map(({ name, value }) => ({
-		name,
-		value
-	}));
-	await perform(unreported({
-		status: STATUS.updated,
-		kind: KIND.page,
-		source,
-		id: pageId
-	}), () => client.request("PUT", `${ENDPOINTS.page}/${pageId}`, { body: { tags } }));
-}
-/**
-* Deletes the images and attachments that a page no longer uses.
-*
-* An upload is only deleted while this repository still tracks the page, its
-* ledger still records the upload and no Markdown or HTML of the page links
-* to it. A dry run checks the planned Markdown instead.
-* @param {object} options
-* @param {{request: Function, list: Function}} options.client
-* @param {string} options.baseUrl
-* @param {number} options.pageId
-* @param {string} options.source
-* @param {import("./asset-ledger.js").AssetRecord[]} options.unusedAssets
-*   Records from syncPageWithAssets.
-* @param {string|false} options.repoTag
-* @param {import("./content-sync.js").Perform} options.perform
-* @param {boolean} options.dryRun
-* @param {string} options.markdown The synced Markdown of the page.
-*/
-async function deleteUnusedAssets(options) {
-	const { client, pageId, source, unusedAssets, repoTag, dryRun } = options;
-	if (!repoTag || unusedAssets.length === 0) return;
-	const page = await reloadTrackedPage(client, pageId, source, repoTag);
-	const content = dryRun ? options.markdown : page?.markdown;
-	if (!page || typeof content !== "string") return;
-	const { baseUrl } = options;
-	const texts = dryRun ? [content] : [
-		content,
-		page.html,
-		page.raw_html
-	];
-	const deleted = [];
-	for (const record of unusedAssets) {
-		if (!isStillRecorded(page.tags, record)) continue;
-		const type = ASSET_TYPES[record.kind];
-		const item = await type.read(client, record.id);
-		if (!type.matches(item, record, pageId) || isReferenced(type.urlsOf(item, baseUrl), texts)) continue;
-		const operation = {
-			status: STATUS.deleted,
-			kind: record.kind,
-			source,
-			upload: item.name,
-			id: item.id
-		};
-		await options.perform(operation, () => client.request("DELETE", `${ENDPOINTS[record.kind]}/${item.id}`));
-		deleted.push(record);
-	}
-	if (deleted.length > 0) await forgetUploads(options, page, deleted);
-}
-// src/sync/asset-files.js
-const MAX_FILE_KIB = 5e4;
-const MERMAID = "mermaid";
-const DIAGRAM_ALT = "Diagram";
-const OPEN_FLAGS = constants$1.O_RDONLY | constants$1.O_NOFOLLOW | constants$1.O_NONBLOCK;
-const MISSING_PATH_CODES = Object.freeze(["ENOENT", "ENOTDIR"]);
-function extensionOf(path) {
-	return extname(path).slice(1).toLowerCase();
-}
-/**
-* @typedef {object} LocalAsset A file that a page links and the sync uploads.
-* @property {string} kind `KIND.image` or `KIND.attachment`.
-* @property {string} source Repository-relative path of the file.
-* @property {string} name File name, which an attachment keeps.
-* @property {string} key Hash of the source path, which identifies the file.
-* @property {string} hash Hash of the file contents.
-* @property {string} extension Lowercase extension.
-* @property {Buffer} [bytes] The contents of a file.
-* @property {() => Promise<Buffer>} [render] Renders a diagram, which has no
-*   file.
-*/
-/**
-* Returns the repository path of a file, or fails when it resolves outside
-* the workspace or into Git metadata.
-* @param {string} path
-* @param {string} workspace Real path of the workspace.
-* @param {string} kind
-*/
-async function repositorySource(path, workspace, kind) {
-	const canonical = isWithin(workspace, path) && await realpath(path);
-	if (!canonical || !isWithin(workspace, canonical)) throw new Error(`${kind} resolves outside the workspace`);
-	const source = repoPath(workspace, canonical);
-	if (isGitMetadata(source)) throw new Error(`${kind} resolves inside Git metadata`);
-	return {
-		canonical,
-		source
-	};
-}
-/**
-* Checks that an image has the content its extension names, and that an
-* attachment has an extension its record can hold.
-*/
-async function checkContent(kind, extension, bytes) {
-	if (kind === KIND.attachment && !isAttachmentExtension(extension)) throw new Error(`attachment extension must be at most 8 letters or digits`);
-	if (kind === KIND.image && (await fileTypeFromBuffer(bytes))?.mime !== IMAGE_TYPES[extension]) throw new Error("file contents do not match the image format");
-}
-/**
-* Reads and validates a file for upload.
-*
-* Rejects files outside the workspace or in Git metadata, anything but a
-* regular file within the size limit, and images whose content does not
-* match their extension.
-* @param {string} path Absolute path of the file.
-* @param {string} workspace Real path of the workspace.
-* @param {string} kind `KIND.image` or `KIND.attachment`.
-* @returns {Promise<LocalAsset>}
-*/
-async function readAsset(path, workspace, kind) {
-	const { canonical, source } = await repositorySource(path, workspace, kind);
-	const extension = extensionOf(source);
-	const file = await open$1(canonical, OPEN_FLAGS);
-	try {
-		const info = await file.stat();
-		if (!info.isFile() || info.size > MAX_FILE_KIB * 1024) throw new Error(`${kind} must be a regular file no larger than ${MAX_FILE_KIB} KiB`);
-		const bytes = await file.readFile();
-		await checkContent(kind, extension, bytes);
-		return {
-			kind,
-			source,
-			name: basename(source),
-			key: sha256(source),
-			hash: sha256(bytes),
-			extension,
-			bytes
-		};
-	} finally {
-		await file.close();
-	}
-}
-/**
-* Returns the repository path of a linked regular file inside the workspace
-* that matches the attachment globs. A missing file or anything else is left
-* to the links.
-*/
-async function attachmentSource(path, workspace, globs) {
-	let canonical;
-	try {
-		canonical = await realpath(path);
-	} catch (error) {
-		if (MISSING_PATH_CODES.includes(error.code)) return;
-		throw error;
-	}
-	if (!isWithin(workspace, canonical) || !(await stat$1(canonical)).isFile()) return;
-	const source = repoPath(workspace, canonical);
-	return isAttachment(source, globs) ? source : void 0;
-}
-/**
-* Lists the files a page uploads, as destinations with the kind of upload.
-* Images are relative image links in a supported format. Attachments are
-* relative links to files that match the attachment globs.
-*/
-async function uploadDestinations(markdown, file, workspace, globs) {
-	const found = [];
-	for (const image of markdownDestinations(markdown, DESTINATION.image)) {
-		const path = relativeDestination(file, image.url);
-		if (path && Object.hasOwn(IMAGE_TYPES, extensionOf(path))) found.push({
-			destination: image,
-			path,
-			kind: KIND.image
-		});
-	}
-	if (globs.length === 0) return found;
-	for (const link of markdownDestinations(markdown, DESTINATION.link)) {
-		const path = relativeDestination(file, link.url);
-		if (path && await attachmentSource(path, workspace, globs)) found.push({
-			destination: link,
-			path,
-			kind: KIND.attachment
-		});
-	}
-	return found;
-}
-/**
-* Returns the Mermaid diagrams of a page as images that Kroki renders.
-*
-* A diagram is identified by its position on the page, so a changed diagram
-* replaces its image. Its source stands in for the content, so an unchanged
-* diagram is never rendered again.
-* @param {string} markdown
-* @param {string} pageSource Repository path of the Markdown file.
-* @param {{render: (type: string, source: string) => Promise<Buffer>}} kroki
-*/
-function mermaidDiagrams(markdown, pageSource, kroki) {
-	return codeBlocks(markdown, MERMAID, DIAGRAM_ALT).map((block, index) => {
-		const source = `${pageSource}#diagram-${index + 1}`;
-		const asset = {
-			kind: KIND.image,
-			source,
-			name: `diagram-${index + 1}.png`,
-			key: sha256(source),
-			hash: sha256(block.code),
-			extension: "png",
-			render: () => kroki.render(MERMAID, block.code).catch((error) => {
-				throw new Error(`Could not render diagram ${index + 1}: ${error.message}`);
-			})
-		};
-		return {
-			...block,
-			asset
-		};
-	});
-}
-/**
-* Reads the local files that a page uploads, as images or attachments, and
-* its Mermaid diagrams when Kroki is configured.
-*
-* Each file is read once per kind, however often the page links it.
-* @param {string} markdown
-* @param {string} file Absolute path of the Markdown file.
-* @param {string} workspace Real path of the workspace.
-* @param {object} [options]
-* @param {string[]} [options.attachments] Globs of the files uploaded as
-*   attachments, relative to the workspace.
-* @param {{render: Function}} [options.kroki] Renders Mermaid diagrams.
-* @param {string} [options.pageSource] Repository path of the Markdown file,
-*   which names its diagrams.
-* @returns {Promise<(import("./markdown-links.js").Destination & {asset: LocalAsset})[]>}
-*/
-async function localAssets(markdown, file, workspace, options = {}) {
-	const { attachments = [], kroki, pageSource } = options;
-	const assets = /* @__PURE__ */ new Map();
-	const references = kroki ? mermaidDiagrams(markdown, pageSource, kroki) : [];
-	const found = await uploadDestinations(markdown, file, workspace, attachments);
-	for (const { destination, path, kind } of found) {
-		const id = `${kind}:${path}`;
-		try {
-			if (!assets.has(id)) assets.set(id, await readAsset(path, workspace, kind));
-		} catch (error) {
-			throw new Error(`Could not read ${kind} "${destination.url}": ${error.message}`);
-		}
-		references.push({
-			...destination,
-			asset: assets.get(id)
-		});
-	}
-	return references;
-}
 // src/sync/metadata.js
 const NUMBER_PREFIX = /^(?:adr[-_ ])?(\d+)[-_. ]+/i;
 const TAG_PAIR_KEYS = Object.freeze(["name", "value"]);
@@ -51382,6 +50802,188 @@ async function createChapter(client, bookId, metadata) {
 		...metadata,
 		book_id: bookId
 	} });
+}
+// src/sync/cleanup.js
+/**
+* @typedef {object} CleanupContext
+* @property {{request: Function}} client
+* @property {{bookId: number, pages: object[], chapters: object[]}} inventory
+*   The target book, from loadBookInventory. Deleted items are removed from it.
+* @property {number} [chapterId] Set for a chapter target.
+* @property {string|false} repoTag
+* @property {Set<string>} activeIds Stable IDs that files of this run still use.
+* @property {{workspace: string, root: string, targetPaths: string[]}} scope
+*   The workspace, the target path and the paths of all targets.
+* @property {(operation: object, write: () => Promise<unknown>) => Promise<unknown>} perform
+* @property {(message: string) => void} warn
+*/
+/**
+* Checks that a source tag holds a normalized path inside the repository.
+*
+* The tag can be edited in BookStack, so an absolute, non-normalized,
+* parent-relative or Windows path never counts as a missing file.
+* @param {string} source
+*/
+function isRepositoryPath(source) {
+	return !posix.isAbsolute(source) && posix.normalize(source) === source && !source.startsWith("../") && !source.includes("\\") && !/^[a-z]:/i.test(source);
+}
+async function pathExists(path) {
+	try {
+		await lstat$1(path);
+		return true;
+	} catch (error) {
+		if (error.code === "ENOENT") return false;
+		throw error;
+	}
+}
+/**
+* Checks whether a source path belongs to this target and no longer exists.
+* A path under a nested target belongs to that target, which cleans it up.
+* @param {string} source
+* @param {CleanupContext["scope"]} scope
+*/
+async function sourceIsMissing(source, { workspace, root, targetPaths }) {
+	if (!isRepositoryPath(source)) return false;
+	const path = resolve(workspace, source);
+	const inNestedTarget = targetPaths.some((target) => target !== root && isWithin(root, target) && isWithin(target, path));
+	return isWithin(root, path) && !inNestedTarget && !await pathExists(path);
+}
+/**
+* Checks whether this repository tracks a page or chapter whose source is
+* gone and whose stable ID no file of this run uses.
+* @param {object} entity
+* @param {CleanupContext} context
+*/
+async function isOrphan(entity, { repoTag, activeIds, scope }) {
+	const tracking = readTracking(entity);
+	return Number.isSafeInteger(entity.id) && ownsTracking(tracking, repoTag) && !activeIds.has(tracking.id) && await sourceIsMissing(tracking.source, scope);
+}
+/**
+* Reads a page or chapter again right before deleting it.
+*
+* It may have been moved or retagged since the inventory was loaded, so the
+* current version is returned only if it is still an orphan in the target
+* book.
+* @param {CleanupContext} context
+* @param {string} kind `KIND.page` or `KIND.chapter`.
+* @param {object} entity
+*/
+async function reloadOrphan(context, kind, entity) {
+	const { client, inventory } = context;
+	const current = await client.request("GET", `${ENDPOINTS[kind]}/${entity.id}`);
+	return current?.id === entity.id && current.book_id === inventory.bookId && await isOrphan(current, context) ? current : void 0;
+}
+/**
+* Deletes a page or chapter through `perform` and removes it from the
+* inventory.
+* @param {CleanupContext} context
+* @param {string} kind `KIND.page` or `KIND.chapter`.
+* @param {object} entity
+*/
+async function deleteEntity({ client, inventory, perform }, kind, entity) {
+	await perform({
+		status: STATUS.deleted,
+		kind,
+		source: readTracking(entity).source,
+		name: entity.name,
+		id: entity.id
+	}, () => client.request("DELETE", `${ENDPOINTS[kind]}/${entity.id}`));
+	const entries = kind === KIND.page ? inventory.pages : inventory.chapters;
+	entries.splice(entries.indexOf(entity), 1);
+}
+/**
+* Deletes the orphaned pages of the target, limited to the target chapter
+* for a chapter target.
+* @param {CleanupContext} context
+* @returns {Promise<Set<number>>} IDs of the deleted pages.
+*/
+async function deleteOrphanPages(context) {
+	const { inventory, chapterId } = context;
+	const inTarget = (page) => chapterId === void 0 || page.chapter_id === chapterId;
+	const deleted = /* @__PURE__ */ new Set();
+	for (const page of [...inventory.pages]) {
+		if (!inTarget(page) || !await isOrphan(page, context)) continue;
+		const current = await reloadOrphan(context, KIND.page, page);
+		if (current && inTarget(current)) {
+			await deleteEntity(context, KIND.page, page);
+			deleted.add(page.id);
+		}
+	}
+	return deleted;
+}
+function describePages(pages) {
+	return pages.map(({ name, id }) => `"${name}" (${id})`).join(", ");
+}
+/**
+* Deletes orphaned chapters that are empty once the orphaned pages are gone.
+* A chapter that still contains pages is kept, and the pages are reported.
+* @param {CleanupContext} context
+* @param {Set<number>} deletedPages
+*/
+async function deleteOrphanChapters(context, deletedPages) {
+	for (const chapter of [...context.inventory.chapters]) {
+		if (!await isOrphan(chapter, context)) continue;
+		const current = await reloadOrphan(context, KIND.chapter, chapter);
+		if (!Array.isArray(current?.pages)) continue;
+		const remaining = current.pages.filter(({ id }) => !deletedPages.has(id));
+		if (remaining.length > 0) {
+			context.warn(`Keeping chapter "${chapter.name}" (${chapter.id}) because it still contains ${describePages(remaining)}`);
+			continue;
+		}
+		await deleteEntity(context, KIND.chapter, chapter);
+	}
+}
+function skipReason({ hasFailures, bookHasFailures, repoTag }) {
+	if (hasFailures) return "an item in this target failed";
+	if (bookHasFailures) return "another target of this book failed";
+	if (!repoTag) return "repo-tag is disabled";
+}
+/**
+* Deletes tracked pages, and for book targets empty tracked chapters, whose
+* source no longer exists.
+*
+* Nothing happens without `deleteOrphans`. Cleanup is skipped with a warning
+* when an item of the target or of another target in the same book failed,
+* or when repository tracking is disabled.
+* BookStack moves deleted items to its recycle bin.
+* @param {object} options
+* @param {CleanupContext["client"]} options.client
+* @param {CleanupContext["inventory"]} options.inventory
+* @param {string} options.workspace Real path of the workspace.
+* @param {string} options.root Real path of the target.
+* @param {string[]} options.targetPaths Real paths of all targets.
+* @param {number} [options.chapterId] Set for a chapter target.
+* @param {string|false} options.repoTag
+* @param {boolean} options.deleteOrphans
+* @param {boolean} options.hasFailures
+* @param {boolean} [options.bookHasFailures] Whether another target of the
+*   same book failed.
+* @param {Set<string>} [options.activeIds] Stable IDs that files of this run still use.
+* @param {CleanupContext["perform"]} options.perform
+* @param {CleanupContext["warn"]} options.warn
+*/
+async function cleanupTarget({ deleteOrphans, hasFailures, bookHasFailures = false, workspace, root, targetPaths, activeIds = /* @__PURE__ */ new Set(), ...options }) {
+	if (!deleteOrphans) return;
+	const reason = skipReason({
+		hasFailures,
+		bookHasFailures,
+		repoTag: options.repoTag
+	});
+	if (reason) {
+		options.warn(`Skipping orphan cleanup because ${reason}`);
+		return;
+	}
+	const context = {
+		...options,
+		activeIds,
+		scope: {
+			workspace,
+			root,
+			targetPaths
+		}
+	};
+	const deletedPages = await deleteOrphanPages(context);
+	if (context.chapterId === void 0) await deleteOrphanChapters(context, deletedPages);
 }
 // src/sync/content-sync.js
 const EMPTY_PAGE = "<!-- Empty page -->";
@@ -51577,605 +51179,6 @@ async function syncChapter({ inventory, chapter, ...options }) {
 		placement: {},
 		create: (body) => createChapter(options.client, inventory.bookId, body)
 	});
-}
-// src/sync/assets.js
-const DRY_RUN_URL = "https://bookstack.invalid/dry-run/";
-/**
-* @typedef {import("./asset-ledger.js").AssetRecord} AssetRecord
-* @typedef {import("./asset-ledger.js").AssetIntent} AssetIntent
-* @typedef {import("./asset-files.js").LocalAsset} LocalAsset
-*/
-/**
-* @typedef {object} Upload
-* @property {AssetRecord} record
-* @property {object} item The image or attachment from BookStack.
-* @property {string} url Where the page links to it.
-*/
-/**
-* @typedef {object} AssetContext
-* @property {{request: Function, list: Function}} client
-* @property {string} baseUrl Base URL of the BookStack installation, without
-*   a trailing slash.
-* @property {number} pageId
-* @property {object} existing The inventory entry of the page.
-* @property {{source: string}} page
-* @property {string|false} repoTag
-* @property {import("./content-sync.js").Perform} perform
-* @property {boolean} dryRun
-* @property {Map<string, AssetRecord>} recorded The ledger of the page when
-*   the sync started, by upload key.
-* @property {AssetIntent[]} pending
-* @property {Map<string, Upload>} uploads The uploads the page has, by
-*   upload key, updated as files are uploaded or replaced.
-*/
-/**
-* Returns the key of an upload. Images and attachments have separate IDs.
-* @param {string} kind
-* @param {number} id
-*/
-function uploadKey(kind, id) {
-	return `${kind}:${id}`;
-}
-/**
-* Returns the upload records and pending intents of a page that this
-* repository tracks. The ledger of any other page is not trusted.
-*/
-function ownLedger(existing, repoTag) {
-	const tags = existing && ownsTracking(readTracking(existing), repoTag) ? existing.tags : [];
-	const recorded = /* @__PURE__ */ new Map();
-	const pending = [];
-	for (const kind of ASSET_KINDS) {
-		for (const [id, record] of assetRecords(kind, tags)) recorded.set(uploadKey(kind, id), record);
-		pending.push(...pendingAssets(kind, tags));
-	}
-	return {
-		recorded,
-		pending
-	};
-}
-function isPendingReplacement(pending, { kind, id }) {
-	return pending.some((intent) => intent.kind === kind && intent.replacementId === id);
-}
-/**
-* Adds the recorded uploads of one kind that still exist on the page.
-* @param {AssetContext} context
-* @param {string} kind
-* @param {object[]} items The uploads of that kind on the page.
-* @param {Map<string, Upload>} uploads Collects the uploads.
-*/
-function addRecordedUploads(context, kind, items, uploads) {
-	const { baseUrl, pageId, recorded } = context;
-	const type = ASSET_TYPES[kind];
-	const byId = new Map(items.map((item) => [item.id, item]));
-	for (const [key, record] of recorded) {
-		const item = byId.get(record.id);
-		if (record.kind === kind && type.matches(item, record, pageId) && type.isUsable(item)) uploads.set(key, {
-			record,
-			item,
-			url: type.urlOf(item, baseUrl)
-		});
-	}
-}
-/**
-* Adds the uploads of one kind that an interrupted run announced in a
-* pending intent but never recorded.
-* @param {AssetContext} context
-* @param {string} kind
-* @param {object[]} items The uploads of that kind on the page.
-* @param {Map<string, Upload>} uploads Collects the uploads.
-*/
-async function addRecoveredUploads(context, kind, items, uploads) {
-	const { client, baseUrl, pageId, pending } = context;
-	const type = ASSET_TYPES[kind];
-	const newUploads = pending.filter((intent) => intent.kind === kind && intent.replacementId === void 0);
-	for (const intent of newUploads) {
-		const unrecorded = items.filter((item) => !uploads.has(uploadKey(kind, item.id)));
-		const item = await type.findPending(client, unrecorded, intent, pageId);
-		if (item) {
-			const record = {
-				...intent,
-				id: item.id
-			};
-			const url = type.urlOf(item, baseUrl);
-			uploads.set(uploadKey(kind, item.id), {
-				record,
-				item,
-				url
-			});
-		}
-	}
-}
-/**
-* Loads the uploads of the page for every kind its ledger mentions.
-* @param {AssetContext} context
-* @returns {Promise<Map<string, Upload>>}
-*/
-async function loadUploads(context) {
-	const uploads = /* @__PURE__ */ new Map();
-	const kinds = /* @__PURE__ */ new Set([...[...context.recorded.values()].map(({ kind }) => kind), ...context.pending.map(({ kind }) => kind)]);
-	for (const kind of kinds) {
-		const path = uploadsPath(kind, context.pageId);
-		const items = await context.client.list(path);
-		addRecordedUploads(context, kind, items, uploads);
-		await addRecoveredUploads(context, kind, items, uploads);
-	}
-	return uploads;
-}
-/**
-* Saves an intent in the page tags before any file is sent, so an
-* interrupted run can finish it. A dry run writes nothing.
-* @param {AssetContext} context
-* @param {AssetIntent} intent
-*/
-async function persistIntent(context, intent) {
-	const { client, existing, page, perform, dryRun } = context;
-	if (dryRun) return;
-	const tags = [...existing.tags, pendingAssetTag(intent)];
-	await perform({
-		status: STATUS.updated,
-		kind: KIND.page,
-		source: page.source,
-		id: existing.id
-	}, () => client.request("PUT", `${ENDPOINTS.page}/${existing.id}`, { body: { tags } }));
-	existing.tags = tags;
-}
-/**
-* Fails unless BookStack answered an upload with the upload the record
-* describes, which the page can link to.
-*/
-function checkUploaded(context, local, record, item) {
-	const type = ASSET_TYPES[local.kind];
-	if (!(Number.isSafeInteger(item?.id) && type.matches(item, record, context.pageId) && type.isUsable(item))) throw new Error(`BookStack did not return a valid ${local.kind} for "${local.source}"`);
-}
-/**
-* Uploads a local file to the page, or replaces `previous` in place.
-*
-* A dry run sends nothing and links to `previous` or a placeholder.
-* @param {AssetContext} context
-* @param {LocalAsset} local
-* @param {AssetRecord|AssetIntent} record
-* @param {Upload} [previous] The upload to replace.
-* @returns {Promise<{item: object, url: string}>}
-*/
-async function sendAsset(context, local, record, previous) {
-	const { client, baseUrl, pageId, perform, dryRun } = context;
-	const type = ASSET_TYPES[local.kind];
-	const name = type.nameOf(record, local);
-	const operation = {
-		status: previous ? STATUS.updated : STATUS.created,
-		kind: local.kind,
-		source: local.source,
-		name
-	};
-	const endpoint = ENDPOINTS[local.kind];
-	const path = previous ? `${endpoint}/${previous.item.id}` : endpoint;
-	const item = await perform(operation, async () => {
-		const bytes = local.bytes ?? await local.render();
-		const body = type.form({
-			...local,
-			bytes
-		}, record, pageId, previous?.item);
-		return client.request("POST", path, { body });
-	});
-	if (dryRun) return previous ?? {
-		item: {},
-		url: `${DRY_RUN_URL}${name}`
-	};
-	const id = previous?.item.id ?? item?.id;
-	checkUploaded(context, local, {
-		...record,
-		id
-	}, item);
-	return {
-		item,
-		url: type.urlOf(item, baseUrl)
-	};
-}
-/**
-* Reads the page again and checks that this repository still tracks it for
-* the same source, with the same record of the upload.
-* @param {AssetContext} context
-* @param {AssetRecord} record
-*/
-async function reloadOwnedPage(context, record) {
-	const { client, pageId, repoTag, existing } = context;
-	const current = await client.request("GET", `${ENDPOINTS.page}/${pageId}`);
-	const tracking = current ? readTracking(current) : {};
-	const currentRecord = assetRecords(record.kind, current?.tags).get(record.id);
-	if (!(current?.id === pageId && ownsTracking(tracking, repoTag) && tracking.source === readTracking(existing).source && currentRecord !== void 0 && assetTag(currentRecord).value === assetTag(record).value)) throw new Error(`${record.kind} ownership changed during sync`);
-	return current;
-}
-/**
-* Replaces a recorded upload with the changed local file.
-*
-* The page and the upload are read again first. The replacement is saved as
-* an intent, so an interrupted run finishes it next time.
-* @param {AssetContext} context
-* @param {Upload} upload
-* @param {LocalAsset} local
-* @returns {Promise<Upload>}
-*/
-async function replaceUpload(context, { record }, local) {
-	const { client, pageId, existing } = context;
-	const type = ASSET_TYPES[record.kind];
-	const current = await reloadOwnedPage(context, record);
-	const item = await type.read(client, record.id);
-	if (!type.matches(item, record, pageId) || !type.isUsable(item)) throw new Error(`${record.kind} changed during sync`);
-	existing.tags = current.tags;
-	if (!isPendingReplacement(pendingAssets(record.kind, current.tags), record)) await persistIntent(context, {
-		kind: record.kind,
-		replacementId: record.id
-	});
-	const updated = {
-		...record,
-		hash: local.hash
-	};
-	return {
-		record: updated,
-		...await sendAsset(context, local, updated, {
-			item,
-			url: type.urlOf(item, context.baseUrl)
-		})
-	};
-}
-/**
-* Uploads a local file as new, resuming a pending intent for the same
-* content when there is one.
-* @param {AssetContext} context
-* @param {LocalAsset} local
-* @returns {Promise<Upload>}
-*/
-async function uploadNew(context, local) {
-	let intent = context.pending.find(({ kind, key, hash }) => kind === local.kind && key === local.key && hash === local.hash);
-	if (!intent) {
-		intent = newAssetIntent(local);
-		await persistIntent(context, intent);
-	}
-	const sent = await sendAsset(context, local, intent);
-	return {
-		record: {
-			...intent,
-			id: sent.item.id
-		},
-		...sent
-	};
-}
-/**
-* Returns the upload for a local file, uploading or replacing as needed.
-*
-* An unchanged upload is reused. A single recorded upload of the same file is
-* replaced in place. Anything else is uploaded as new.
-* @param {AssetContext} context
-* @param {LocalAsset} local
-* @returns {Promise<Upload>}
-*/
-async function uploadFor(context, local) {
-	const { uploads, recorded, pending } = context;
-	const sameFile = [...uploads.values()].filter(({ record }) => record.kind === local.kind && record.key === local.key);
-	const unchanged = sameFile.find(({ record }) => record.hash === local.hash && !isPendingReplacement(pending, record));
-	if (unchanged) return unchanged;
-	const [only] = sameFile;
-	if (sameFile.length === 1 && recorded.has(uploadKey(only.record.kind, only.record.id))) return replaceUpload(context, only, local);
-	return uploadNew(context, local);
-}
-/**
-* Links every local file to its upload and rewrites the Markdown. Each file
-* is uploaded once per page and kind, however often the page links it.
-* @param {AssetContext} context
-* @param {string} markdown
-* @param {Awaited<ReturnType<typeof localAssets>>} references
-* @returns {Promise<{markdown: string, used: Set<string>}>} The new Markdown
-*   and the keys of the uploads it links to.
-*/
-async function bindAssets(context, markdown, references) {
-	const urls = /* @__PURE__ */ new Map();
-	const used = /* @__PURE__ */ new Set();
-	for (const { asset } of references) {
-		const fileKey = `${asset.kind}:${asset.key}`;
-		if (urls.has(fileKey)) continue;
-		const upload = await uploadFor(context, asset);
-		if (Number.isSafeInteger(upload.item.id)) {
-			const key = uploadKey(asset.kind, upload.item.id);
-			context.uploads.set(key, upload);
-			used.add(key);
-		}
-		urls.set(fileKey, upload.url);
-	}
-	return {
-		markdown: rewriteDestinations(markdown, references.map(({ asset, ...link }) => ({
-			...link,
-			url: urls.get(`${asset.kind}:${asset.key}`)
-		}))),
-		used
-	};
-}
-/**
-* Builds the ledger tags of the page from its uploads.
-*
-* A replacement intent stays as long as its upload is not in `used`, the
-* uploads the new Markdown links to, so a later run can finish it.
-* @param {AssetContext} context
-* @param {Set<string>} used
-*/
-function ledgerTags({ uploads, pending }, used) {
-	const unfinished = pending.filter((intent) => {
-		const key = uploadKey(intent.kind, intent.replacementId);
-		return intent.replacementId !== void 0 && uploads.has(key) && !used.has(key);
-	});
-	return [...[...uploads.values()].map(({ record }) => assetTag(record)), ...unfinished.map(pendingAssetTag)];
-}
-/**
-* Returns the records of the uploads that are neither in `used` nor linked
-* from the synced Markdown in another way.
-*/
-function unusedUploads(uploads, used, markdown) {
-	return [...uploads].filter(([key, { url }]) => !used.has(key) && !mentionsUrl(markdown, url)).map(([, { record }]) => record);
-}
-/**
-* Writes a new or adopted page before its files are uploaded, because
-* uploads must belong to a page this repository tracks. Returns a match like
-* findPage does, for the page as it is now.
-*/
-async function writePageFirst(options, match) {
-	const { id } = await syncPage({
-		...options,
-		match
-	});
-	return {
-		existing: options.inventory.pages.find((entry) => entry.id === id),
-		adopted: false
-	};
-}
-/**
-* Returns the status of a page whose uploads were synced, from the lookup
-* before any write and the result of the last write.
-*/
-function pageStatus(match, result) {
-	if (match.existing === void 0) return STATUS.created;
-	return match.adopted ? STATUS.adopted : result.status;
-}
-function createAssetContext(options, current, ledger) {
-	return {
-		...options,
-		...ledger,
-		pageId: current.existing.id,
-		existing: current.existing
-	};
-}
-/**
-* Syncs a page and uploads the local images, attachments and diagrams it
-* links to.
-*
-* The page links to the uploads, and `sync-asset` tags record them. A page
-* without local files and without recorded uploads is synced as usual.
-* @param {object} options The options of syncPage, plus the ones below.
-* @param {string} options.file Absolute path of the Markdown file.
-* @param {string} options.workspace Real path of the workspace.
-* @param {string} options.baseUrl Base URL of the BookStack installation,
-*   without a trailing slash.
-* @param {string[]} [options.attachments] Globs of the files uploaded as
-*   attachments.
-* @param {{render: Function}} [options.kroki] Renders Mermaid diagrams,
-*   when Kroki is configured.
-* @param {boolean} options.dryRun
-* @returns {Promise<{status: string, id: number|string, markdown?: string, unusedAssets?: AssetRecord[]}>}
-*   The sync result, the synced Markdown and the records of the uploads that
-*   the page no longer uses.
-*/
-async function syncPageWithAssets(options) {
-	const { page, file, workspace, repoTag } = options;
-	const references = await localAssets(page.markdown, file, workspace, {
-		attachments: options.attachments,
-		kroki: options.kroki,
-		pageSource: page.source
-	});
-	const match = await findPage(options);
-	const ledger = ownLedger(match.existing, repoTag);
-	if (references.length === 0 && !ledger.recorded.size && !ledger.pending.length) return syncPage({
-		...options,
-		match
-	});
-	const current = match.existing === void 0 || match.adopted && references.length > 0 ? await writePageFirst(options, match) : match;
-	const context = createAssetContext(options, current, ledger);
-	context.uploads = await loadUploads(context);
-	const { markdown, used } = await bindAssets(context, page.markdown, references);
-	const result = await syncPage({
-		...options,
-		page: {
-			...page,
-			markdown
-		},
-		match: current,
-		assetTags: ledgerTags(context, used)
-	});
-	return {
-		...result,
-		status: pageStatus(match, result),
-		unusedAssets: unusedUploads(context.uploads, used, markdown),
-		markdown
-	};
-}
-// src/sync/cleanup.js
-/**
-* @typedef {object} CleanupContext
-* @property {{request: Function}} client
-* @property {{bookId: number, pages: object[], chapters: object[]}} inventory
-*   The target book, from loadBookInventory. Deleted items are removed from it.
-* @property {number} [chapterId] Set for a chapter target.
-* @property {string|false} repoTag
-* @property {Set<string>} activeIds Stable IDs that files of this run still use.
-* @property {{workspace: string, root: string, targetPaths: string[]}} scope
-*   The workspace, the target path and the paths of all targets.
-* @property {(operation: object, write: () => Promise<unknown>) => Promise<unknown>} perform
-* @property {(message: string) => void} warn
-*/
-/**
-* Checks that a source tag holds a normalized path inside the repository.
-*
-* The tag can be edited in BookStack, so an absolute, non-normalized,
-* parent-relative or Windows path never counts as a missing file.
-* @param {string} source
-*/
-function isRepositoryPath(source) {
-	return !posix.isAbsolute(source) && posix.normalize(source) === source && !source.startsWith("../") && !source.includes("\\") && !/^[a-z]:/i.test(source);
-}
-async function pathExists(path) {
-	try {
-		await lstat$1(path);
-		return true;
-	} catch (error) {
-		if (error.code === "ENOENT") return false;
-		throw error;
-	}
-}
-/**
-* Checks whether a source path belongs to this target and no longer exists.
-* A path under a nested target belongs to that target, which cleans it up.
-* @param {string} source
-* @param {CleanupContext["scope"]} scope
-*/
-async function sourceIsMissing(source, { workspace, root, targetPaths }) {
-	if (!isRepositoryPath(source)) return false;
-	const path = resolve(workspace, source);
-	const inNestedTarget = targetPaths.some((target) => target !== root && isWithin(root, target) && isWithin(target, path));
-	return isWithin(root, path) && !inNestedTarget && !await pathExists(path);
-}
-/**
-* Checks whether this repository tracks a page or chapter whose source is
-* gone and whose stable ID no file of this run uses.
-* @param {object} entity
-* @param {CleanupContext} context
-*/
-async function isOrphan(entity, { repoTag, activeIds, scope }) {
-	const tracking = readTracking(entity);
-	return Number.isSafeInteger(entity.id) && ownsTracking(tracking, repoTag) && !activeIds.has(tracking.id) && await sourceIsMissing(tracking.source, scope);
-}
-/**
-* Reads a page or chapter again right before deleting it.
-*
-* It may have been moved or retagged since the inventory was loaded, so the
-* current version is returned only if it is still an orphan in the target
-* book.
-* @param {CleanupContext} context
-* @param {string} kind `KIND.page` or `KIND.chapter`.
-* @param {object} entity
-*/
-async function reloadOrphan(context, kind, entity) {
-	const { client, inventory } = context;
-	const current = await client.request("GET", `${ENDPOINTS[kind]}/${entity.id}`);
-	return current?.id === entity.id && current.book_id === inventory.bookId && await isOrphan(current, context) ? current : void 0;
-}
-/**
-* Deletes a page or chapter through `perform` and removes it from the
-* inventory.
-* @param {CleanupContext} context
-* @param {string} kind `KIND.page` or `KIND.chapter`.
-* @param {object} entity
-*/
-async function deleteEntity({ client, inventory, perform }, kind, entity) {
-	await perform({
-		status: STATUS.deleted,
-		kind,
-		source: readTracking(entity).source,
-		name: entity.name,
-		id: entity.id
-	}, () => client.request("DELETE", `${ENDPOINTS[kind]}/${entity.id}`));
-	const entries = kind === KIND.page ? inventory.pages : inventory.chapters;
-	entries.splice(entries.indexOf(entity), 1);
-}
-/**
-* Deletes the orphaned pages of the target, limited to the target chapter
-* for a chapter target.
-* @param {CleanupContext} context
-* @returns {Promise<Set<number>>} IDs of the deleted pages.
-*/
-async function deleteOrphanPages(context) {
-	const { inventory, chapterId } = context;
-	const inTarget = (page) => chapterId === void 0 || page.chapter_id === chapterId;
-	const deleted = /* @__PURE__ */ new Set();
-	for (const page of [...inventory.pages]) {
-		if (!inTarget(page) || !await isOrphan(page, context)) continue;
-		const current = await reloadOrphan(context, KIND.page, page);
-		if (current && inTarget(current)) {
-			await deleteEntity(context, KIND.page, page);
-			deleted.add(page.id);
-		}
-	}
-	return deleted;
-}
-function describePages(pages) {
-	return pages.map(({ name, id }) => `"${name}" (${id})`).join(", ");
-}
-/**
-* Deletes orphaned chapters that are empty once the orphaned pages are gone.
-* A chapter that still contains pages is kept, and the pages are reported.
-* @param {CleanupContext} context
-* @param {Set<number>} deletedPages
-*/
-async function deleteOrphanChapters(context, deletedPages) {
-	for (const chapter of [...context.inventory.chapters]) {
-		if (!await isOrphan(chapter, context)) continue;
-		const current = await reloadOrphan(context, KIND.chapter, chapter);
-		if (!Array.isArray(current?.pages)) continue;
-		const remaining = current.pages.filter(({ id }) => !deletedPages.has(id));
-		if (remaining.length > 0) {
-			context.warn(`Keeping chapter "${chapter.name}" (${chapter.id}) because it still contains ${describePages(remaining)}`);
-			continue;
-		}
-		await deleteEntity(context, KIND.chapter, chapter);
-	}
-}
-function skipReason({ hasFailures, bookHasFailures, repoTag }) {
-	if (hasFailures) return "an item in this target failed";
-	if (bookHasFailures) return "another target of this book failed";
-	if (!repoTag) return "repo-tag is disabled";
-}
-/**
-* Deletes tracked pages, and for book targets empty tracked chapters, whose
-* source no longer exists.
-*
-* Nothing happens without `deleteOrphans`. Cleanup is skipped with a warning
-* when an item of the target or of another target in the same book failed,
-* or when repository tracking is disabled.
-* BookStack moves deleted items to its recycle bin.
-* @param {object} options
-* @param {CleanupContext["client"]} options.client
-* @param {CleanupContext["inventory"]} options.inventory
-* @param {string} options.workspace Real path of the workspace.
-* @param {string} options.root Real path of the target.
-* @param {string[]} options.targetPaths Real paths of all targets.
-* @param {number} [options.chapterId] Set for a chapter target.
-* @param {string|false} options.repoTag
-* @param {boolean} options.deleteOrphans
-* @param {boolean} options.hasFailures
-* @param {boolean} [options.bookHasFailures] Whether another target of the
-*   same book failed.
-* @param {Set<string>} [options.activeIds] Stable IDs that files of this run still use.
-* @param {CleanupContext["perform"]} options.perform
-* @param {CleanupContext["warn"]} options.warn
-*/
-async function cleanupTarget({ deleteOrphans, hasFailures, bookHasFailures = false, workspace, root, targetPaths, activeIds = /* @__PURE__ */ new Set(), ...options }) {
-	if (!deleteOrphans) return;
-	const reason = skipReason({
-		hasFailures,
-		bookHasFailures,
-		repoTag: options.repoTag
-	});
-	if (reason) {
-		options.warn(`Skipping orphan cleanup because ${reason}`);
-		return;
-	}
-	const context = {
-		...options,
-		activeIds,
-		scope: {
-			workspace,
-			root,
-			targetPaths
-		}
-	};
-	const deletedPages = await deleteOrphanPages(context);
-	if (context.chapterId === void 0) await deleteOrphanChapters(context, deletedPages);
 }
 // src/sync/destinations.js
 /**
@@ -53084,6 +52087,1165 @@ function validatePageIds(pages, onDuplicate = (error) => {
 		onDuplicate(/* @__PURE__ */ new Error(`Duplicate page id "${id}" in ${files}`), entries);
 	}
 }
+// src/sync/asset-ledger.js
+/**
+* Letter that starts the tag values of each kind of upload.
+*/
+const CODES = Object.freeze({
+	[KIND.image]: "i",
+	[KIND.attachment]: "a"
+});
+/**
+* The kinds of upload that a page records.
+*/
+const ASSET_KINDS = Object.freeze(Object.keys(CODES));
+const HASH = "[a-f0-9]{64}";
+const NONCE = "[a-f0-9]{32}";
+const EXTENSIONS = Object.freeze({
+	[KIND.image]: `(${Object.keys(IMAGE_TYPES).join("|")})`,
+	[KIND.attachment]: `(${ATTACHMENT_EXTENSION_PATTERN})`
+});
+/**
+* Builds the tag value patterns of one kind. Each format carries its
+* version, which is `1` for all of them.
+*/
+function patternsOf(kind) {
+	const code = CODES[kind];
+	const extension = EXTENSIONS[kind];
+	return {
+		record: new RegExp(`^${code}1:(\\d+):(${HASH}):(${HASH}):${extension}:(${NONCE})$`),
+		upload: new RegExp(`^${code}u1:(${HASH}):(${HASH}):${extension}:(${NONCE})$`),
+		replacement: new RegExp(`^${code}r1:(\\d+)$`)
+	};
+}
+const PATTERNS = Object.freeze(Object.fromEntries(ASSET_KINDS.map((kind) => [kind, patternsOf(kind)])));
+function positiveId(text) {
+	const id = Number(text);
+	return Number.isSafeInteger(id) && id > 0 ? id : void 0;
+}
+/**
+* @typedef {object} AssetRecord An upload of a page, as its ledger records
+*   it.
+* @property {string} kind `KIND.image` or `KIND.attachment`.
+* @property {number} id ID of the image or attachment.
+* @property {string} key Hash of the file's repository path.
+* @property {string} hash Hash of the file contents.
+* @property {string} extension
+* @property {string} nonce Unique part of the upload, which names images.
+*/
+/**
+* Reads the upload records of one kind from the `sync-asset` tags of a page.
+*
+* Malformed tags are ignored. An ID that appears twice is dropped, because
+* its record is ambiguous.
+* @param {string} kind
+* @param {{name: string, value: string}[]} [tags]
+* @returns {Map<number, AssetRecord>}
+*/
+function assetRecords(kind, tags = []) {
+	const records = /* @__PURE__ */ new Map();
+	const ambiguous = /* @__PURE__ */ new Set();
+	for (const { name, value } of tags) {
+		const match = name === ASSET_TAGS.record ? PATTERNS[kind].record.exec(value) : null;
+		const id = match ? positiveId(match[1]) : void 0;
+		if (id === void 0) continue;
+		if (records.has(id)) ambiguous.add(id);
+		const [, , key, hash, extension, nonce] = match;
+		records.set(id, {
+			kind,
+			id,
+			key,
+			hash,
+			extension,
+			nonce
+		});
+	}
+	for (const id of ambiguous) records.delete(id);
+	return records;
+}
+/**
+* @typedef {object} AssetIntent A pending new upload, or a pending
+*   replacement of the upload `replacementId`.
+* @property {string} kind
+* @property {string} [key] Source key of a new upload.
+* @property {string} [hash] Content hash of a new upload.
+* @property {string} [extension] Extension of a new upload.
+* @property {string} [nonce] Unique part of a new upload.
+* @property {number} [replacementId] ID of a replaced upload.
+*/
+/**
+* Reads the pending uploads and replacements of one kind from the
+* `sync-asset-pending` tags of a page.
+* @param {string} kind
+* @param {{name: string, value: string}[]} [tags]
+* @returns {AssetIntent[]}
+*/
+function pendingAssets(kind, tags = []) {
+	const patterns = PATTERNS[kind];
+	const pending = /* @__PURE__ */ new Map();
+	for (const { name, value } of tags) {
+		if (name !== ASSET_TAGS.pending) continue;
+		const replacement = patterns.replacement.exec(value);
+		const replacementId = replacement && positiveId(replacement[1]);
+		if (replacementId) pending.set(replacementId, {
+			kind,
+			replacementId
+		});
+		const upload = patterns.upload.exec(value);
+		if (upload) {
+			const [, key, hash, extension, nonce] = upload;
+			pending.set(nonce, {
+				kind,
+				key,
+				hash,
+				extension,
+				nonce
+			});
+		}
+	}
+	return [...pending.values()];
+}
+/**
+* Creates the intent of a new upload with a unique nonce.
+* @param {{kind: string, key: string, hash: string, extension: string}} asset
+* @returns {AssetIntent}
+*/
+function newAssetIntent({ kind, key, hash, extension }) {
+	return {
+		kind,
+		key,
+		hash,
+		extension,
+		nonce: randomUUID().replaceAll("-", "")
+	};
+}
+/**
+* Builds the `sync-asset-pending` tag of an intent.
+* @param {AssetIntent} intent
+*/
+function pendingAssetTag(intent) {
+	const { kind, key, hash, extension, nonce, replacementId } = intent;
+	const code = CODES[kind];
+	const value = replacementId === void 0 ? `${code}u1:${key}:${hash}:${extension}:${nonce}` : `${code}r1:${replacementId}`;
+	return {
+		name: ASSET_TAGS.pending,
+		value
+	};
+}
+/**
+* Builds the `sync-asset` tag that records an upload.
+* @param {AssetRecord} record
+*/
+function assetTag({ kind, id, key, hash, extension, nonce }) {
+	return {
+		name: ASSET_TAGS.record,
+		value: `${CODES[kind]}1:${id}:${key}:${hash}:${extension}:${nonce}`
+	};
+}
+/**
+* Checks whether the tags of a page still hold exactly this upload record.
+* @param {{name: string, value: string}[]|undefined} tags
+* @param {AssetRecord} record
+*/
+function isRecorded(tags, record) {
+	const current = assetRecords(record.kind, tags).get(record.id);
+	return current !== void 0 && assetTag(current).value === assetTag(record).value;
+}
+// src/sync/asset-types.js
+/**
+* Gallery type of the images the sync uploads.
+*/
+const GALLERY_TYPE = "gallery";
+const LINKABLE_PROTOCOLS = Object.freeze(["http:", "https:"]);
+const DEFAULT_MEDIA_TYPE = "application/octet-stream";
+/**
+* @typedef {object} AssetType How one kind of upload is named, sent, matched
+*   and linked. `IMAGE` and `ATTACHMENT` implement it.
+* @property {string} kind `KIND.image` or `KIND.attachment`.
+* @property {(record: object, local?: object) => string} nameOf The name of
+*   the upload in BookStack.
+* @property {(local: object, record: object, pageId: number, previous?: object) => FormData} form
+*   The request body that uploads a file or replaces `previous`.
+* @property {(item: object, record: object, pageId: number) => boolean} matches
+*   Whether an item from BookStack is the upload a record describes.
+* @property {(item: object) => boolean} isUsable Whether the page can link
+*   to the item.
+* @property {(item: object, baseUrl: string) => string} urlOf The URL the
+*   page links to.
+* @property {(item: object, baseUrl: string) => string[]} urlsOf Every URL
+*   that can show the item on a page, which cleanup checks before deleting.
+* @property {(client: object, id: number) => Promise<object|undefined>} read
+*   Reads one upload again.
+* @property {(client: object, items: object[], intent: object, pageId: number) => Promise<object|undefined>} findPending
+*   Finds the upload an interrupted run made for an intent.
+*/
+/**
+* Checks whether an image has an HTTP(S) URL without credentials, which
+* Markdown can link to.
+* @param {object} image
+*/
+function hasLinkableUrl(image) {
+	const url = URL.parse(image?.url ?? "");
+	return url !== null && LINKABLE_PROTOCOLS.includes(url.protocol) && !url.username && !url.password;
+}
+function fileBlob(local) {
+	return new Blob([local.bytes], { type: IMAGE_TYPES[local.extension] ?? DEFAULT_MEDIA_TYPE });
+}
+/**
+* Returns the only pending upload among the candidates, or fails when there
+* is more than one or it cannot be linked.
+*/
+function singlePending(kind, matches, isUsable) {
+	if (matches.length > 1 || matches[0] && !isUsable(matches[0])) throw new Error(`BookStack returned an ambiguous upload for a pending ${kind}`);
+	return matches[0];
+}
+/**
+* Images go to the gallery of their page. Their name holds the nonce of the
+* upload, so an interrupted upload can be found by its name.
+* @type {AssetType}
+*/
+const IMAGE = Object.freeze({
+	kind: KIND.image,
+	nameOf({ extension, nonce }) {
+		return `sync-${nonce}.${extension}`;
+	},
+	form(local, record, pageId, previous) {
+		const name = IMAGE.nameOf(record);
+		const body = new FormData();
+		body.set("name", name);
+		if (previous) body.set("_method", "PUT");
+		else {
+			body.set("type", GALLERY_TYPE);
+			body.set("uploaded_to", String(pageId));
+		}
+		body.set("image", fileBlob(local), name);
+		return body;
+	},
+	matches(item, record, pageId) {
+		return item?.id === record.id && item.uploaded_to === pageId && item.type === "gallery" && item.name === IMAGE.nameOf(record);
+	},
+	isUsable: hasLinkableUrl,
+	urlOf(item) {
+		return item.url;
+	},
+	urlsOf(item) {
+		return [item?.url, ...Object.values(item?.thumbs ?? {})];
+	},
+	read(client, id) {
+		return client.request("GET", `${ENDPOINTS.image}/${id}`);
+	},
+	async findPending(_client, items, intent, pageId) {
+		const matches = items.filter((item) => Number.isSafeInteger(item.id) && IMAGE.matches(item, {
+			...intent,
+			id: item.id
+		}, pageId));
+		return singlePending(KIND.image, matches, IMAGE.isUsable);
+	}
+});
+/**
+* Attachments keep the file name, because readers see it. An interrupted
+* upload is found by its extension and its content instead, and every
+* attachment can be linked.
+* @type {AssetType}
+*/
+const ATTACHMENT = Object.freeze({
+	kind: KIND.attachment,
+	nameOf(_record, local) {
+		return local.name;
+	},
+	form(local, _record, pageId, previous) {
+		const body = new FormData();
+		body.set("name", local.name);
+		if (previous) body.set("_method", "PUT");
+		else body.set("uploaded_to", String(pageId));
+		body.set("file", fileBlob(local), local.name);
+		return body;
+	},
+	matches(item, record, pageId) {
+		return item?.id === record.id && item.uploaded_to === pageId && item.external === false && (item.extension ?? "").toLowerCase() === record.extension;
+	},
+	isUsable() {
+		return true;
+	},
+	urlOf(item, baseUrl) {
+		return `${baseUrl}/attachments/${item.id}`;
+	},
+	urlsOf(item, baseUrl) {
+		return [ATTACHMENT.urlOf(item, baseUrl)];
+	},
+	async read(client, id) {
+		const [item] = await client.list(`${ENDPOINTS.attachment}?filter%5Bid%5D=${id}`);
+		return item;
+	},
+	async findPending(client, items, intent, pageId) {
+		const candidates = items.filter((item) => Number.isSafeInteger(item.id) && ATTACHMENT.matches(item, {
+			...intent,
+			id: item.id
+		}, pageId));
+		const matches = [];
+		for (const item of candidates) {
+			const { content } = await client.request("GET", `${ENDPOINTS.attachment}/${item.id}`);
+			if (sha256(Buffer.from(content ?? "", "base64")) === intent.hash) matches.push(item);
+		}
+		return singlePending(KIND.attachment, matches, ATTACHMENT.isUsable);
+	}
+});
+/**
+* The upload types by kind.
+* @type {Readonly<Record<string, AssetType>>}
+*/
+const ASSET_TYPES = Object.freeze({
+	[KIND.image]: IMAGE,
+	[KIND.attachment]: ATTACHMENT
+});
+/**
+* Returns the API path that lists the uploads of one kind on a page.
+* @param {string} kind
+* @param {number} pageId
+*/
+function uploadsPath(kind, pageId) {
+	return `${ENDPOINTS[kind]}?filter%5Buploaded_to%5D=${pageId}`;
+}
+// src/sync/asset-uploads.js
+const DRY_RUN_URL = "https://bookstack.invalid/dry-run/";
+/**
+* @typedef {import("./asset-ledger.js").AssetRecord} AssetRecord
+* @typedef {import("./asset-ledger.js").AssetIntent} AssetIntent
+* @typedef {import("./asset-files.js").LocalAsset} LocalAsset
+*/
+/**
+* @typedef {object} Upload
+* @property {AssetRecord} record
+* @property {object} item The image or attachment from BookStack.
+* @property {string} url Where the page links to it.
+*/
+/**
+* @typedef {object} AssetContext
+* @property {{request: Function, list: Function}} client
+* @property {string} baseUrl Base URL of the BookStack installation, without
+*   a trailing slash.
+* @property {number} pageId
+* @property {object} existing The inventory entry of the page.
+* @property {{source: string}} page
+* @property {string|false} repoTag
+* @property {import("./content-sync.js").Perform} perform
+* @property {boolean} dryRun
+* @property {Map<string, AssetRecord>} recorded The ledger of the page when
+*   the sync started, by upload key.
+* @property {AssetIntent[]} pending
+* @property {Map<string, Upload>} uploads The uploads the page has, by
+*   upload key, updated as files are uploaded or replaced.
+*/
+/**
+* Returns the key of an upload. Images and attachments have separate IDs.
+* @param {string} kind
+* @param {number} id
+*/
+function uploadKey(kind, id) {
+	return `${kind}:${id}`;
+}
+function isPendingReplacement(pending, { kind, id }) {
+	return pending.some((intent) => intent.kind === kind && intent.replacementId === id);
+}
+/**
+* Adds the recorded uploads of one kind that still exist on the page.
+* @param {AssetContext} context
+* @param {string} kind
+* @param {object[]} items The uploads of that kind on the page.
+* @param {Map<string, Upload>} uploads Collects the uploads.
+*/
+function addRecordedUploads(context, kind, items, uploads) {
+	const { baseUrl, pageId, recorded } = context;
+	const type = ASSET_TYPES[kind];
+	const byId = new Map(items.map((item) => [item.id, item]));
+	for (const [key, record] of recorded) {
+		const item = byId.get(record.id);
+		if (record.kind === kind && type.matches(item, record, pageId) && type.isUsable(item)) uploads.set(key, {
+			record,
+			item,
+			url: type.urlOf(item, baseUrl)
+		});
+	}
+}
+/**
+* Adds the uploads of one kind that an interrupted run announced in a
+* pending intent but never recorded.
+* @param {AssetContext} context
+* @param {string} kind
+* @param {object[]} items The uploads of that kind on the page.
+* @param {Map<string, Upload>} uploads Collects the uploads.
+*/
+async function addRecoveredUploads(context, kind, items, uploads) {
+	const { client, baseUrl, pageId, pending } = context;
+	const type = ASSET_TYPES[kind];
+	const newUploads = pending.filter((intent) => intent.kind === kind && intent.replacementId === void 0);
+	for (const intent of newUploads) {
+		const unrecorded = items.filter((item) => !uploads.has(uploadKey(kind, item.id)));
+		const item = await type.findPending(client, unrecorded, intent, pageId);
+		if (item) {
+			const record = {
+				...intent,
+				id: item.id
+			};
+			const url = type.urlOf(item, baseUrl);
+			uploads.set(uploadKey(kind, item.id), {
+				record,
+				item,
+				url
+			});
+		}
+	}
+}
+/**
+* Loads the uploads of the page for every kind its ledger mentions.
+* @param {AssetContext} context
+* @returns {Promise<Map<string, Upload>>}
+*/
+async function loadUploads(context) {
+	const uploads = /* @__PURE__ */ new Map();
+	const kinds = /* @__PURE__ */ new Set([...[...context.recorded.values()].map(({ kind }) => kind), ...context.pending.map(({ kind }) => kind)]);
+	for (const kind of kinds) {
+		const path = uploadsPath(kind, context.pageId);
+		const items = await context.client.list(path);
+		addRecordedUploads(context, kind, items, uploads);
+		await addRecoveredUploads(context, kind, items, uploads);
+	}
+	return uploads;
+}
+/**
+* Saves an intent in the page tags before any file is sent, so an
+* interrupted run can finish it. A dry run writes nothing.
+* @param {AssetContext} context
+* @param {AssetIntent} intent
+*/
+async function persistIntent(context, intent) {
+	const { client, existing, page, perform, dryRun } = context;
+	if (dryRun) return;
+	const tags = [...existing.tags, pendingAssetTag(intent)];
+	await perform({
+		status: STATUS.updated,
+		kind: KIND.page,
+		source: page.source,
+		id: existing.id
+	}, () => client.request("PUT", `${ENDPOINTS.page}/${existing.id}`, { body: { tags } }));
+	existing.tags = tags;
+}
+/**
+* Fails unless BookStack answered an upload with the upload the record
+* describes, which the page can link to.
+*/
+function checkUploaded(context, local, record, item) {
+	const type = ASSET_TYPES[local.kind];
+	if (!(Number.isSafeInteger(item?.id) && type.matches(item, record, context.pageId) && type.isUsable(item))) throw new Error(`BookStack did not return a valid ${local.kind} for "${local.source}"`);
+}
+/**
+* Uploads a local file to the page, or replaces `previous` in place.
+*
+* A dry run sends nothing and links to `previous` or a placeholder.
+* @param {AssetContext} context
+* @param {LocalAsset} local
+* @param {AssetRecord|AssetIntent} record
+* @param {Upload} [previous] The upload to replace.
+* @returns {Promise<{item: object, url: string}>}
+*/
+async function sendAsset(context, local, record, previous) {
+	const { client, baseUrl, pageId, perform, dryRun } = context;
+	const type = ASSET_TYPES[local.kind];
+	const name = type.nameOf(record, local);
+	const operation = {
+		status: previous ? STATUS.updated : STATUS.created,
+		kind: local.kind,
+		source: local.source,
+		name
+	};
+	const endpoint = ENDPOINTS[local.kind];
+	const path = previous ? `${endpoint}/${previous.item.id}` : endpoint;
+	const item = await perform(operation, async () => {
+		const bytes = local.bytes ?? await local.render();
+		const body = type.form({
+			...local,
+			bytes
+		}, record, pageId, previous?.item);
+		return client.request("POST", path, { body });
+	});
+	if (dryRun) return previous ?? {
+		item: {},
+		url: `${DRY_RUN_URL}${name}`
+	};
+	const id = previous?.item.id ?? item?.id;
+	checkUploaded(context, local, {
+		...record,
+		id
+	}, item);
+	return {
+		item,
+		url: type.urlOf(item, baseUrl)
+	};
+}
+/**
+* Reads a page again and returns it only if this repository still tracks it
+* for `source`.
+*/
+async function reloadTrackedPage(client, pageId, source, repoTag) {
+	const page = await client.request("GET", `${ENDPOINTS.page}/${pageId}`);
+	const tracking = page ? readTracking(page) : {};
+	return page?.id === pageId && ownsTracking(tracking, repoTag) && tracking.source === source ? page : void 0;
+}
+/**
+* Reads the page again and fails unless this repository still tracks it for
+* the same source, with the same record of the upload.
+* @param {AssetContext} context
+* @param {AssetRecord} record
+*/
+async function reloadOwnedPage(context, record) {
+	const { client, pageId, repoTag, existing } = context;
+	const { source } = readTracking(existing);
+	const current = await reloadTrackedPage(client, pageId, source, repoTag);
+	if (!current || !isRecorded(current.tags, record)) throw new Error(`${record.kind} ownership changed during sync`);
+	return current;
+}
+/**
+* Replaces a recorded upload with the changed local file.
+*
+* The page and the upload are read again first. The replacement is saved as
+* an intent, so an interrupted run finishes it next time.
+* @param {AssetContext} context
+* @param {Upload} upload
+* @param {LocalAsset} local
+* @returns {Promise<Upload>}
+*/
+async function replaceUpload(context, { record }, local) {
+	const { client, pageId, existing } = context;
+	const type = ASSET_TYPES[record.kind];
+	const current = await reloadOwnedPage(context, record);
+	const item = await type.read(client, record.id);
+	if (!type.matches(item, record, pageId) || !type.isUsable(item)) throw new Error(`${record.kind} changed during sync`);
+	existing.tags = current.tags;
+	if (!isPendingReplacement(pendingAssets(record.kind, current.tags), record)) await persistIntent(context, {
+		kind: record.kind,
+		replacementId: record.id
+	});
+	const updated = {
+		...record,
+		hash: local.hash
+	};
+	return {
+		record: updated,
+		...await sendAsset(context, local, updated, {
+			item,
+			url: type.urlOf(item, context.baseUrl)
+		})
+	};
+}
+/**
+* Uploads a local file as new, resuming a pending intent for the same
+* content when there is one.
+* @param {AssetContext} context
+* @param {LocalAsset} local
+* @returns {Promise<Upload>}
+*/
+async function uploadNew(context, local) {
+	let intent = context.pending.find(({ kind, key, hash }) => kind === local.kind && key === local.key && hash === local.hash);
+	if (!intent) {
+		intent = newAssetIntent(local);
+		await persistIntent(context, intent);
+	}
+	const sent = await sendAsset(context, local, intent);
+	return {
+		record: {
+			...intent,
+			id: sent.item.id
+		},
+		...sent
+	};
+}
+/**
+* Returns the upload for a local file, uploading or replacing as needed.
+*
+* An unchanged upload is reused. A single recorded upload of the same file is
+* replaced in place. Anything else is uploaded as new.
+* @param {AssetContext} context
+* @param {LocalAsset} local
+* @returns {Promise<Upload>}
+*/
+async function uploadFor(context, local) {
+	const { uploads, recorded, pending } = context;
+	const sameFile = [...uploads.values()].filter(({ record }) => record.kind === local.kind && record.key === local.key);
+	const unchanged = sameFile.find(({ record }) => record.hash === local.hash && !isPendingReplacement(pending, record));
+	if (unchanged) return unchanged;
+	const [only] = sameFile;
+	if (sameFile.length === 1 && recorded.has(uploadKey(only.record.kind, only.record.id))) return replaceUpload(context, only, local);
+	return uploadNew(context, local);
+}
+// src/sync/asset-cleanup.js
+/**
+* Checks whether any of the texts links to one of the URLs of an upload.
+*/
+function isReferenced(urls, texts) {
+	const linkable = urls.filter((url) => typeof url === "string" && url);
+	return texts.some((text) => typeof text === "string" && linkable.some((url) => mentionsUrl(text, url)));
+}
+/**
+* Removes the records of deleted uploads from the page tags, so the next run
+* finds the page unchanged. The write is not reported, because it only
+* follows up on the deletions.
+* @param {{client: {request: Function}, pageId: number, source: string, perform: Function}} options
+* @param {object} page The page as read before the deletions.
+* @param {import("./asset-ledger.js").AssetRecord[]} deleted
+*/
+async function forgetUploads({ client, pageId, source, perform }, page, deleted) {
+	const gone = new Set(deleted.map((record) => assetTag(record).value));
+	const tags = page.tags.filter(({ name, value }) => !(name === ASSET_TAGS.record && gone.has(value))).map(({ name, value }) => ({
+		name,
+		value
+	}));
+	await perform(unreported({
+		status: STATUS.updated,
+		kind: KIND.page,
+		source,
+		id: pageId
+	}), () => client.request("PUT", `${ENDPOINTS.page}/${pageId}`, { body: { tags } }));
+}
+/**
+* Deletes the images and attachments that a page no longer uses.
+*
+* An upload is only deleted while this repository still tracks the page, its
+* ledger still records the upload and no Markdown or HTML of the page links
+* to it. A dry run checks the planned Markdown instead.
+* @param {object} options
+* @param {{request: Function, list: Function}} options.client
+* @param {string} options.baseUrl
+* @param {number} options.pageId
+* @param {string} options.source
+* @param {import("./asset-ledger.js").AssetRecord[]} options.unusedAssets
+*   Records from syncPageWithAssets.
+* @param {string|false} options.repoTag
+* @param {import("./content-sync.js").Perform} options.perform
+* @param {boolean} options.dryRun
+* @param {string} options.markdown The synced Markdown of the page.
+*/
+async function deleteUnusedAssets(options) {
+	const { client, pageId, source, unusedAssets, repoTag, dryRun } = options;
+	if (!repoTag || unusedAssets.length === 0) return;
+	const page = await reloadTrackedPage(client, pageId, source, repoTag);
+	const content = dryRun ? options.markdown : page?.markdown;
+	if (!page || typeof content !== "string") return;
+	const { baseUrl } = options;
+	const texts = dryRun ? [content] : [
+		content,
+		page.html,
+		page.raw_html
+	];
+	const deleted = [];
+	for (const record of unusedAssets) {
+		if (!isRecorded(page.tags, record)) continue;
+		const type = ASSET_TYPES[record.kind];
+		const item = await type.read(client, record.id);
+		if (!type.matches(item, record, pageId) || isReferenced(type.urlsOf(item, baseUrl), texts)) continue;
+		const operation = {
+			status: STATUS.deleted,
+			kind: record.kind,
+			source,
+			upload: item.name,
+			id: item.id
+		};
+		await options.perform(operation, () => client.request("DELETE", `${ENDPOINTS[record.kind]}/${item.id}`));
+		deleted.push(record);
+	}
+	if (deleted.length > 0) await forgetUploads(options, page, deleted);
+}
+// src/sync/asset-files.js
+const MAX_FILE_KIB = 5e4;
+const MERMAID = "mermaid";
+const DIAGRAM_ALT = "Diagram";
+const OPEN_FLAGS = constants$1.O_RDONLY | constants$1.O_NOFOLLOW | constants$1.O_NONBLOCK;
+function extensionOf(path) {
+	return extname(path).slice(1).toLowerCase();
+}
+/**
+* @typedef {object} LocalAsset A file that a page links and the sync uploads.
+* @property {string} kind `KIND.image` or `KIND.attachment`.
+* @property {string} source Repository-relative path of the file.
+* @property {string} name File name, which an attachment keeps.
+* @property {string} key Hash of the source path, which identifies the file.
+* @property {string} hash Hash of the file contents.
+* @property {string} extension Lowercase extension.
+* @property {Buffer} [bytes] The contents of a file.
+* @property {() => Promise<Buffer>} [render] Renders a diagram, which has no
+*   file.
+*/
+/**
+* Returns the repository path of a file, or fails when it resolves outside
+* the workspace or into Git metadata.
+* @param {string} path
+* @param {string} workspace Real path of the workspace.
+* @param {string} kind
+*/
+async function repositorySource(path, workspace, kind) {
+	const canonical = isWithin(workspace, path) && await realpath(path);
+	if (!canonical || !isWithin(workspace, canonical)) throw new Error(`${kind} resolves outside the workspace`);
+	const source = repoPath(workspace, canonical);
+	if (isGitMetadata(source)) throw new Error(`${kind} resolves inside Git metadata`);
+	return {
+		canonical,
+		source
+	};
+}
+/**
+* Checks that an image has the content its extension names, and that an
+* attachment has an extension its record can hold.
+*/
+async function checkContent(kind, extension, bytes) {
+	if (kind === KIND.attachment && !isAttachmentExtension(extension)) throw new Error(`attachment extension must be at most 8 letters or digits`);
+	if (kind === KIND.image && (await fileTypeFromBuffer(bytes))?.mime !== IMAGE_TYPES[extension]) throw new Error("file contents do not match the image format");
+}
+/**
+* Reads and validates a file for upload.
+*
+* Rejects files outside the workspace or in Git metadata, anything but a
+* regular file within the size limit, and images whose content does not
+* match their extension.
+* @param {string} path Absolute path of the file.
+* @param {string} workspace Real path of the workspace.
+* @param {string} kind `KIND.image` or `KIND.attachment`.
+* @returns {Promise<LocalAsset>}
+*/
+async function readAsset(path, workspace, kind) {
+	const { canonical, source } = await repositorySource(path, workspace, kind);
+	const extension = extensionOf(source);
+	const file = await open$1(canonical, OPEN_FLAGS);
+	try {
+		const info = await file.stat();
+		if (!info.isFile() || info.size > MAX_FILE_KIB * 1024) throw new Error(`${kind} must be a regular file no larger than ${MAX_FILE_KIB} KiB`);
+		const bytes = await file.readFile();
+		await checkContent(kind, extension, bytes);
+		return {
+			kind,
+			source,
+			name: basename(source),
+			key: sha256(source),
+			hash: sha256(bytes),
+			extension,
+			bytes
+		};
+	} finally {
+		await file.close();
+	}
+}
+/**
+* Returns the repository path of a linked regular file inside the workspace
+* that matches the attachment globs. A missing file or anything else is left
+* to the links.
+*/
+async function attachmentSource(path, workspace, globs) {
+	let canonical;
+	try {
+		canonical = await realpath(path);
+	} catch (error) {
+		if (isMissingPath(error)) return;
+		throw error;
+	}
+	if (!isWithin(workspace, canonical) || !(await stat$1(canonical)).isFile()) return;
+	const source = repoPath(workspace, canonical);
+	return isAttachment(source, globs) ? source : void 0;
+}
+/**
+* Lists the files a page uploads, as destinations with the kind of upload.
+* Images are relative image links in a supported format. Attachments are
+* relative links to files that match the attachment globs.
+*/
+async function uploadDestinations(markdown, file, workspace, globs) {
+	const found = [];
+	for (const image of markdownDestinations(markdown, DESTINATION.image)) {
+		const path = relativeDestination(file, image.url);
+		if (path && Object.hasOwn(IMAGE_TYPES, extensionOf(path))) found.push({
+			destination: image,
+			path,
+			kind: KIND.image
+		});
+	}
+	if (globs.length === 0) return found;
+	for (const link of markdownDestinations(markdown, DESTINATION.link)) {
+		const path = relativeDestination(file, link.url);
+		if (path && await attachmentSource(path, workspace, globs)) found.push({
+			destination: link,
+			path,
+			kind: KIND.attachment
+		});
+	}
+	return found;
+}
+/**
+* Returns the Mermaid diagrams of a page as images that Kroki renders.
+*
+* A diagram is identified by its position on the page, so a changed diagram
+* replaces its image. Its source stands in for the content, so an unchanged
+* diagram is never rendered again.
+* @param {string} markdown
+* @param {string} pageSource Repository path of the Markdown file.
+* @param {{render: (type: string, source: string) => Promise<Buffer>}} kroki
+*/
+function mermaidDiagrams(markdown, pageSource, kroki) {
+	return codeBlocks(markdown, MERMAID, DIAGRAM_ALT).map((block, index) => {
+		const source = `${pageSource}#diagram-${index + 1}`;
+		const asset = {
+			kind: KIND.image,
+			source,
+			name: `diagram-${index + 1}.png`,
+			key: sha256(source),
+			hash: sha256(block.code),
+			extension: "png",
+			render: () => kroki.render(MERMAID, block.code).catch((error) => {
+				throw new Error(`Could not render diagram ${index + 1}: ${error.message}`);
+			})
+		};
+		return {
+			...block,
+			asset
+		};
+	});
+}
+/**
+* Reads the local files that a page uploads, as images or attachments, and
+* its Mermaid diagrams when Kroki is configured.
+*
+* Each file is read once per kind, however often the page links it.
+* @param {string} markdown
+* @param {string} file Absolute path of the Markdown file.
+* @param {string} workspace Real path of the workspace.
+* @param {object} [options]
+* @param {string[]} [options.attachments] Globs of the files uploaded as
+*   attachments, relative to the workspace.
+* @param {{render: Function}} [options.kroki] Renders Mermaid diagrams.
+* @param {string} [options.pageSource] Repository path of the Markdown file,
+*   which names its diagrams.
+* @returns {Promise<(import("./markdown-links.js").Destination & {asset: LocalAsset})[]>}
+*/
+async function localAssets(markdown, file, workspace, options = {}) {
+	const { attachments = [], kroki, pageSource } = options;
+	const assets = /* @__PURE__ */ new Map();
+	const references = kroki ? mermaidDiagrams(markdown, pageSource, kroki) : [];
+	const found = await uploadDestinations(markdown, file, workspace, attachments);
+	for (const { destination, path, kind } of found) {
+		const id = `${kind}:${path}`;
+		try {
+			if (!assets.has(id)) assets.set(id, await readAsset(path, workspace, kind));
+		} catch (error) {
+			throw new Error(`Could not read ${kind} "${destination.url}": ${error.message}`);
+		}
+		references.push({
+			...destination,
+			asset: assets.get(id)
+		});
+	}
+	return references;
+}
+// src/sync/assets.js
+/**
+* @typedef {import("./asset-ledger.js").AssetRecord} AssetRecord
+* @typedef {import("./asset-uploads.js").AssetContext} AssetContext
+*/
+/**
+* Returns the upload records and pending intents of a page that this
+* repository tracks. The ledger of any other page is not trusted.
+*/
+function ownLedger(existing, repoTag) {
+	const tags = existing && ownsTracking(readTracking(existing), repoTag) ? existing.tags : [];
+	const recorded = /* @__PURE__ */ new Map();
+	const pending = [];
+	for (const kind of ASSET_KINDS) {
+		for (const [id, record] of assetRecords(kind, tags)) recorded.set(uploadKey(kind, id), record);
+		pending.push(...pendingAssets(kind, tags));
+	}
+	return {
+		recorded,
+		pending
+	};
+}
+/**
+* Links every local file to its upload and rewrites the Markdown. Each file
+* is uploaded once per page and kind, however often the page links it.
+* @param {AssetContext} context
+* @param {string} markdown
+* @param {Awaited<ReturnType<typeof localAssets>>} references
+* @returns {Promise<{markdown: string, used: Set<string>}>} The new Markdown
+*   and the keys of the uploads it links to.
+*/
+async function bindAssets(context, markdown, references) {
+	const urls = /* @__PURE__ */ new Map();
+	const used = /* @__PURE__ */ new Set();
+	for (const { asset } of references) {
+		const fileKey = `${asset.kind}:${asset.key}`;
+		if (urls.has(fileKey)) continue;
+		const upload = await uploadFor(context, asset);
+		if (Number.isSafeInteger(upload.item.id)) {
+			const key = uploadKey(asset.kind, upload.item.id);
+			context.uploads.set(key, upload);
+			used.add(key);
+		}
+		urls.set(fileKey, upload.url);
+	}
+	return {
+		markdown: rewriteDestinations(markdown, references.map(({ asset, ...link }) => ({
+			...link,
+			url: urls.get(`${asset.kind}:${asset.key}`)
+		}))),
+		used
+	};
+}
+/**
+* Builds the ledger tags of the page from its uploads.
+*
+* A replacement intent stays as long as its upload is not in `used`, the
+* uploads the new Markdown links to, so a later run can finish it.
+* @param {AssetContext} context
+* @param {Set<string>} used
+*/
+function ledgerTags({ uploads, pending }, used) {
+	const unfinished = pending.filter((intent) => {
+		const key = uploadKey(intent.kind, intent.replacementId);
+		return intent.replacementId !== void 0 && uploads.has(key) && !used.has(key);
+	});
+	return [...[...uploads.values()].map(({ record }) => assetTag(record)), ...unfinished.map(pendingAssetTag)];
+}
+/**
+* Returns the records of the uploads that are neither in `used` nor linked
+* from the synced Markdown in another way.
+*/
+function unusedUploads(uploads, used, markdown) {
+	return [...uploads].filter(([key, { url }]) => !used.has(key) && !mentionsUrl(markdown, url)).map(([, { record }]) => record);
+}
+/**
+* Writes a new or adopted page before its files are uploaded, because
+* uploads must belong to a page this repository tracks. Returns a match like
+* findPage does, for the page as it is now.
+*/
+async function writePageFirst(options, match) {
+	const { id } = await syncPage({
+		...options,
+		match
+	});
+	return {
+		existing: options.inventory.pages.find((entry) => entry.id === id),
+		adopted: false
+	};
+}
+/**
+* Returns the status of a page whose uploads were synced, from the lookup
+* before any write and the result of the last write.
+*/
+function pageStatus(match, result) {
+	if (match.existing === void 0) return STATUS.created;
+	return match.adopted ? STATUS.adopted : result.status;
+}
+function createAssetContext(options, current, ledger) {
+	return {
+		...options,
+		...ledger,
+		pageId: current.existing.id,
+		existing: current.existing
+	};
+}
+/**
+* Syncs a page and uploads the local images, attachments and diagrams it
+* links to.
+*
+* The page links to the uploads, and `sync-asset` tags record them. A page
+* without local files and without recorded uploads is synced as usual.
+* @param {object} options The options of syncPage, plus the ones below.
+* @param {string} options.file Absolute path of the Markdown file.
+* @param {string} options.workspace Real path of the workspace.
+* @param {string} options.baseUrl Base URL of the BookStack installation,
+*   without a trailing slash.
+* @param {string[]} [options.attachments] Globs of the files uploaded as
+*   attachments.
+* @param {{render: Function}} [options.kroki] Renders Mermaid diagrams,
+*   when Kroki is configured.
+* @param {boolean} options.dryRun
+* @returns {Promise<{status: string, id: number|string, markdown?: string, unusedAssets?: AssetRecord[]}>}
+*   The sync result, the synced Markdown and the records of the uploads that
+*   the page no longer uses.
+*/
+async function syncPageWithAssets(options) {
+	const { page, file, workspace, repoTag } = options;
+	const references = await localAssets(page.markdown, file, workspace, {
+		attachments: options.attachments,
+		kroki: options.kroki,
+		pageSource: page.source
+	});
+	const match = await findPage(options);
+	const ledger = ownLedger(match.existing, repoTag);
+	if (references.length === 0 && !ledger.recorded.size && !ledger.pending.length) return syncPage({
+		...options,
+		match
+	});
+	const current = match.existing === void 0 || match.adopted && references.length > 0 ? await writePageFirst(options, match) : match;
+	const context = createAssetContext(options, current, ledger);
+	context.uploads = await loadUploads(context);
+	const { markdown, used } = await bindAssets(context, page.markdown, references);
+	const result = await syncPage({
+		...options,
+		page: {
+			...page,
+			markdown
+		},
+		match: current,
+		assetTags: ledgerTags(context, used)
+	});
+	return {
+		...result,
+		status: pageStatus(match, result),
+		unusedAssets: unusedUploads(context.uploads, used, markdown),
+		markdown
+	};
+}
+// src/sync/target-pages.js
+/**
+* @typedef {import("./repository.js").SyncContext} SyncContext
+* @typedef {import("./target-run.js").TargetRun} TargetRun
+*/
+/**
+* Returns the options shared by all sync and cleanup calls of a target.
+* @param {SyncContext} context
+* @param {TargetRun} run
+*/
+function syncOptions(context, run) {
+	return {
+		client: context.client,
+		repoTag: context.repoTag,
+		inventory: run.inventory,
+		perform: run.perform,
+		warn: run.warn
+	};
+}
+/**
+* Wraps a write hook so that page writes are not recorded.
+*
+* A page with images can be written several times, so syncPages records only
+* its final result.
+* @param {import("./content-sync.js").Perform} perform
+*/
+function withoutPageRecords(perform) {
+	return (operation, write) => perform(operation.kind === KIND.page ? unreported(operation) : operation, write);
+}
+/**
+* Syncs files as pages at the book level, or inside `chapterId` when given,
+* together with the local images and attachments they link to.
+*
+* Uploads that a page no longer uses are kept for cleanup.
+* @param {SyncContext} context
+* @param {TargetRun} run
+* @param {string[]} files Absolute paths.
+* @param {number|string} [chapterId]
+*/
+async function syncPages(context, run, files, chapterId) {
+	for (const page of run.syncablePages(files)) try {
+		const markdown = await context.links.rewrite(page, run);
+		const result = await syncPageContent(context, run, {
+			page,
+			chapterId,
+			markdown
+		});
+		const operation = {
+			status: result.status,
+			kind: KIND.page,
+			source: page.source,
+			name: page.name,
+			id: result.id
+		};
+		run.record(operation);
+		run.syncedPages.push({
+			page,
+			chapterId,
+			markdown,
+			operation,
+			result
+		});
+	} catch (error) {
+		run.fail(KIND.page, page.source, error);
+	}
+}
+/**
+* Syncs a page with the given Markdown and its uploads, and notes its ID
+* for links from other pages.
+* @param {SyncContext} context
+* @param {TargetRun} run
+* @param {{page: object, chapterId?: number|string, markdown: string}} entry
+*/
+async function syncPageContent(context, run, { page, chapterId, markdown }) {
+	const options = syncOptions(context, run);
+	const result = await syncPageWithAssets({
+		...options,
+		perform: withoutPageRecords(options.perform),
+		page: {
+			...page,
+			markdown
+		},
+		file: page.path,
+		workspace: context.workspace,
+		baseUrl: context.baseUrl,
+		attachments: context.attachments,
+		kroki: context.kroki,
+		dryRun: context.dryRun,
+		chapterId,
+		adoptWithin: run.target.chapterId
+	});
+	context.links.notePage(page.path, result, result.status !== STATUS.skipped);
+	return result;
+}
+/**
+* Returns the status of a page that was synced twice in one run.
+*/
+function combinedStatus(first, second) {
+	if (first !== STATUS.skipped || second === STATUS.skipped) return first;
+	return STATUS.updated;
+}
+/**
+* Syncs the pages again whose links changed after they were written.
+*
+* A link to a page that the run creates later, or to a heading of a page that
+* the run changes later, is only known once all targets are synced. The
+* report keeps one entry per page.
+* @param {SyncContext} context
+* @param {TargetRun[]} runs
+*/
+async function relinkPages(context, runs) {
+	for (const run of runs) for (const entry of run.syncedPages) try {
+		const markdown = await context.links.rewrite(entry.page, run, { report: true });
+		if (markdown === entry.markdown) continue;
+		const result = await syncPageContent(context, run, {
+			...entry,
+			markdown
+		});
+		entry.markdown = markdown;
+		entry.result = result;
+		entry.operation.status = combinedStatus(entry.operation.status, result.status);
+	} catch (error) {
+		run.fail(KIND.page, entry.page.source, error);
+	}
+}
+/**
+* Deletes the uploads that the pages of a target no longer use.
+*
+* Like orphan cleanup, this needs `delete-orphans` and a target without
+* failures.
+* @param {SyncContext} context
+* @param {TargetRun} run
+*/
+async function deleteUnusedUploads(context, run) {
+	if (!context.deleteOrphans || run.failed) return;
+	for (const { page, result } of run.syncedPages) await deleteUnusedAssets({
+		pageId: result.id,
+		source: page.source,
+		unusedAssets: result.unusedAssets ?? [],
+		markdown: result.markdown,
+		baseUrl: context.baseUrl,
+		client: context.client,
+		repoTag: context.repoTag,
+		perform: run.perform,
+		dryRun: context.dryRun
+	});
+}
 // src/sync/writes.js
 /**
 * Creates the `perform` hook that every BookStack write goes through. Each
@@ -53226,126 +53388,6 @@ async function connectTargets({ client, dryRun }, runs) {
 	}
 }
 /**
-* Returns the options shared by all sync and cleanup calls of a target.
-* @param {SyncContext} context
-* @param {TargetRun} run
-*/
-function syncOptions(context, run) {
-	return {
-		client: context.client,
-		repoTag: context.repoTag,
-		inventory: run.inventory,
-		perform: run.perform,
-		warn: run.warn
-	};
-}
-/**
-* Wraps a write hook so that page writes are not recorded.
-*
-* A page with images can be written several times, so syncPages records only
-* its final result.
-* @param {import("./content-sync.js").Perform} perform
-*/
-function withoutPageRecords(perform) {
-	return (operation, write) => perform(operation.kind === KIND.page ? unreported(operation) : operation, write);
-}
-/**
-* Syncs files as pages at the book level, or inside `chapterId` when given,
-* together with the local images and attachments they link to.
-*
-* Uploads that a page no longer uses are kept for cleanup.
-* @param {SyncContext} context
-* @param {TargetRun} run
-* @param {string[]} files Absolute paths.
-* @param {number|string} [chapterId]
-*/
-async function syncPages(context, run, files, chapterId) {
-	for (const page of run.syncablePages(files)) try {
-		const markdown = await context.links.rewrite(page, run);
-		const result = await syncPageContent(context, run, {
-			page,
-			chapterId,
-			markdown
-		});
-		const operation = {
-			status: result.status,
-			kind: KIND.page,
-			source: page.source,
-			name: page.name,
-			id: result.id
-		};
-		run.record(operation);
-		run.syncedPages.push({
-			page,
-			chapterId,
-			markdown,
-			operation,
-			result
-		});
-	} catch (error) {
-		run.fail(KIND.page, page.source, error);
-	}
-}
-/**
-* Syncs a page with the given Markdown and its uploads, and notes its ID
-* for links from other pages.
-* @param {SyncContext} context
-* @param {TargetRun} run
-* @param {{page: object, chapterId?: number|string, markdown: string}} entry
-*/
-async function syncPageContent(context, run, { page, chapterId, markdown }) {
-	const options = syncOptions(context, run);
-	const result = await syncPageWithAssets({
-		...options,
-		perform: withoutPageRecords(options.perform),
-		page: {
-			...page,
-			markdown
-		},
-		file: page.path,
-		workspace: context.workspace,
-		baseUrl: context.baseUrl,
-		attachments: context.attachments,
-		kroki: context.kroki,
-		dryRun: context.dryRun,
-		chapterId,
-		adoptWithin: run.target.chapterId
-	});
-	context.links.notePage(page.path, result, result.status !== STATUS.skipped);
-	return result;
-}
-/**
-* Returns the status of a page that was synced twice in one run.
-*/
-function combinedStatus(first, second) {
-	if (first !== STATUS.skipped || second === STATUS.skipped) return first;
-	return STATUS.updated;
-}
-/**
-* Syncs the pages again whose links changed after they were written.
-*
-* A link to a page that the run creates later, or to a heading of a page that
-* the run changes later, is only known once all targets are synced. The
-* report keeps one entry per page.
-* @param {SyncContext} context
-* @param {TargetRun[]} runs
-*/
-async function relinkPages(context, runs) {
-	for (const run of runs) for (const entry of run.syncedPages) try {
-		const markdown = await context.links.rewrite(entry.page, run, { report: true });
-		if (markdown === entry.markdown) continue;
-		const result = await syncPageContent(context, run, {
-			...entry,
-			markdown
-		});
-		entry.markdown = markdown;
-		entry.result = result;
-		entry.operation.status = combinedStatus(entry.operation.status, result.status);
-	} catch (error) {
-		run.fail(KIND.page, entry.page.source, error);
-	}
-}
-/**
 * Syncs the chapter of a first-level directory, then its pages.
 *
 * If the chapter fails, its pages are skipped and fail with the same reason.
@@ -53413,28 +53455,6 @@ function bookFailures(runs) {
 	const failed = runs.filter((run) => run.failed);
 	const bookIds = new Set(failed.map((run) => run.inventory?.bookId ?? run.target.bookId));
 	return (bookId) => bookIds.has(void 0) || bookIds.has(bookId);
-}
-/**
-* Deletes the uploads that the pages of a target no longer use.
-*
-* Like orphan cleanup, this needs `delete-orphans` and a target without
-* failures.
-* @param {SyncContext} context
-* @param {TargetRun} run
-*/
-async function deleteUnusedUploads(context, run) {
-	if (!context.deleteOrphans || run.failed) return;
-	for (const { page, result } of run.syncedPages) await deleteUnusedAssets({
-		pageId: result.id,
-		source: page.source,
-		unusedAssets: result.unusedAssets ?? [],
-		markdown: result.markdown,
-		baseUrl: context.baseUrl,
-		client: context.client,
-		repoTag: context.repoTag,
-		perform: run.perform,
-		dryRun: context.dryRun
-	});
 }
 /**
 * Deletes the unused uploads and the orphans of every synced target.
