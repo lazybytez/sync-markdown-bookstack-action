@@ -66,7 +66,7 @@ jobs:
 
 ## Delete pages of removed files
 
-`delete-orphans` deletes tracked pages whose files are gone, and tracked chapters that are empty afterwards. BookStack keeps them in its recycle bin. Run it once with `dry-run` to check what would be deleted, then enable it in the publish workflow. [Cleanup](sync-behavior.md#cleanup) lists the rules that keep it safe.
+`delete-orphans` deletes tracked pages whose files are gone, tracked chapters that are empty afterwards, and uploads that a page no longer links. BookStack keeps pages and chapters in its recycle bin, but deletes uploads permanently. Run it once with `dry-run` to check what would be deleted, then enable it in the publish workflow. [Cleanup](sync-behavior.md#cleanup) lists the rules that keep it safe.
 
 ```yaml
 - uses: lazybytez/sync-markdown-bookstack-action@v2

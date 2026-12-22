@@ -8,7 +8,7 @@ A GitHub Action that publishes Markdown files from a repository to [BookStack](h
 
 ## Quick start
 
-1. In BookStack, create a role that may access the system API and create and update pages and chapters in the destination book. With `delete-orphans`, it also needs permission to delete them. Create a user with that role and an API token for the user.
+1. In BookStack, create a role that may access the system API and create and update pages, chapters, images and attachments in the destination book. With `delete-orphans`, it also needs permission to delete them. Create a user with that role and an API token for the user.
 2. In the GitHub repository, add the variable `BOOKSTACK_URL` and the secrets `BOOKSTACK_TOKEN_ID` and `BOOKSTACK_TOKEN_SECRET`.
 3. Open the destination book in BookStack and copy its slug from the URL. For `https://docs.example.com/books/handbook`, the slug is `handbook`.
 4. Add this workflow and replace `handbook` with the slug of your book.
@@ -64,12 +64,12 @@ The configuration can be inline in the `config` input as above, or in a `booksta
 | `token-secret` | Yes | | BookStack API token secret. |
 | `config` | No | | Inline YAML configuration. Cannot be combined with `config-file`. |
 | `config-file` | No | `bookstack.yaml` when both config inputs are omitted | Repository path to a YAML configuration file. |
-| `delete-orphans` | No | `false` | Delete tracked pages whose sources no longer exist, and tracked chapters that are empty afterwards. |
+| `delete-orphans` | No | `false` | Delete tracked pages whose sources no longer exist, tracked chapters that are empty afterwards, and uploads that a page no longer links. |
 | `dry-run` | No | `false` | Report the planned changes without writing to BookStack. |
 
 ## Outputs
 
-Give the step an `id`, such as `bookstack`, to read the counts in later steps, for example `${{ steps.bookstack.outputs.updated }}`. In a dry run, the counts are the planned operations.
+Give the step an `id`, such as `bookstack`, to read the counts in later steps, for example `${{ steps.bookstack.outputs.updated }}`. In a dry run, the counts are the planned operations. Images and attachments appear in the log but are not counted.
 
 | Output | Count |
 | --- | --- |

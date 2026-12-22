@@ -79,10 +79,10 @@ These errors fail the page that links the file. See [images and attachments](con
 | Message | Cause and fix |
 | --- | --- |
 | `failed (HTTP 401)` | The token ID or secret is wrong, or the token expired. |
-| `failed (HTTP 403)` | The role of the token's user lacks a permission. It needs access to the system API and permission to create and update pages and chapters in the book, and to delete them with `delete-orphans`. |
+| `failed (HTTP 403)` | The role of the token's user lacks a permission. It needs access to the system API and permission to create and update pages, chapters, images and attachments in the book, and to delete them with `delete-orphans`. |
 | `Invalid BookStack base URL` | Set `url` to the full `http` or `https` address of the installation, such as `https://docs.example.com`. The action adds `/api` itself. |
 | `network error after 3 attempts` | BookStack could not be reached. The runner needs network access to the installation, which matters for self-hosted BookStack behind a firewall. |
-| `network error, write outcome unknown` | The connection broke during a create. The page may exist now. The next run finds it by its tracking tags and updates it. |
+| `network error, write outcome unknown` | The connection broke during a create or an upload. The page or upload may exist now. The next run finds it by the tags of the page and continues. |
 
 Rate limit answers with HTTP 429 are retried automatically.
 
@@ -108,3 +108,4 @@ Warnings do not fail the run.
 | Tags added in BookStack disappeared | The action replaces all tags of its pages. Set tags in the frontmatter or `chapter.yaml`. |
 | A link in BookStack goes to GitHub instead of a page | The linked page is not synced, for example because it failed or its file is excluded by a glob. See [links](sync-behavior.md#links). |
 | A link in BookStack is unchanged | Links in raw HTML are not rewritten, and outside GitHub Actions links to files that are not synced stay as written. |
+| An image does not show in BookStack | The image has a format that BookStack does not accept, such as SVG, or it is in raw HTML. See [images and attachments](configuration.md#images-and-attachments). |

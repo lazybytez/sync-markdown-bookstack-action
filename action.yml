@@ -18,7 +18,7 @@ inputs:
         description: "Path to the YAML target configuration. Defaults to bookstack.yaml when neither config input is set"
         required: false
     delete-orphans:
-        description: "Delete tracked pages whose source file was removed, and tracked chapters that are empty afterwards. BookStack keeps them in its recycle bin"
+        description: "Delete tracked pages whose source file was removed, tracked chapters that are empty afterwards, and uploads that a page no longer links. BookStack keeps pages and chapters in its recycle bin, but deletes uploads permanently"
         required: false
         default: "false"
     dry-run:

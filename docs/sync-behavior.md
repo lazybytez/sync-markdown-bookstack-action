@@ -95,7 +95,7 @@ Cleanup is off by default. With `delete-orphans: "true"`, the action deletes the
 - For book targets, tracked chapters whose directory is gone, once they contain no pages.
 - Images and attachments that a page recorded but no longer links. Their records are removed from the page.
 
-BookStack moves deleted pages, chapters and attachments to its recycle bin, where they can be restored. Deleted images are removed from the gallery. Books are never deleted.
+BookStack moves deleted pages and chapters to its recycle bin, where they can be restored. Images and attachments have no recycle bin, so they are deleted permanently. Their files stay in the repository history. Books are never deleted.
 
 ### What is never deleted
 
