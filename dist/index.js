@@ -18256,6 +18256,7 @@ function getIDToken(aud) {
 const MAX_ATTEMPTS = 3;
 const MAX_RETRY_DELAY = 6e4;
 const DEFAULT_TIMEOUT$1 = 3e4;
+const DEFAULT_UPLOAD_TIMEOUT = 3e5;
 const DEFAULT_PAGE_SIZE = 100;
 const IDEMPOTENT_METHODS = /* @__PURE__ */ new Set([
 	"GET",
@@ -18268,6 +18269,7 @@ const IDEMPOTENT_METHODS = /* @__PURE__ */ new Set([
 * @property {typeof globalThis.fetch} fetch
 * @property {(milliseconds: number) => Promise<void>} sleep
 * @property {number} timeout Milliseconds allowed for each attempt.
+* @property {number} uploadTimeout The same for a request with files.
 */
 function wait(milliseconds) {
 	return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -18358,11 +18360,12 @@ function retryDelay(attempt, retryAfter) {
 * @returns {Promise<{response: Response, text: string}|{failed: true, status?: number}>}
 */
 async function sendOnce(transport, url, init) {
+	const timeout = init.body instanceof FormData ? transport.uploadTimeout : transport.timeout;
 	let response;
 	try {
 		response = await transport.fetch(url, {
 			...init,
-			signal: AbortSignal.timeout(transport.timeout)
+			signal: AbortSignal.timeout(timeout)
 		});
 		return {
 			response,
@@ -18470,13 +18473,15 @@ async function listAll(request, path, count) {
 * @param {typeof globalThis.fetch} [options.fetch]
 * @param {(milliseconds: number) => Promise<void>} [options.sleep]
 * @param {number} [options.timeout] Milliseconds allowed for each attempt.
+* @param {number} [options.uploadTimeout] The same for a request with files.
 */
-function createBookStackClient({ baseUrl, tokenId, tokenSecret, fetch = globalThis.fetch, sleep = wait, timeout = DEFAULT_TIMEOUT$1 }) {
+function createBookStackClient({ baseUrl, tokenId, tokenSecret, fetch = globalThis.fetch, sleep = wait, timeout = DEFAULT_TIMEOUT$1, uploadTimeout = DEFAULT_UPLOAD_TIMEOUT }) {
 	const apiUrl = apiUrlOf(baseUrl);
 	const transport = {
 		fetch,
 		sleep,
-		timeout
+		timeout,
+		uploadTimeout
 	};
 	const headers = {
 		Accept: "application/json",
