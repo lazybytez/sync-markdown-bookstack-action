@@ -1,6 +1,7 @@
 import * as core from "@actions/core";
 import { createBookStackClient } from "./bookstack/client.js";
 import { loadTargets } from "./config/targets.js";
+import { createKrokiClient } from "./kroki/client.js";
 import { repositoryLocation } from "./sync/links.js";
 import { describeFailures, reportRun } from "./sync/report.js";
 import { syncRepository } from "./sync/repository.js";
@@ -61,11 +62,16 @@ async function runSync(actions, { fetch, cwd, repository, ...settings }) {
         fetch,
     });
 
+    const kroki = configuration.krokiUrl
+        ? createKrokiClient({ url: configuration.krokiUrl, fetch })
+        : undefined;
+
     return syncRepository({
         client,
         configuration,
         repoTag,
         baseUrl,
+        kroki,
         ...settings,
     });
 }

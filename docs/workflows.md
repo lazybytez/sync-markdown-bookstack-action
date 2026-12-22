@@ -77,6 +77,40 @@ jobs:
       delete-orphans: "true"
 ```
 
+## Render Mermaid diagrams
+
+Kroki and its Mermaid renderer run as service containers of the job, so diagram sources never leave the runner. The `curl` step waits until Kroki is ready. See [Mermaid diagrams](configuration.md#mermaid-diagrams).
+
+```yaml
+jobs:
+    publish:
+        runs-on: ubuntu-latest
+        services:
+            kroki:
+                image: yuzutech/kroki:0.38.0
+                env:
+                    KROKI_MERMAID_HOST: mermaid
+                ports:
+                    - 8000:8000
+            mermaid:
+                image: yuzutech/kroki-mermaid:0.38.0
+        steps:
+            - uses: actions/checkout@v7
+            - run: curl --retry 30 --retry-all-errors --retry-delay 1 --silent --fail --output /dev/null http://localhost:8000/health
+            - uses: lazybytez/sync-markdown-bookstack-action@v2
+              with:
+                  url: ${{ vars.BOOKSTACK_URL }}
+                  token-id: ${{ secrets.BOOKSTACK_TOKEN_ID }}
+                  token-secret: ${{ secrets.BOOKSTACK_TOKEN_SECRET }}
+                  config: |
+                      kroki-url: http://localhost:8000
+                      targets:
+                          - path: docs
+                            book-slug: handbook
+```
+
+`KROKI_MERMAID_HOST` names the `mermaid` service, which Kroki reaches by that name. Pin both images to the same version.
+
 ## Use the counts in later steps
 
 Each output is a count of pages and chapters. This step runs only when the sync created or deleted something.

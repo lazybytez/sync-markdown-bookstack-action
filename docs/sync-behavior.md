@@ -85,6 +85,7 @@ The action uploads the images and attachments that a page links, see [images and
 - Images are named `sync-<random>.<extension>` in the gallery. Attachments keep their file name.
 - A `sync-asset-pending` tag marks an upload before the file is sent. If a run stops halfway, the next run finds the upload and records it. It does not upload a second copy. It finds an image by its name and an attachment by its extension and content.
 - When the action takes over a page, it does not trust the upload tags already on it. It uploads the files of the page again and leaves the existing ones alone.
+- A [Mermaid diagram](configuration.md#mermaid-diagrams) counts as an image. It is identified by its position on the page, so changing the second diagram does not touch the upload of the first. Kroki renders a diagram only when its source changed. A dry run renders nothing.
 
 ## Cleanup
 

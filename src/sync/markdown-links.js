@@ -14,6 +14,9 @@ export const DESTINATION = Object.freeze({
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const WINDOWS_DRIVE = /^[a-z]:/i;
 
+// The syntax tree does not know tables, where a bare pipe would end the cell.
+const ESCAPED_IN_TABLES = [{ character: "|" }];
+
 function walk(node, visit) {
     visit(node);
     for (const child of node.children ?? []) {
@@ -94,6 +97,31 @@ function withNestedUrls(node, nested) {
 }
 
 /**
+ * Finds the fenced code blocks of a language, such as `mermaid`, as image
+ * destinations without a URL, so rewriteDestinations can replace each block
+ * with an image.
+ * @param {string} markdown
+ * @param {string} language Compared case-insensitively.
+ * @param {string} alt Alternative text of the images.
+ * @returns {(Destination & {code: string})[]}
+ */
+export function codeBlocks(markdown, language, alt) {
+    const blocks = [];
+    walk(fromMarkdown(markdown), (node) => {
+        if (node.type === "code" && node.lang?.toLowerCase() === language) {
+            blocks.push({
+                start: node.position.start.offset,
+                end: node.position.end.offset,
+                url: "",
+                code: node.value,
+                node: { type: DESTINATION.image, alt, url: "" },
+            });
+        }
+    });
+    return blocks;
+}
+
+/**
  * Replaces the URLs of the given destinations and keeps the rest as written.
  *
  * A rewritten reference becomes inline, so other references to the same
@@ -113,10 +141,13 @@ export function rewriteDestinations(markdown, replacements) {
     for (const entry of lastFirst) {
         const nested = replacements.filter((other) => isInside(other, entry));
         const node = withNestedUrls({ ...entry.node, url: entry.url }, nested);
-        const replacement = toMarkdown({
-            type: "root",
-            children: [{ type: "paragraph", children: [node] }],
-        }).trimEnd();
+        const replacement = toMarkdown(
+            {
+                type: "root",
+                children: [{ type: "paragraph", children: [node] }],
+            },
+            { unsafe: ESCAPED_IN_TABLES },
+        ).trimEnd();
         result =
             result.slice(0, entry.start) +
             replacement +

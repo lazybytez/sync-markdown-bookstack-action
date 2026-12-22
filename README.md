@@ -51,6 +51,7 @@ jobs:
 | Relative link to a synced file or directory | A link to its page, chapter or book. Links to other files go to GitHub. |
 | Image linked with a relative path | An image in the gallery of the page. |
 | Linked file that matches `attachments` | An attachment of the page. |
+| Mermaid code block, with `kroki-url` set | An image of the diagram. |
 
 The configuration can be inline in the `config` input as above, or in a `bookstack.yaml` file in the repository root. See the [configuration reference](docs/configuration.md) for all keys.
 
@@ -93,7 +94,7 @@ Version 1 gets no further releases. [Migrating from v1](docs/migrating-from-v1.m
 | Guide | Read it to |
 | --- | --- |
 | [Configuration](docs/configuration.md) | Set up targets, chapters and page frontmatter. |
-| [Workflows](docs/workflows.md) | Preview changes in pull requests, use the outputs and enable cleanup. |
+| [Workflows](docs/workflows.md) | Preview changes in pull requests, render Mermaid diagrams, use the outputs and enable cleanup. |
 | [Sync behavior](docs/sync-behavior.md) | Understand tracking, adoption of existing pages, links, uploads, cleanup and limitations. |
 | [Troubleshooting](docs/troubleshooting.md) | Fix a failed run by its error message. |
 | [Migrating from v1](docs/migrating-from-v1.md) | Replace a version 1 step. |

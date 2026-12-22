@@ -11,7 +11,10 @@ const CONFIG_KEY = Object.freeze({
     targets: "targets",
     repoTag: "repo-tag",
     attachments: "attachments",
+    krokiUrl: "kroki-url",
 });
+
+const KROKI_PROTOCOLS = ["http:", "https:"];
 
 /**
  * Keys of one target.
@@ -50,6 +53,7 @@ const DEFAULT_CONFIG_FILE = "bookstack.yaml";
  * @property {string|false} [repoTag]
  * @property {string[]} attachments Globs of the files that are uploaded as
  *   attachments, relative to `cwd`.
+ * @property {string} [krokiUrl] Kroki server that renders Mermaid diagrams.
  */
 
 function isNonBlank(value) {
@@ -238,6 +242,34 @@ function readRepoTag(config, source) {
 }
 
 /**
+ * Reads the URL of the Kroki server that renders Mermaid diagrams.
+ *
+ * Diagram paths are appended to the URL, so it cannot have a query or a
+ * fragment. Credentials are rejected because fetch refuses URLs with them.
+ * Errors leave the value out, since it may hold a secret.
+ * @returns {string|undefined} Nothing when diagrams stay code blocks.
+ */
+function readKrokiUrl(config, source) {
+    const value = config[CONFIG_KEY.krokiUrl];
+    if (value === undefined) {
+        return undefined;
+    }
+
+    const url = typeof value === "string" ? URL.parse(value.trim()) : null;
+    if (!url || !KROKI_PROTOCOLS.includes(url.protocol)) {
+        throw new Error(
+            `${source}: ${CONFIG_KEY.krokiUrl} must be an http or https URL`,
+        );
+    }
+    if (url.username || url.password || /[?#]/.test(value)) {
+        throw new Error(
+            `${source}: ${CONFIG_KEY.krokiUrl} must not contain credentials, a query or a fragment`,
+        );
+    }
+    return value.trim();
+}
+
+/**
  * Parses and validates a configuration document.
  * @returns {Configuration}
  */
@@ -251,8 +283,9 @@ function parseConfig(yaml, source, cwd) {
 
     const repoTag = readRepoTag(config, source);
     const attachments = readGlobs(config, CONFIG_KEY.attachments, source) ?? [];
+    const krokiUrl = readKrokiUrl(config, source);
     const targets = readTargets(config.targets, cwd, source);
-    return { targets, source, cwd, repoTag, attachments };
+    return { targets, source, cwd, repoTag, attachments, krokiUrl };
 }
 
 /**

@@ -23,6 +23,8 @@ These errors stop the run before anything is written.
 | `target <n> (path "<path>"): book-id must be a positive integer` | Use the numeric ID from BookStack. To name the book by its URL slug, use `book-slug` instead. |
 | `repo-tag must be false or a non-empty string` | Set a text such as `owner/repository`, or `false`. |
 | `repo-tag can have at most 191 characters` | Use a shorter value. BookStack cuts longer tag values. |
+| `kroki-url must be an http or https URL` | Set the full address of the Kroki server, such as `http://localhost:8000`. |
+| `kroki-url must not contain credentials, a query or a fragment` | Remove them. Kroki is reached without authentication, so run it next to the job. |
 | `Set GITHUB_REPOSITORY or configure repo-tag` | The action runs outside GitHub Actions. Set `repo-tag` in the configuration. |
 
 ## Targets
@@ -68,6 +70,9 @@ These errors fail the page that links the file. See [images and attachments](con
 | `BookStack did not return a valid image for "<path>"` | BookStack answered the upload with something unexpected, for example after a plugin changed the upload. The next run tries again. |
 | `image ownership changed during sync` or `image changed during sync` | Someone changed the page or the upload in BookStack while the action replaced it. The next run tries again. |
 | `BookStack returned an ambiguous upload for a pending image` | Two uploads on the page fit an upload that an interrupted run started. Delete the extra one in BookStack. |
+| `Could not render diagram <n>: Kroki is not reachable at <origin>` | Kroki is not running or not ready. In a workflow, wait for it as shown in [render Mermaid diagrams](workflows.md#render-mermaid-diagrams). |
+| `Could not render diagram <n>: Kroki could not render the diagram (HTTP 400): <details>` | The Mermaid source has an error. The details name it. Diagrams are numbered from the top of the page. |
+| `Could not render diagram <n>: Kroki did not return a PNG image` | `kroki-url` points to a server that is not Kroki. |
 
 ## BookStack requests
 

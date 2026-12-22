@@ -85,3 +85,20 @@ test("rewrites an image inside a link that keeps its URL", () => {
         "[![Preview](https://x/image)](https://example.com)",
     );
 });
+
+test.each([
+    ["link", "| [a \\| b](guide.md) | c |", "| [a \\| b](https://x/new) | c |"],
+    ["image", "| ![a \\| b](a.png) | c |", "| ![a \\| b](https://x/new) | c |"],
+])(
+    "keeps an escaped pipe in a %s, so its table row stays intact",
+    (kind, markdown, expected) => {
+        const replacements = markdownDestinations(markdown, kind).map(
+            (entry) => ({
+                ...entry,
+                url: "https://x/new",
+            }),
+        );
+
+        expect(rewriteDestinations(markdown, replacements)).toBe(expected);
+    },
+);
