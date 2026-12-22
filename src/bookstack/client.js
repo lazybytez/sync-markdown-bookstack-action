@@ -1,6 +1,9 @@
 const MAX_ATTEMPTS = 3;
 const MAX_RETRY_DELAY = 60_000;
 const DEFAULT_TIMEOUT = 30_000;
+
+// Lets a file at the upload limit arrive over a slow connection.
+const DEFAULT_UPLOAD_TIMEOUT = 300_000;
 const DEFAULT_PAGE_SIZE = 100;
 const IDEMPOTENT_METHODS = new Set(["GET", "HEAD", "PUT", "DELETE"]);
 
@@ -9,6 +12,7 @@ const IDEMPOTENT_METHODS = new Set(["GET", "HEAD", "PUT", "DELETE"]);
  * @property {typeof globalThis.fetch} fetch
  * @property {(milliseconds: number) => Promise<void>} sleep
  * @property {number} timeout Milliseconds allowed for each attempt.
+ * @property {number} uploadTimeout The same for a request with files.
  */
 
 function wait(milliseconds) {
@@ -127,11 +131,15 @@ function retryDelay(attempt, retryAfter) {
  * @returns {Promise<{response: Response, text: string}|{failed: true, status?: number}>}
  */
 async function sendOnce(transport, url, init) {
+    const timeout =
+        init.body instanceof FormData
+            ? transport.uploadTimeout
+            : transport.timeout;
     let response;
     try {
         response = await transport.fetch(url, {
             ...init,
-            signal: AbortSignal.timeout(transport.timeout),
+            signal: AbortSignal.timeout(timeout),
         });
         return { response, text: await response.text() };
     } catch {
@@ -284,6 +292,7 @@ async function listAll(request, path, count) {
  * @param {typeof globalThis.fetch} [options.fetch]
  * @param {(milliseconds: number) => Promise<void>} [options.sleep]
  * @param {number} [options.timeout] Milliseconds allowed for each attempt.
+ * @param {number} [options.uploadTimeout] The same for a request with files.
  */
 export function createBookStackClient({
     baseUrl,
@@ -292,9 +301,10 @@ export function createBookStackClient({
     fetch = globalThis.fetch,
     sleep = wait,
     timeout = DEFAULT_TIMEOUT,
+    uploadTimeout = DEFAULT_UPLOAD_TIMEOUT,
 }) {
     const apiUrl = apiUrlOf(baseUrl);
-    const transport = { fetch, sleep, timeout };
+    const transport = { fetch, sleep, timeout, uploadTimeout };
     const headers = {
         Accept: "application/json",
         Authorization: `Token ${tokenId}:${tokenSecret}`,

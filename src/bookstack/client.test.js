@@ -398,3 +398,14 @@ test("sends a multipart body unchanged so fetch sets the boundary", async () => 
     expect(init.body).toBe(body);
     expect(init.headers).not.toHaveProperty("Content-Type");
 });
+
+test("gives uploads more time than other requests", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const { client, fetch } = setup();
+    fetch.mockImplementation(async () => Response.json({ id: 7 }));
+
+    await client.request("POST", "/image-gallery", { body: new FormData() });
+    await client.request("POST", "/pages", { body: { name: "Guide" } });
+
+    expect(timeout.mock.calls).toEqual([[300_000], [30_000]]);
+});
