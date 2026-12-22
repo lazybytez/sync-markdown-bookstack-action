@@ -60,11 +60,13 @@ test("groups every target and emits all counters and file annotations", async ()
         "decisions (chapter 4)",
     ]);
     expect(actions.info.mock.calls.map(([line]) => line)).toEqual([
-        "Dry run: created chapter docs/ops",
-        "Dry run: updated page docs/old.md",
-        "Dry run: deleted page decisions/gone.md",
-        "Dry run: adopted page decisions/existing.md",
-        "Dry run: skipped page decisions/unchanged.md",
+        "Dry run: 🆕 created chapter docs/ops",
+        "Dry run: 🔄 updated page docs/old.md",
+        "Dry run: ❌ failed page docs/<guide>.md",
+        "Dry run: 🗑️ deleted page decisions/gone.md",
+        "Dry run: 🤝 adopted page decisions/existing.md",
+        "Dry run: ⏭️ skipped page decisions/unchanged.md",
+        "Dry run: 🆕 1 created, 🔄 1 updated, 🤝 1 adopted, 🗑️ 1 deleted, ⏭️ 1 skipped, ❌ 1 failed",
     ]);
     expect(actions.error).toHaveBeenCalledWith("Denied & <unsafe>", {
         file: "docs/<guide>.md",
@@ -115,7 +117,7 @@ test("escapes the summary and lists failures and dry-run plans", async () => {
         "<p><strong>Dry run:</strong> no changes were written to BookStack.</p>",
     );
     expect(result).toContain(
-        "<details><summary>Planned changes</summary><ul><li>created chapter docs/ops</li><li>updated page docs/old.md</li><li>deleted page decisions/gone.md</li><li>adopted page decisions/existing.md</li></ul></details>",
+        "<details><summary>Planned changes</summary><ul><li>🆕 created chapter docs/ops</li><li>🔄 updated page docs/old.md</li><li>🗑️ deleted page decisions/gone.md</li><li>🤝 adopted page decisions/existing.md</li></ul></details>",
     );
 });
 
@@ -131,6 +133,7 @@ test("sets zero outputs on a fatal configuration failure", async () => {
         targets: [],
         error: new Error("Invalid configuration"),
     });
+    expect(actions.info).not.toHaveBeenCalled();
     expect(Object.fromEntries(actions.setOutput.mock.calls)).toEqual({
         created: 0,
         updated: 0,
@@ -230,7 +233,7 @@ test("escapes quotes in planned changes", async () => {
     });
 
     expect(result).toContain(
-        "<li>created page docs/it&#39;s &quot;new&quot;.md</li>",
+        "<li>🆕 created page docs/it&#39;s &quot;new&quot;.md</li>",
     );
 });
 
@@ -238,7 +241,7 @@ test("labels the columns and leaves out the failures without any", async () => {
     const result = await summaryOf({ targets: [targets[1]] });
 
     expect(result).toContain(
-        "<tr><th>Target</th><th>Created</th><th>Updated</th><th>Adopted</th><th>Deleted</th><th>Skipped</th><th>Failed</th><th>Total</th></tr>",
+        "<tr><th>Target</th><th>🆕 Created</th><th>🔄 Updated</th><th>🤝 Adopted</th><th>🗑️ Deleted</th><th>⏭️ Skipped</th><th>❌ Failed</th><th>Total</th></tr>",
     );
     expect(result).not.toContain("Failures");
 });
@@ -271,9 +274,10 @@ test("logs a file name with line breaks on one line", async () => {
             },
         ],
     });
-    expect(actions.info).toHaveBeenCalledExactlyOnceWith(
-        "created page docs/x\\n::warning::injected\\r\\n.md",
-    );
+    expect(actions.info.mock.calls).toEqual([
+        ["🆕 created page docs/x\\n::warning::injected\\r\\n.md"],
+        ["Total: 🆕 1 created"],
+    ]);
 });
 
 test("names a target by its slugs when they were not resolved", async () => {
@@ -323,9 +327,10 @@ test("logs image uploads but counts only pages, chapters and targets", async () 
 
     await reportRun(actions, { targets: [target] });
     expect(actions.info.mock.calls.map(([line]) => line)).toEqual([
-        "created image docs/setup.png",
-        "deleted image docs/old.png",
-        "updated page docs/guide.md",
+        "🆕 created image docs/setup.png",
+        "🗑️ deleted image docs/old.png",
+        "🔄 updated page docs/guide.md",
+        "Total: 🔄 1 updated",
     ]);
     expect(Object.fromEntries(actions.setOutput.mock.calls)).toMatchObject({
         created: 0,
@@ -353,6 +358,6 @@ test("names a deleted upload together with its page", async () => {
 
     await reportRun(actions, { targets: [target] });
     expect(actions.info).toHaveBeenCalledWith(
-        "deleted image sync-abc.png of docs/guide.md",
+        "🗑️ deleted image sync-abc.png of docs/guide.md",
     );
 });
