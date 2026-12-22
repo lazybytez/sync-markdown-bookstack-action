@@ -28,13 +28,15 @@ function setup({ drawError, env = environment } = {}) {
     };
     const launch = vi.fn(async () => browser);
     const download = vi.fn(async () => ({ executablePath: "/cache/chrome" }));
+    const log = vi.fn();
     const renderer = createMermaidRenderer({
         script: "script",
+        log,
         env,
         download,
         launch,
     });
-    return { renderer, download, launch, browser, page };
+    return { renderer, log, download, launch, browser, page };
 }
 
 test("starts Chrome once and draws every diagram on its own offline page", async () => {
@@ -69,14 +71,34 @@ test("does not pass the inputs of the action to Chrome", async () => {
     expect(JSON.stringify(launch.mock.calls)).not.toContain("secret");
 });
 
-test("starts Chrome without its sandbox only where the sandbox fails", async () => {
-    const { renderer, launch } = setup();
-    launch.mockRejectedValueOnce(new Error("No usable sandbox!"));
+test.each([
+    "No usable sandbox!",
+    "Running as root without --no-sandbox is not supported.",
+    "Failed to move to new namespace: Operation not permitted",
+])("starts Chrome without its sandbox and logs it after %j", async (reason) => {
+    const { renderer, launch, log } = setup();
+    launch.mockRejectedValueOnce(
+        new Error(`Failed to launch the browser process\n\nstderr:\n${reason}`),
+    );
 
     await renderer.render("graph TD");
     const args = launch.mock.calls.map(([options]) => options.args);
     expect(args[0]).not.toContain("--no-sandbox");
     expect(args[1]).toContain("--no-sandbox");
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+        "Chrome runs without its sandbox, because the runner does not allow it",
+    );
+});
+
+test("keeps the sandbox when Chrome fails for another reason", async () => {
+    const { renderer, launch, log } = setup();
+    launch.mockRejectedValue(new Error("Browser was not found"));
+
+    await expect(renderer.render("graph TD")).rejects.toThrow(
+        "Chrome could not start: Browser was not found",
+    );
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(log).not.toHaveBeenCalled();
 });
 
 test("reports a Chrome that cannot start", async () => {

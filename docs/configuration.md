@@ -248,6 +248,6 @@ The action brings Mermaid along and downloads the matching release of Chrome, ab
 - Chrome is kept in the tool cache of the runner, so a self-hosted runner downloads it only once per release.
 - Set the environment variable `CHROME_PATH` to use an installed Chrome or Chromium instead of the download.
 - Chrome renders the diagrams without network access, so their content never leaves the runner.
-- Chrome runs in its sandbox. Where the runner does not allow the sandbox, such as in an unprivileged container, the action starts Chrome without it.
+- Chrome runs in its sandbox. Where the runner does not allow the sandbox, such as in an unprivileged container, the action starts Chrome without it and says so in the log.
 - Diagrams are uploaded like other [images](#images-and-attachments). An unchanged diagram is not rendered again, and a changed one replaces its image.
 - A diagram that cannot be rendered fails its page.

@@ -6,6 +6,8 @@ import puppeteer, { PUPPETEER_REVISIONS } from "puppeteer-core";
 const CHROME = Browser.CHROMEHEADLESSSHELL;
 const CACHE_DIRECTORY = "sync-markdown-bookstack-action";
 const MISSING_LIBRARY = /error while loading shared libraries: ([^:\s]+)/;
+// Chrome names its sandbox or the namespaces behind it when they are blocked.
+const SANDBOX_BLOCKED = /sandbox|namespace/i;
 const TIMEOUT = 60_000;
 const CHROME_ARGS = Object.freeze(["--disable-dev-shm-usage"]);
 const NO_SANDBOX = "--no-sandbox";
@@ -49,6 +51,7 @@ function startError(error) {
         library
             ? `Chrome needs the system library ${library}, which the runner does not have`
             : `Chrome could not start: ${firstLine(error)}`,
+        { cause: error },
     );
 }
 
@@ -57,38 +60,48 @@ function startError(error) {
  * since those include the API token.
  *
  * Some runners do not allow the sandbox of Chrome, such as containers. Chrome
- * is started without it there.
+ * is started without it there, and the log says so.
  */
-async function startChrome({ env, download, launch }) {
+async function startChrome({ env, log, download, launch }) {
     const options = {
         executablePath: await provideChrome(env, download),
         protocolTimeout: TIMEOUT,
         defaultViewport: VIEWPORT,
         env: { PATH: env.PATH, HOME: tmpdir() },
     };
-    try {
-        return await launch({ ...options, args: [...CHROME_ARGS] });
-    } catch {
-        const args = [...CHROME_ARGS, NO_SANDBOX];
-        return launch({ ...options, args }).catch((error) => {
+    const start = (args) =>
+        launch({ ...options, args }).catch((error) => {
             throw startError(error);
         });
+
+    try {
+        return await start([...CHROME_ARGS]);
+    } catch (error) {
+        if (!SANDBOX_BLOCKED.test(error.cause.message)) {
+            throw error;
+        }
     }
+    log(
+        "Chrome runs without its sandbox, because the runner does not allow it",
+    );
+    return start([...CHROME_ARGS, NO_SANDBOX]);
 }
 
 /**
  * Creates a renderer that draws Mermaid diagrams with Chrome.
  *
- * Chrome is downloaded and started for the first diagram. Every diagram gets its own page
- * without network access.
+ * Chrome is downloaded and started for the first diagram. Every diagram gets
+ * its own page without network access.
  * @param {object} options
  * @param {string} options.script The script built from `page.js`.
+ * @param {(message: string) => void} options.log
  * @param {Record<string, string|undefined>} [options.env]
  * @param {typeof install} [options.download]
  * @param {typeof puppeteer.launch} [options.launch]
  */
 export function createMermaidRenderer({
     script,
+    log,
     env = process.env,
     download = install,
     launch = (options) => puppeteer.launch(options),
@@ -117,7 +130,7 @@ export function createMermaidRenderer({
          * @returns {Promise<Buffer>}
          */
         async render(source) {
-            browser ??= startChrome({ env, download, launch });
+            browser ??= startChrome({ env, log, download, launch });
             const page = await (await browser).newPage();
             try {
                 return await draw(page, source);
