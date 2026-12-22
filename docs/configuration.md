@@ -220,6 +220,9 @@ Every page gets its own copy of a file, also when several pages link it. [Sync b
 
 BookStack does not render Mermaid. When `kroki-url` is set, the action sends each Mermaid code block to a [Kroki](https://kroki.io) server and replaces the block with the rendered PNG image. The Markdown file keeps the code block, so GitHub and editors still show the diagram.
 
+> [!WARNING]
+> **Do not send private documentation to the public server at `kroki.io`.** Kroki receives the full source of every diagram. Run your own Kroki server as a service container next to the job, as shown in [workflows](workflows.md#render-mermaid-diagrams).
+
 ````markdown
 ```mermaid
 graph LR
@@ -235,7 +238,5 @@ targets:
 ```
 
 Diagrams are uploaded like other [images](#images-and-attachments). An unchanged diagram is not rendered again, and a changed one replaces its image. A diagram that Kroki cannot render fails its page.
-
-Kroki receives the source of every diagram. Run it as a service container next to the job, as shown in [workflows](workflows.md#render-mermaid-diagrams). Do not send private documentation to the public server at `kroki.io`.
 
 `kroki-url` must be an `http` or `https` URL without credentials, a query or a fragment.
