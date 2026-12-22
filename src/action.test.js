@@ -96,9 +96,11 @@ test("continues after a failing page update and reports it at the end", async ()
             /^BookStack sync failed for 1 item:\ndocs\/one\.md: .*Editing denied/,
         ),
     );
-    expect(actions.info).toHaveBeenCalledExactlyOnceWith(
-        "created page docs/two.md",
-    );
+    expect(actions.info.mock.calls).toEqual([
+        ["❌ failed page docs/one.md"],
+        ["🆕 created page docs/two.md"],
+        ["Total: 🆕 1 created, ❌ 1 failed"],
+    ]);
     expect(actions.warning).toHaveBeenCalledWith(
         expect.stringContaining("Skipping orphan cleanup"),
         { file: "docs" },
@@ -322,7 +324,7 @@ test("deletes the page of a removed file after a successful sync", async () => {
         "POST /api/pages",
         "DELETE /api/pages/2",
     ]);
-    expect(actions.info).toHaveBeenCalledWith("deleted page docs/removed.md");
+    expect(actions.info).toHaveBeenCalledWith("🗑️ deleted page docs/removed.md");
     expect(actions.setFailed).not.toHaveBeenCalled();
 });
 
@@ -343,8 +345,9 @@ test("sends no write request in a dry run and lists every planned change", async
     await run();
     expect(writeRoutes(fetch)).toEqual([]);
     expect(actions.info.mock.calls).toEqual([
-        ["Dry run: created page docs/new.md"],
-        ["Dry run: deleted page docs/removed.md"],
+        ["Dry run: 🆕 created page docs/new.md"],
+        ["Dry run: 🗑️ deleted page docs/removed.md"],
+        ["Dry run: 🆕 1 created, 🗑️ 1 deleted"],
     ]);
     expect(actions.setFailed).not.toHaveBeenCalled();
 });
@@ -413,9 +416,10 @@ test("logs a file name with a line break on one line", async () => {
     );
 
     await run();
-    expect(actions.info).toHaveBeenCalledExactlyOnceWith(
-        "created page docs/x\\n::warning::injected.md",
-    );
+    expect(actions.info.mock.calls).toEqual([
+        ["🆕 created page docs/x\\n::warning::injected.md"],
+        ["Total: 🆕 1 created"],
+    ]);
 });
 
 test.each([

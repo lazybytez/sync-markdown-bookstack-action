@@ -48052,6 +48052,14 @@ function createLinkIndex(options) {
 // src/sync/report.js
 const SUMMARY_TITLE = "BookStack Sync";
 const COLUMNS = Object.freeze([...Object.values(STATUS), "total"]);
+const ICONS = Object.freeze({
+	[STATUS.created]: "🆕",
+	[STATUS.updated]: "🔄",
+	[STATUS.adopted]: "🤝",
+	[STATUS.deleted]: "🗑️",
+	[STATUS.skipped]: "⏭️",
+	[STATUS.failed]: "❌"
+});
 const HTML_ESCAPES = Object.freeze({
 	"&": "&amp;",
 	"<": "&lt;",
@@ -48084,10 +48092,11 @@ function targetLabel({ path, bookId, bookSlug, chapterId, chapterSlug }) {
 	return `${path} (book ${book})`;
 }
 /**
-* Describes an operation in one line, such as `created page docs/guide.md`.
+* Describes an operation in one line, such as `🆕 created page docs/guide.md`.
 */
 function describe({ status, kind, source, upload }) {
-	return upload ? `${status} ${kind} ${upload} of ${source}` : `${status} ${kind} ${source}`;
+	const item = upload ? `${upload} of ${source}` : source;
+	return `${ICONS[status]} ${status} ${kind} ${item}`;
 }
 /**
 * Keeps a log message on one line. The runner reads log lines that start with
@@ -48127,22 +48136,39 @@ function countOperations(operations) {
 }
 /**
 * Logs the warnings and operations of one target in a collapsible group.
-* Failures become errors annotated with the source file, and every other
-* operation is logged as info.
+* Every operation is one line. A failure is followed by its reason as an error
+* annotated with the source file.
 */
 async function logTarget(actions, target, dryRun) {
 	const prefix = dryRun ? "Dry run: " : "";
 	await actions.group(targetLabel(target), async () => {
 		for (const warning of target.warnings) actions.warning(warning, { file: target.path });
-		for (const operation of target.operations) if (operation.status === STATUS.failed) actions.error(operation.reason, { file: operation.source });
-		else actions.info(singleLine(`${prefix}${describe(operation)}`));
+		for (const operation of target.operations) {
+			actions.info(singleLine(`${prefix}${describe(operation)}`));
+			if (operation.status === STATUS.failed) actions.error(operation.reason, { file: operation.source });
+		}
 	});
+}
+/**
+* Logs the counts of all targets in one line below the groups, without the
+* ones that are zero. A run without any item logs nothing.
+*/
+function logTotals(actions, totals, dryRun) {
+	const counts = Object.values(STATUS).filter((status) => totals[status] > 0).map((status) => `${ICONS[status]} ${totals[status]} ${status}`);
+	if (counts.length > 0) {
+		const prefix = dryRun ? "Dry run" : "Total";
+		actions.info(`${prefix}: ${counts.join(", ")}`);
+	}
 }
 /**
 * Builds one table row with the escaped label and one count per column.
 */
 function tableRow(label, counts) {
 	return [escapeHtml(label), ...COLUMNS.map((column) => String(counts[column]))];
+}
+function columnLabel(column) {
+	const label = capitalize(column);
+	return ICONS[column] ? `${ICONS[column]} ${label}` : label;
 }
 /**
 * Builds the count table with a header, one row per target and a totals row.
@@ -48151,7 +48177,7 @@ function countsTable(targets, totals) {
 	return [
 		["Target", ...COLUMNS].map((column) => ({
 			header: true,
-			data: capitalize(column)
+			data: columnLabel(column)
 		})),
 		...targets.map((target) => tableRow(targetLabel(target), countOperations(target.operations))),
 		tableRow("Totals", totals)
@@ -48196,6 +48222,7 @@ async function writeSummary(summary, result, totals) {
 async function reportRun(actions, result, summary) {
 	for (const target of result.targets) await logTarget(actions, target, result.dryRun);
 	const totals = countOperations(allOperations(result.targets));
+	logTotals(actions, totals, result.dryRun);
 	for (const [status, count] of Object.entries(totals)) actions.setOutput(status, count);
 	if (!summary) return;
 	try {

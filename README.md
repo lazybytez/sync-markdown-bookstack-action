@@ -81,7 +81,7 @@ Give the step an `id`, such as `bookstack`, to read the counts in later steps, f
 | `failed` | Pages, chapters and targets that failed. |
 | `total` | Sum of the six item counts. |
 
-The job summary shows the counts per target, the failures and, in a dry run, the planned changes. A failed page, chapter or target does not stop the others. The step fails at the end and lists every failed item.
+The log lists every item with an emoji for its status and ends with the totals. The job summary shows the counts per target, the failures and, in a dry run, the planned changes. A failed page, chapter or target does not stop the others. The step fails at the end and lists every failed item.
 
 ## Versions
 
