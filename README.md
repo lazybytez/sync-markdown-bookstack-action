@@ -85,7 +85,7 @@ The log lists every item with an emoji for its status and ends with the totals. 
 
 ## Versions
 
-`@v2` points to the latest 2.x release, so a workflow gets fixes and new features without breaking changes. To review every update yourself, pin an exact release such as `@v2.0.0`, or a full commit SHA with the version in a comment. Renovate and Dependabot keep both up to date.
+`@v2` points to the latest 2.x release, so a workflow gets fixes and new features without breaking changes. To review every update yourself, pin an exact release such as `@v2.1.0`, or a full commit SHA with the version in a comment. Renovate and Dependabot keep both up to date.
 
 Version 1 gets no further releases. [Migrating from v1](docs/migrating-from-v1.md) shows how to switch.
 
