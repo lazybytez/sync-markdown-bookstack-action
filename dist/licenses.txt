@@ -2206,7 +2206,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-minimatch@11.0.20
+minimatch@11.0.25
 BlueOak-1.0.0
 # Blue Oak Model License
 
